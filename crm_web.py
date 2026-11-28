@@ -141,6 +141,11 @@ def booked_research_worker():
     except LookupError as e:return jsonify(error=str(e)),404
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
+@app.post('/api/sales-call/test')
+def sales_call_test():
+    from crm_sales_call import test_prospect
+    return jsonify(test_prospect())
+
 @app.get('/api/sales-call/questions')
 def sales_questions():
     from crm_sales_questions import definition

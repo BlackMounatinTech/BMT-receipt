@@ -79,12 +79,31 @@ class CloseTests(unittest.TestCase):
   r=close.save(self.id,{'revision':r['revision'],'data':{'zone':'Eastern'}})
   self.assertEqual(r['data']['zone'],'Pacific (US)')
   self.assertTrue(next(d for d in r['documents'] if d['kind']=='Contract')['default'])
-  self.assertEqual(close.document(self.id,'Contract')['body'],close.DEFAULT_CONTRACT.read_bytes())
+  from pypdf import PdfReader
+  fields=PdfReader(io.BytesIO(close.document(self.id,'Contract')['body'])).get_fields()
+  self.assertEqual(fields['bmt_signature']['/V'],'Michael MacKrell')
+  self.assertEqual(fields['bmt_signed_date']['/V'],'2030-01-01')
+  self.assertEqual(fields['client_signature']['/FT'],'/Sig')
+  self.assertEqual(fields['client_signed_date']['/V'],'')
+  self.assertEqual(fields['client_legal_name']['/V'],'')
   with self.assertRaises(ValueError):self.upload('Receipt')
   close.confirm_payment(self.id,{'revision':r['revision'],'payment_received':True});self.upload('Receipt')
   close.book(self.id,{'revision':close.read(self.id)['revision']},provider=Provider())
   p=close.preview(self.id,'package');self.assertEqual({d['kind'] for d in p['attachments']},{'Contract','Receipt'})
   self.assertEqual(len(crm_customers.read(self.id)['documents']),2)
+
+ def test_test_prospect_is_isolated_and_recipient_locked(self):
+  fixture=sales.test_prospect();lid=fixture['lead']['id']
+  self.assertEqual(lid,sales.test_prospect()['lead']['id'])
+  r=close.read(lid)
+  r=close.save(lid,{'revision':r['revision'],'data':{'email':'someone@example.com'}})
+  self.assertEqual(r['data']['email'],'michael@blackmountaintechnologies.ca')
+  p=close.preview(lid,'test')
+  self.assertEqual(p['to'],'michael@blackmountaintechnologies.ca')
+  self.assertEqual(len(p['attachments']),1)
+  with self.assertRaises(ValueError):close.confirm_payment(lid,{'revision':r['revision'],'payment_received':True})
+  with self.assertRaises(ValueError):close.book(lid,{'revision':r['revision']},provider=Provider())
+  with self.assertRaises(ValueError):close.preview(self.id,'test')
 
  def test_uncertain_zoom_is_not_created_twice(self):
   self.pay();p=Provider();p.uncertain=True;r=close.book(self.id,{'revision':close.read(self.id)['revision']},provider=p);self.assertEqual(r['meeting']['state'],'review')
