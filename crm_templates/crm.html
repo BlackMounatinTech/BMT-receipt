@@ -2,9 +2,9 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=onboarding-sliders-4">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=practice-1">
 </head><body>
-<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
+<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
 <main id="calling-page" hidden>
  <div class="title-row"><div><h1>Calling</h1><p>One company. One conversation. Next lead.</p></div><button id="upload-sheet" class="primary">Upload lead sheet</button></div>
@@ -158,6 +158,12 @@
   </div>
  </section>
 </main>
+<main id="practice-page" class="sales-playbook" hidden>
+ <div class="title-row"><div><h1>Practice</h1><p>Choose the conversation you want to practise.</p></div></div>
+ <div class="practice-choices" role="group" aria-label="Practice type"><button id="practice-cold" type="button" aria-pressed="false">Cold Call</button><button id="practice-sales" type="button" aria-pressed="false">Sales Call</button></div>
+ <section id="practice-cold-panel" class="stats-section" hidden><h2>Cold Call</h2><p>Cold call practice will be built later.</p></section>
+ <section id="practice-sales-panel" class="stats-section" hidden><h2>Sales Call with Ryan</h2><p>Practise discovery, questions, objections, and the close with the contractor avatar. Choose different contractor scenarios in the practice app.</p><a class="practice-launch" href="http://127.0.0.1:4318/" target="_blank" rel="noopener">Open Ryan practice</a><p class="practice-note">Runs separately on this Mac. Integrated AI voice needs API credit; setup will be finished later.</p></section>
+</main>
 <main id="onboarding-page" class="onboarding-workspace" hidden>
  <div class="title-row"><div><h1>Onboarding</h1><p>Internal worksheet. Read the prompt, record their answer, and save to their customer profile.</p></div><button id="onboarding-refresh" type="button">Refresh customers</button></div>
  <div class="onboarding-picker"><label>Customer<select id="onboarding-customer"><option value="">Choose a customer</option></select></label><p id="onboarding-customer-summary"></p></div>
@@ -209,16 +215,17 @@
 <form id="customer-profile-form"><h3>Agreement &amp; payment</h3><div class="pair"><label>Payment option<select name="payment_plan"><option value="">Not recorded</option><option>50% deposit</option><option>Full upfront</option></select></label><label>Payment received date<input name="paid_at" type="date"></label></div><label>Payment link<input name="payment_url" type="url"></label><label>Stripe payment / receipt reference<input name="payment_reference" maxlength="10000"></label><label>Signed contract link<input name="contract_url" type="url"></label><label>Invoice link<input name="invoice_url" type="url"></label><h3>Customer results</h3><p class="booking-hint">Manually recorded totals for this reporting period. These are not live Meta results.</p><div class="pair"><label>Period from<input name="results_from" type="date"></label><label>Period through<input name="results_to" type="date"></label></div><div class="pair"><label>Ad spend (USD)<input name="ad_spend" type="number" min="0" step="0.01"></label><label>Qualified leads<input name="qualified_leads" type="number" min="0" step="1"></label></div><div class="pair"><label>Quotes sent<input name="quotes_sent" type="number" min="0" step="1"></label><label>Jobs won<input name="jobs_won" type="number" min="0" step="1"></label></div><label>Job revenue (USD)<input name="job_revenue" type="number" min="0" step="0.01"></label><label>Customer notes<textarea name="notes" rows="3" maxlength="10000"></textarea></label><button type="submit" class="primary">Save customer profile</button></form>
 <h3>Attached documents</h3><div id="customer-documents"></div><form id="customer-document-form"><div class="pair"><label>Document type<select name="kind"><option>Contract</option><option>Invoice</option><option>Other</option></select></label><label>File (PDF, PNG, JPEG; under 4 MB)<input name="file" type="file" accept="application/pdf,image/png,image/jpeg" required></label></div><button type="submit">Attach document</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=outreach-inbox-3"></script>
-<script src="/crm-assets/crm.js?v=sales-onboarding-calendar-2"></script>
+<script src="/crm-assets/crm.js?v=practice-1"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=outreach-inbox-3"></script>
 <script src="/crm-assets/booked_research.js?v=independent-2"></script>
-<script src="/crm-assets/calling.js?v=booked-research-3"></script>
+<script src="/crm-assets/calling.js?v=practice-1"></script>
 <script src="/crm-assets/onboarding.js?v=onboarding-audit-3"></script>
 <script src="/crm-assets/customers.js?v=sales-close-3"></script>
 <script src="/crm-assets/sales_call.js?v=test-option-5"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=test-signature-3"></script>
+<script src="/crm-assets/practice.js?v=1"></script>
 </body></html>
