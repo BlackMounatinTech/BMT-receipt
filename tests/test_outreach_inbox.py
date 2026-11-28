@@ -58,6 +58,12 @@ class InboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):inbox.push_to_call_list(n,p)
         m=store.add_lead('Stale',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
         with self.assertRaises(store.Conflict):inbox.push_to_call_list(m,{**p,'revision':9})
+
+    def test_legacy_followup_is_not_filed_as_unanswered(self):
+        n=store.add_lead('Legacy follow-up',phone='5555550100',stage='Outreach',last_contacted_at='2026-01-01')
+        with store.connect() as con:con.execute("UPDATE crm_leads SET status='Follow-up' WHERE id=?",(n,))
+        row=inbox.snapshot()['conversations'][0]
+        self.assertFalse(row['outreach_archived']);self.assertTrue(row['outreach_followup']);self.assertFalse(row['has_human_reply'])
     # Reuse isolated app setup, without inheriting the entire system test suite.
     def test_legacy_check_unread_and_answered_are_separate(self):
         n=store.add_lead('Demo',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at='2026-11-24')
