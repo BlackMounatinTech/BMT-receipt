@@ -118,7 +118,8 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(len(store.list_leads()),1)
             lists=calling.lists()
             self.assertEqual([l['kind'] for l in lists[:5]],list(schedule.NAMES))
-            self.assertEqual(len(lists),6)
+            self.assertEqual(len(lists),7)
+            self.assertEqual(lists[5]['id'],'dm-leads')
             self.assertEqual(calling.items(result['list_id'])[0]['last_call_outcome'],'Follow up')
 
     def test_booking_from_a_schedule_uses_imported_list(self):

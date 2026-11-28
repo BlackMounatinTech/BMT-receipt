@@ -198,7 +198,10 @@ def lists():
             FROM crm_call_lists l LEFT JOIN crm_call_items i ON i.list_id=l.id
             GROUP BY l.id ORDER BY l.created_at DESC, l.rowid DESC''')]
     import crm_schedules
-    return crm_schedules.lists() + imported_lists
+    dm=next((l for l in imported_lists if l['id']=='dm-leads'),dict(id='dm-leads',name='DM leads',completed=0))
+    rows=items('dm-leads')
+    warm=[dict(dm,total=len(rows),scheduled=True,description='Companies you manually moved from DMs after they agreed to a phone call. Newest handoffs first.')]
+    return crm_schedules.lists() + warm + [l for l in imported_lists if l['id']!='dm-leads']
 
 
 def items(list_id):
@@ -213,7 +216,14 @@ def items(list_id):
             FROM crm_call_items i JOIN crm_leads l ON l.id=i.lead_id
             LEFT JOIN crm_call_notes n ON n.lead_id=l.id
             WHERE i.list_id=? ORDER BY i.position''', (list_id,))]
-        return crm_schedules.history(con,rows)
+        rows=crm_schedules.history(con,rows)
+        if list_id=='dm-leads':
+            import crm_outreach_inbox
+            crm_outreach_inbox.schema(con)
+            handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
+            rows=[dict(r,dm_context=handoffs.get(r['id'],{}).get('summary','')) for r in rows if not r['outcome'] and r['status'] not in ('Won','Lost','Call booked')]
+            rows.sort(key=lambda r:r['position'],reverse=True)
+        return rows
 
 
 def called():

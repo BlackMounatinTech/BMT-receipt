@@ -15,21 +15,32 @@ const OutreachList = (() => {
     return date ? new Intl.DateTimeFormat('en-US', {timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(date+'T12:00:00Z')) : 'Date not recorded';
   }
   function select(rows, {platform='',status='',from='',to='',sort='activity'}={}) {
-    const result=rows.filter(l=>(!platform || (platform==='unknown' ? !l.contact_method : l.contact_method===platform)) && (!status || l.status===status) && (!from || day(l.last_contacted_at)>=from) && (!to || (day(l.last_contacted_at) && day(l.last_contacted_at)<=to)));
+    const contacted=l=>l.last_dm_contacted_at||l.last_contacted_at;
+    const result=rows.filter(l=>(!platform || (platform==='unknown' ? !l.contact_method : l.contact_method===platform)) && (!status || l.status===status) && (!from || day(contacted(l))>=from) && (!to || (day(contacted(l)) && day(contacted(l))<=to)));
     result.sort((a,b)=>{
       const name=()=>a.company.localeCompare(b.company) || a.id-b.id;
       if(sort==='company') return name();
       if(sort==='followup') return (a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31') || name();
       if(sort==='activity') {
+        const rank=l=>l.new_reply?3:l.conversation_state==='Needs reply'?2:l.conversation_state==='Needs review'?1:0;
+        if(rank(a)!==rank(b))return rank(b)-rank(a);
         const activity=l=>Date.parse(l.last_activity_at||l.last_contacted_at||'')||0;
         return activity(b)-activity(a)||name();
       }
-      const x=day(a.last_contacted_at),y=day(b.last_contacted_at);
+      const x=day(contacted(a)),y=day(contacted(b));
       if(!x || !y) return x ? -1 : y ? 1 : name();
       return (sort==='oldest' ? x.localeCompare(y) : y.localeCompare(x)) || name();
     });
     return result;
   }
-  return {day,label,select};
+  function bucket(l,view) {
+    if(view==='all')return true;
+    if(view==='old')return !!l.outreach_archived;
+    if(view==='dm')return !!l.dm_call_handoff;
+    if(view==='replies')return l.conversation_state!=='Closed' && (l.new_reply||l.has_human_reply||['Needs reply','Needs review'].includes(l.conversation_state));
+    if(view==='Waiting on them')return l.conversation_state==='Waiting on them'&&!l.outreach_archived&&!l.has_human_reply&&!l.dm_call_handoff;
+    return l.conversation_state===view;
+  }
+  return {day,label,select,bucket};
 })();
 if(typeof module!=='undefined') module.exports=OutreachList;

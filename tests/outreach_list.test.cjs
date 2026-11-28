@@ -16,3 +16,14 @@ test('latest conversation activity takes precedence over original contact date',
  const b={id:2,company:'B',last_contacted_at:'2026-11-25',last_activity_at:'2026-11-26T19:59:59Z'};
  assert.deepEqual(list.select([b,a]).map(l=>l.id),[1,2]);
 });
+
+test('new replies sort first and filing views keep engaged conversations visible',()=>{
+ const waiting={id:1,company:'Waiting',conversation_state:'Waiting on them',last_activity_at:'2026-11-28'};
+ const old={...waiting,id:2,company:'Old',outreach_archived:true};
+ const reply={...waiting,id:3,company:'Reply',new_reply:true,has_human_reply:true,conversation_state:'Needs reply',last_activity_at:'2026-11-20'};
+ const engaged={...waiting,id:4,has_human_reply:true};
+ assert.deepEqual(list.select([waiting,reply]).map(l=>l.id),[3,1]);
+ assert(list.bucket(reply,'replies'));assert(list.bucket(engaged,'replies'));assert(!list.bucket(waiting,'replies'));
+ assert(list.bucket(waiting,'Waiting on them'));assert(!list.bucket(old,'Waiting on them'));assert(list.bucket(old,'old'));assert(list.bucket(old,'all'));
+ assert(list.bucket({...engaged,dm_call_handoff:{}},'dm'));assert(!list.bucket({...reply,conversation_state:'Closed'},'replies'));
+});

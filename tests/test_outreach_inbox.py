@@ -3,6 +3,8 @@ import test_outreach_system as base
 import crm_outreach_inbox as inbox
 import crm_store as store
 import crm_outreach_system as machine
+from datetime import datetime,timezone,timedelta
+import crm_calling as calling
 
 class InboxTests(unittest.TestCase):
     setUp=base.OutreachSystemTests.setUp
@@ -10,6 +12,52 @@ class InboxTests(unittest.TestCase):
     post=base.OutreachSystemTests.post
     claim=base.OutreachSystemTests.claim
     candidate=base.OutreachSystemTests.candidate
+    def test_unanswered_filing_is_reversible_and_compact_rows_keep_reply_metadata(self):
+        now=datetime.now(timezone.utc)
+        n=store.add_lead('Old DM',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at=(now-timedelta(days=4)).isoformat())
+        row=inbox.snapshot(now=now)['conversations'][0]
+        self.assertTrue(row['outreach_archived'])
+        self.assertFalse(inbox.snapshot(now=now-timedelta(days=2))['conversations'][0]['outreach_archived'])
+        self.assertNotIn('conversation',inbox.snapshot(compact=True)['conversations'][0])
+        self.post({'op':'request-inbox-check'});run=self.post({'op':'claim'}).json['run']
+        self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Facebook',source_url='https://www.facebook.com/demo',proof='Read the complete live thread and verified the inbound speaker.',messages=[dict(text='Yes, can you call me?',classification='Interested',external_key='late-reply')]))
+        row=inbox.snapshot()['conversations'][0];self.assertFalse(row['outreach_archived']);self.assertTrue(row['new_reply']);self.assertTrue(row['has_human_reply'])
+        inbox.mark_read(n,row['inbound_sequence'])
+        with store.connect() as con:con.execute("UPDATE crm_ai_messages SET state='answered' WHERE direction='inbound'")
+        self.assertFalse(inbox.snapshot(now=now+timedelta(days=10))['conversations'][0]['outreach_archived'])
+
+    def test_manual_dm_handoff_is_single_lead_has_context_and_does_not_log_a_call(self):
+        n=store.add_lead('Warm DM',phone='',email='owner@example.com',stage='Outreach',contact_method='Instagram DM',last_contacted_at='2026-11-24')
+        payload=dict(revision=0,phone='+1 (555) 555-0100',summary='Owner agreed to a short call Thursday about driveway projects.',agreed=True)
+        route=f'/api/outreach-inbox/{n}/call-list'
+        self.assertEqual(self.client.post(route,json=payload).status_code,403)
+        self.assertEqual(self.client.post(route,json={**payload,'agreed':False},headers=self.csrf).status_code,400)
+        self.assertEqual(self.client.post(route,json={**payload,'phone':'123'},headers=self.csrf).status_code,400)
+        before=calling.call_counts()['total']
+        self.assertEqual(self.client.post(route,json=payload,headers=self.csrf).status_code,200)
+        self.assertTrue(self.client.post(route,json=payload,headers=self.csrf).json['duplicate'])
+        self.assertEqual(len(store.list_leads()),1);self.assertEqual(calling.call_counts()['total'],before)
+        lead=calling.items('dm-leads')[0];self.assertEqual(lead['id'],n);self.assertEqual(lead['phone'],'555-555-0100');self.assertEqual(lead['dm_context'],payload['summary'])
+        self.assertTrue(next(x for x in calling.lists() if x['id']=='dm-leads')['scheduled'])
+        import crm_schedules
+        self.assertEqual(crm_schedules.imported(),[])
+        row=inbox.snapshot()['conversations'][0];self.assertTrue(row['dm_call_handoff']);self.assertFalse(row['outreach_archived'])
+        calling.outcome('dm-leads',n,lead['revision'],'No answer','Tried their agreed callback.')
+        self.assertEqual(calling.items('dm-leads'),[])
+        self.assertEqual(inbox.snapshot()['conversations'][0]['contact_method'],'Instagram DM')
+        self.post({'op':'request-inbox-check'});run=self.post({'op':'claim'}).json['run']
+        self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Instagram',source_url='https://www.instagram.com/fictional',proof='Isolated test of the known original Instagram thread after a phone call.',messages=[dict(text='Can you call me Friday morning instead?',classification='Question',external_key='after-call')]))
+        updated=inbox.snapshot()['conversations'][0]
+        self.assertTrue(updated['new_reply']);self.assertEqual(updated['last_dm_contacted_at'],'2026-11-24')
+
+    def test_dm_list_exists_empty_and_closed_or_stale_leads_cannot_be_handed_off(self):
+        self.assertEqual(next(x for x in calling.lists() if x['id']=='dm-leads')['total'],0)
+        n=store.add_lead('Closed',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
+        with store.connect() as con:con.execute("UPDATE crm_leads SET status='Lost' WHERE id=?",(n,))
+        p=dict(revision=0,phone='5555550100',summary='Call agreed',agreed=True)
+        with self.assertRaises(ValueError):inbox.push_to_call_list(n,p)
+        m=store.add_lead('Stale',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
+        with self.assertRaises(store.Conflict):inbox.push_to_call_list(m,{**p,'revision':9})
     # Reuse isolated app setup, without inheriting the entire system test suite.
     def test_legacy_check_unread_and_answered_are_separate(self):
         n=store.add_lead('Demo',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at='2026-11-24')
