@@ -47,7 +47,7 @@ def snapshot(operator=False,compact=False,lead_id=None,now=None):
                 stopped=stopped or p['state']=='stopped' or p['conversation_stage']=='Not interested'
                 timeline.append(dict(id='intro:'+p['id'],direction='outbound',text=p['message'],at=p['sent_at'],state='sent',classification='Introduction',source_url=p['profile_url']))
                 for m in messages.get(p['id'],[]):
-                    if m['direction']=='inbound':newest_inbound=max(newest_inbound,m['sequence'])
+                    if m['direction']=='inbound' and m['classification']!='Auto-reply':newest_inbound=max(newest_inbound,m['sequence'])
                     needs_reply=needs_reply or m['id'] in pending
                     uncertain=uncertain or (m['direction']=='outbound' and m['state'] in ('unconfirmed','blocked','sending'))
                     timeline.append(dict(id=m['id'],direction=m['direction'],text=m['text'],at=m['observed_at'],state=m['state'],classification=m['classification'],source_url=m['source_url']))

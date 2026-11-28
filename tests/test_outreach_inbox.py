@@ -64,6 +64,13 @@ class InboxTests(unittest.TestCase):
         with store.connect() as con:con.execute("UPDATE crm_leads SET status='Follow-up' WHERE id=?",(n,))
         row=inbox.snapshot()['conversations'][0]
         self.assertFalse(row['outreach_archived']);self.assertTrue(row['outreach_followup']);self.assertFalse(row['has_human_reply'])
+
+    def test_auto_acknowledgements_are_not_human_replies_or_unread_pings(self):
+        n=store.add_lead('Auto reply',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at=(datetime.now(timezone.utc)-timedelta(days=5)).isoformat())
+        self.post({'op':'request-inbox-check'});run=self.post({'op':'claim'}).json['run']
+        self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Facebook',source_url='https://www.facebook.com/fictional',proof='Isolated test of a platform automatic acknowledgement.',messages=[dict(text='Thank you for contacting us. Someone will reach out soon.',classification='Auto-reply',external_key='auto-only')]))
+        row=inbox.snapshot()['conversations'][0]
+        self.assertFalse(row['new_reply']);self.assertFalse(row['has_human_reply']);self.assertTrue(row['outreach_archived'])
     # Reuse isolated app setup, without inheriting the entire system test suite.
     def test_legacy_check_unread_and_answered_are_separate(self):
         n=store.add_lead('Demo',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at='2026-11-24')
