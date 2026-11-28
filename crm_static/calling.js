@@ -4,7 +4,7 @@
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
-  const pages = ['calling','called','booked','booking','leads','calendar','stats','system','sales-call','onboarding'];
+  const pages = ['calling','called','booked','booking','leads','calendar','stats','system','sales-call','onboarding','practice'];
   let noteTimer=null, noteWrites=Promise.resolve(), displayedLeadId=null;
   const noteKey=id=>'bmt-call-notes:'+id;
   function localDraft(id){try{return JSON.parse(localStorage.getItem(noteKey(id))||'null');}catch{return null;}}
@@ -253,7 +253,7 @@
     else if(target==='booked'){page('booked');await refreshBooked();}
     else if(target==='booking' && bookingLead) page('booking');
     else if(target==='booking'){location.hash='calling';}
-    else {$('#calling-page').hidden=true;$('#called-page').hidden=true;$('#booked-page').hidden=true;$('#booking-page').hidden=true;$('#nav-calling').classList.remove('active');$('#nav-called').classList.remove('active');$('#nav-booked').classList.remove('active');showPage(['outreach','customers','calendar','followups','stats','system','sales-call','onboarding'].includes(target)?target:'prospects');}
+    else {$('#calling-page').hidden=true;$('#called-page').hidden=true;$('#booked-page').hidden=true;$('#booking-page').hidden=true;$('#nav-calling').classList.remove('active');$('#nav-called').classList.remove('active');$('#nav-booked').classList.remove('active');showPage(['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice'].includes(target)?target:'prospects');}
   }
   window.addEventListener('hashchange',route);
 
