@@ -10,6 +10,7 @@ const server={1:{services:'Excavation',service_areas:'Phoenix',google_reviews:''
 const rev={1:0,2:0};let fail=false;
 const defs={trades:['Excavation','Concrete','Landscaping','Carpentry'],common:[['goals','Goals?']],specific:{Excavation:[['excavation_work','Excavation work?']],Landscaping:[['landscape_work','Landscape work?']]},follow_up:[['concerns','Concerns?']]};
 const context={Option,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout(){},confirm:()=>true,document:{querySelector:$,querySelectorAll:answerNodes,createElement:()=>new Element(),dispatchEvent(){},addEventListener(){}},window:{addEventListener:(k,v)=>handlers[k]=v},location:{hash:'#sales-call'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},api:async(path,opts)=>{
+ if(path==='/api/sales-call/test')return {lead:{id:99,company:'TEST — Sales Call',is_test:1,email:'michael@blackmountaintechnologies.ca'}};
  if(path==='/api/sales-call/questions')return defs;
  if(path==='/api/leads')return{leads:[{id:1,company:'One',status:'Call booked',call_start_utc:'2030-01-01'},{id:2,company:'Two',status:'Call booked',call_start_utc:'2030-01-02'},{id:3,company:'Cold',status:'New',call_start_utc:null},{id:4,company:'Test',status:'Call booked',call_start_utc:'2030-01-01',is_test:1},{id:5,company:'Customer',status:'Won',call_start_utc:'2030-01-01'}]};
  const id=Number(path.split('/')[3]);if(opts){if(fail)throw Error('Save failed');const p=JSON.parse(opts.body);assert.equal(p.revision,rev[id]);server[id]=p.data;answers[id]=p.answers;rev[id]++;}
@@ -18,7 +19,7 @@ const context={Option,CustomEvent:class{constructor(type,opts){this.type=type;th
 vm.runInNewContext(fs.readFileSync('crm_static/sales_call.js','utf8'),context);
 const flush=()=>new Promise(r=>setImmediate(r)),picker=$('#sales-prospect'),text=()=>$('#sales-opening').children.map(p=>p.textContent).join('\n');
 (async()=>{
- await flush();assert.deepEqual(picker.children.map(x=>x.value),['','1','2']);
+ await flush();assert.deepEqual(picker.children.map(x=>x.value),['','99','1','2']);
  picker.value='1';await picker.onchange();assert.match(text(),/Excavation/);assert.match(text(),/not checked/);assert.doesNotMatch(text(),/definitely have/);
  const goal=answerNodes().find(n=>n.dataset.salesAnswer==='goals');goal.value='More septic jobs';goal.oninput();
  fields.services.value='Foundation excavation';form.oninput();

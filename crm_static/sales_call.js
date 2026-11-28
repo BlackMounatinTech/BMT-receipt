@@ -76,11 +76,12 @@
  async function refresh(){
   const current=++refreshTicket;$('#sales-prospects-refresh').disabled=true;error('');
   try{
-   const data=await api('/api/leads');if(current!==refreshTicket)return;
+   const [data,test]=await Promise.all([api('/api/leads'),api('/api/sales-call/test',{method:'POST',body:'{}'})]);if(current!==refreshTicket)return;
    const selected=picker.value||localStorage.getItem('bmt-sales-prospect')||'';
    const rows=data.leads.filter(l=>!l.is_test&&l.call_start_utc&&(l.status==='Call booked'||(l.status==='Won'&&String(l.id)===selected))).sort((a,b)=>a.call_start_utc.localeCompare(b.call_start_utc));
+   rows.unshift(test.lead);
    picker.replaceChildren(new Option(rows.length?'Choose a prospect from Booked':'No booked prospects yet',''));
-   for(const r of rows)picker.add(new Option(r.company+(r.contact?' · '+r.contact:''),r.id));
+   for(const r of rows)picker.add(new Option(r.is_test?'Test — Michael · michael@blackmountaintechnologies.ca':r.company+(r.contact?' · '+r.contact:''),r.id));
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
   }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }

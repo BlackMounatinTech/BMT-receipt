@@ -34,8 +34,8 @@
  function apply(data){
   record=data;selected=String(data.lead_id);const host=input('host_id');host.replaceChildren();for(const h of data.hosts)host.add(new Option(h.name,h.id));
   for(const k of fields)input(k).value=data.data[k]||'';
-  const paid=!!data.data.payment_confirmed;$('#sales-payment-status').textContent=paid?'Payment confirmed. Customer profile created; contract awaiting signature.':'Not confirmed yet.';
-  $('#sales-confirm-payment').disabled=paid;input('payment_plan').disabled=paid;$('#sales-book-onboarding').disabled=!paid||data.meeting?.state==='complete';
+  const paid=!!data.data.payment_confirmed;input('email').readOnly=!!data.is_test;$('#sales-close-test-mode').hidden=!data.is_test;$('#sales-preview-package').textContent=data.is_test?'Preview test package email':'Preview receipt, contract & onboarding email';$('#sales-payment-checked').disabled=!!data.is_test;$('#sales-payment-status').textContent=paid?'Payment confirmed. Customer profile created; contract awaiting signature.':'Not confirmed yet.';
+  $('#sales-confirm-payment').disabled=paid||!!data.is_test;input('payment_plan').disabled=paid;$('#sales-book-onboarding').disabled=!!data.is_test||!paid||data.meeting?.state==='complete';
   const meeting=data.meeting;$('#sales-onboarding-status').textContent=meeting?meeting.state==='complete'?'Onboarding booked: '+new Intl.DateTimeFormat('en-US',{timeZone:meeting.timezone,dateStyle:'full',timeStyle:'short'}).format(new Date(meeting.start))+' · '+meeting.zone+' · 20 minutes':meeting.error||'Booking in progress. Check Zoom and Calendar.':'Not booked yet.';
   for(const k of ['date','time','zone','host_id'])input(k).disabled=meeting?.state==='complete';
   initializeTime();
@@ -61,7 +61,7 @@
  }
  details.oninput=schedule.oninput=invalidate;
  details.onsubmit=schedule.onsubmit=e=>{e.preventDefault();action(async()=>{await saveDetails();state('Close details saved.');});};
- async function showPreview(kind){await saveDetails();const p=await api('/api/leads/'+record.lead_id+'/sales-close/email/'+kind);preview=p;previewKind=kind;
+ async function showPreview(kind){if(record.is_test&&kind==='package')kind='test';await saveDetails();const p=await api('/api/leads/'+record.lead_id+'/sales-close/email/'+kind);preview=p;previewKind=kind;
   $('#sales-close-recipient').textContent='From: '+p.sender+' · To: '+p.to;$('#sales-close-subject').textContent=p.subject;$('#sales-close-body').textContent=p.body;$('#sales-close-attachments').textContent=p.attachments.map(d=>d.kind+': '+d.filename).join(' · ')||'No attachments';$('#sales-email-retry').checked=false;$('#sales-close-preview').hidden=false;state('Review the email, then click Send.');}
  $('#sales-preview-payment').onclick=()=>action(()=>showPreview('payment'));
  $('#sales-preview-package').onclick=()=>action(()=>showPreview('package'));

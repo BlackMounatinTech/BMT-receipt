@@ -25,9 +25,10 @@ def schema(con):
   busy INTEGER NOT NULL DEFAULT 0,zoom_id TEXT,zoom_url TEXT,event_id TEXT,event_url TEXT,error TEXT,updated_at TEXT NOT NULL)''')
 
 def eligible(con,lid):
+ from crm_sales_call import is_sales_test
  l=con.execute('SELECT * FROM crm_leads WHERE id=?',(lid,)).fetchone()
  if not l:raise LookupError('Company not found.')
- if l['is_test'] or l['status'] not in ('Call booked','Won') or not l['call_start_utc']:raise ValueError('Choose a booked prospect or their customer record.')
+ if not is_sales_test(dict(l)) and (l['is_test'] or l['status'] not in ('Call booked','Won') or not l['call_start_utc']):raise ValueError('Choose a booked prospect or their customer record.')
  return dict(l)
 
 def prospect_zone(lead):
@@ -39,7 +40,9 @@ def prospect_zone(lead):
 def documents(con,lid):
  docs=[dict(x) for x in con.execute('SELECT * FROM crm_sales_documents WHERE lead_id=? ORDER BY kind',(lid,))]
  if not any(d['kind']=='Contract' for d in docs) and DEFAULT_CONTRACT.is_file():
-  docs.append(dict(lead_id=lid,kind='Contract',filename=DEFAULT_CONTRACT.name,body=DEFAULT_CONTRACT.read_bytes(),updated_at='',default=True))
+  from crm_sales_contract import prepare,meeting_day
+  lead=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(lid,)).fetchone())
+  docs.append(dict(lead_id=lid,kind='Contract',filename=DEFAULT_CONTRACT.name,body=prepare(DEFAULT_CONTRACT.read_bytes(),meeting_day(lead)),updated_at='',default=True))
  return sorted(docs,key=lambda d:d['kind'])
 
 def read(lid):
@@ -47,6 +50,7 @@ def read(lid):
  with store.connect() as con:
   schema(con);l=eligible(con,lid);r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   data=json.loads(r['data']) if r else {};data.setdefault('email',l['email']);data['zone']=prospect_zone(l);data.setdefault('host_id','michael')
+  if l['is_test']:data.update(email=SENDER,payment_plan=data.get('payment_plan') or 'Full upfront')
   docs=[{k:v for k,v in d.items() if k!='body'} for d in documents(con,lid)]
   job=con.execute('SELECT * FROM crm_sales_onboarding_jobs WHERE lead_id=?',(lid,)).fetchone()
   meeting=None
@@ -54,7 +58,7 @@ def read(lid):
   if job:
    meeting={k:job[k] for k in ('state','zoom_url','event_url','error','busy')};meeting.update(json.loads(job['payload']))
   messages=[dict(x) for x in con.execute('SELECT kind,state,updated_at FROM crm_sales_messages WHERE lead_id=? ORDER BY updated_at',(lid,))]
-  return dict(lead_id=lid,company=l['company'],contact=l['contact'],customer=l['status']=='Won',data=data,
+  return dict(is_test=bool(l['is_test']),lead_id=lid,company=l['company'],contact=l['contact'],customer=l['status']=='Won',data=data,
    revision=r['revision'] if r else 0,documents=docs,meeting=meeting,messages=messages,hosts=hosts())
 
 def save(lid,p):
@@ -71,6 +75,7 @@ def save(lid,p):
  with store.connect() as con:
   schema(con);con.execute('BEGIN IMMEDIATE');lead=eligible(con,lid)
   known_zone=prospect_zone(lead)
+  if lead['is_test']:data={**data,'email':SENDER}
   booked=con.execute("SELECT payload FROM crm_sales_onboarding_jobs WHERE lead_id=? AND state='complete'",(lid,)).fetchone()
   if known_zone or booked:data={**data,'zone':json.loads(booked['payload'])['zone'] if booked else known_zone}
   r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone();rev=r['revision'] if r else 0
@@ -119,6 +124,7 @@ def confirm_payment(lid,p):
  if type(p.get('revision')) is not int:raise ValueError('Reload the close details.')
  with store.connect() as con:
   schema(con);crm_customers.schema(con);con.execute('BEGIN IMMEDIATE');l=eligible(con,lid)
+  if l['is_test']:raise ValueError('Test mode does not record actual payments or create customers.')
   r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   if not r or r['revision']!=p['revision']:raise store.Conflict('Save or reload the close details first.')
   data=json.loads(r['data'])
@@ -140,14 +146,21 @@ def read_after_commit(con,lid):
  con.commit();return read(lid)
 
 def preview(lid,kind):
- if kind not in ('payment','package'):raise ValueError('Choose the email type.')
+ if kind not in ('payment','package','test'):raise ValueError('Choose the email type.')
  current=read(lid);d=current['data'];to=d.get('email','')
  if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',to):raise ValueError('Save a valid recipient email first.')
+ if kind=='test':
+  if not current['is_test']:raise ValueError('Choose the Sales Call test prospect.')
+  with store.connect() as con:doc=next(x for x in documents(con,lid) if x['kind']=='Contract')
+  subject='TEST — BMT contract and onboarding email'
+  body='Hey Michael,\n\nThis is a Sales Call test email. No payment has been received and no meeting has been booked.\n\nThe attached agreement includes your typed BMT e-signature and the test meeting date. The client fields, client signature, and client date remain blank.\n\nIn a real close, this package also includes the actual Stripe receipt and the agreed onboarding date, time, and Zoom link. The receipt is added after payment.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
+  digest=hashlib.sha256((to+subject+body).encode()+doc['body']).hexdigest()
+  return dict(to=SENDER,sender=SENDER,subject=subject,body=body,attachments=[{'kind':'Contract','filename':doc['filename']}],digest=digest)
  plan=d.get('payment_plan');amount=1500 if plan=='50% deposit' else 3000
  if plan not in PAYMENT_LINKS:raise ValueError('Choose and save the payment option first.')
  name=current['contact'] or 'there';docs=[]
  if kind=='payment':
-  subject='Your Black Mountain Technologies payment link'
+  subject=('TEST — ' if current['is_test'] else '')+'Your Black Mountain Technologies payment link'
   body=f'Hey {name},\n\nHere is the payment link for your $3,000 USD advertising package'+(' — 50% deposit' if amount==1500 else '')+f':\n{PAYMENT_LINKS[plan]}\n\nAmount due now: ${amount:,} USD.\nAd spend is paid separately to Meta.\n\nYou can complete this while we are on the call. Let me know if you have any trouble.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
  else:
   if not d.get('payment_confirmed'):raise ValueError('Confirm the payment in Stripe first.')
@@ -197,6 +210,7 @@ def book(lid,p,provider=None):
  if not isinstance(p,dict):raise ValueError('Save the onboarding details first.')
  if provider is None and not connection_status()['ready']:raise ValueError('Connect Zoom, Google Calendar and Michael’s email first.')
  current=read(lid)
+ if current['is_test']:raise ValueError('Test mode does not create actual Zoom or calendar meetings.')
  if type(p.get('revision')) is not int or p['revision']!=current['revision']:raise store.Conflict('The onboarding details changed. Save and review them before booking.')
  d=current['data'];host=next((h for h in hosts() if h['id']==d.get('host_id')),None)
  if not d.get('payment_confirmed') or not current['customer']:raise ValueError('Confirm the received payment first.')
