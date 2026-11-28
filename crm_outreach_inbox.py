@@ -72,7 +72,8 @@ def snapshot(operator=False,compact=False,lead_id=None,now=None):
             contacted=max(outbound,key=instant) if outbound else handoffs.get(lead['id'],{}).get('contacted_at') or lead['last_contacted_at']
             new_reply=newest_inbound>seen.get(lead['id'],0)
             handoff=handoffs.get(lead['id'])
-            archived=bool(state=='Waiting on them' and not human_reply and not new_reply and not handoff and instant(contacted) and (now or datetime.now(timezone.utc)).timestamp()-instant(contacted)>=3*86400)
+            followup=bool(lead['follow_up'] or lead['status']=='Follow-up')
+            archived=bool(state=='Waiting on them' and not human_reply and not new_reply and not handoff and not followup and instant(contacted) and (now or datetime.now(timezone.utc)).timestamp()-instant(contacted)>=3*86400)
             if handoff:lead.update(contact_method=handoff['channel'],contact_account=handoff['account'])
             elif linked:lead['contact_method']=max(linked,key=lambda p:instant(p['sent_at']))['channel']+' DM'
             row=dict(lead,conversation_state=state,new_reply=new_reply,
@@ -80,7 +81,7 @@ def snapshot(operator=False,compact=False,lead_id=None,now=None):
                 last_activity_at=latest['at'] if latest else contacted,
                 last_message=latest,conversation=timeline,linked_to_system=bool(linked),
                 outreach_archived=archived,has_human_reply=human_reply,dm_call_handoff=handoff,
-                last_dm_contacted_at=contacted)
+                last_dm_contacted_at=contacted,outreach_followup=followup)
             if compact:row.pop('conversation')
             rows.append(row)
         cfg=machine.config(con)

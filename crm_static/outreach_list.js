@@ -37,7 +37,7 @@ const OutreachList = (() => {
     if(view==='all')return true;
     if(view==='old')return !!l.outreach_archived;
     if(view==='dm')return !!l.dm_call_handoff;
-    if(view==='replies')return l.conversation_state!=='Closed' && (l.new_reply||l.has_human_reply||['Needs reply','Needs review'].includes(l.conversation_state));
+    if(view==='replies')return l.conversation_state!=='Closed' && (l.new_reply||l.has_human_reply||l.outreach_followup||['Needs reply','Needs review'].includes(l.conversation_state));
     if(view==='Waiting on them')return l.conversation_state==='Waiting on them'&&!l.outreach_archived&&!l.has_human_reply&&!l.dm_call_handoff;
     return l.conversation_state===view;
   }
