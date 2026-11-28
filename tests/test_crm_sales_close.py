@@ -92,6 +92,10 @@ class CloseTests(unittest.TestCase):
   p=close.preview(self.id,'package');self.assertEqual({d['kind'] for d in p['attachments']},{'Contract','Receipt'})
   self.assertEqual(len(crm_customers.read(self.id)['documents']),2)
 
+ def test_signature_date_uses_original_sales_meeting_in_prospect_timezone(self):
+  from crm_sales_contract import meeting_day
+  self.assertEqual(meeting_day({'call_start_utc':'2030-01-02T01:00:00+00:00','lead_timezone':'America/Los_Angeles'}),'2030-01-01')
+
  def test_test_prospect_is_isolated_and_recipient_locked(self):
   fixture=sales.test_prospect();lid=fixture['lead']['id']
   self.assertEqual(lid,sales.test_prospect()['lead']['id'])
