@@ -135,6 +135,7 @@
     $('#call-phone').href = 'tel:'+lead.phone.replace(/[^+\d]/g,'');
     $('#call-contact').textContent = [lead.contact,lead.email].filter(Boolean).join(' · ');
     $('#call-research').textContent = lead.need || 'No research notes yet.';
+    $('#call-dm-context').hidden=!lead.dm_context;$('#call-dm-context').textContent=lead.dm_context?'DM call context: '+lead.dm_context:'';
     const site=$('#call-website');site.hidden=!/^https?:\/\//.test(lead.website||'');
     if(!site.hidden)site.href=lead.website;else site.removeAttribute('href');
     displayedLeadId=lead.id;

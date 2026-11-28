@@ -47,7 +47,7 @@ def imported():
                    WHERE pi.lead_id=l.id AND pl.priority_schedule='saturday') AS saturday_priority,
             COALESCE(n.text,(SELECT SUBSTR(text,INSTR(text,CHAR(10))+1) FROM crm_notes WHERE lead_id=l.id AND text LIKE 'Phone: %' AND INSTR(text,CHAR(10))>0 ORDER BY id DESC LIMIT 1),'') AS call_notes,COALESCE(n.version,0) AS note_version
             FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id
-            WHERE EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id)''')]
+            WHERE EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id!='dm-leads')''')]
         return history(con,rows)
 
 def windows(lead,target):

@@ -1,7 +1,7 @@
 const $ = q => document.querySelector(q);
 const form = $('#lead-form'), modal = $('#editor');
 let pipeline = ['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'prospects';
-let inboxRows=[], inboxView='all', inboxRefreshBusy=false;
+let inboxRows=[], inboxView='replies', inboxRefreshBusy=false;
 let leads = [], view = 'open', editing = null, baseline = '', busy = false;
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
@@ -26,7 +26,7 @@ function render() {
   $('#outreach-inbox-tabs').hidden = pipeline !== 'outreach';
   $('#outreach-freshness').hidden = pipeline !== 'outreach';
   $('#outreach-check-now').hidden = pipeline !== 'outreach';
-  if(pipeline==='outreach') shown=shown.filter(l=>inboxView==='all'?l.conversation_state!=='Closed':l.conversation_state===inboxView);
+  if(pipeline==='outreach') shown=shown.filter(l=>OutreachList.bucket(l,inboxView));
   if(pipeline==='outreach') shown=OutreachList.select(shown, {
     platform:$('#outreach-platform').value,status:$('#outreach-status').value,
     from:$('#outreach-from').value,to:$('#outreach-to').value,sort:$('#outreach-sort').value
@@ -36,6 +36,11 @@ function render() {
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
   $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&due(l)).length} to follow up`;
+  if(pipeline==='outreach'){
+    $('#summary').textContent=`${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply · ${pool.filter(l=>l.outreach_archived).length} in old outreach`;
+    OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),open:openLead,pushed:async()=>{await load();$('#outreach-freshness').textContent='Added to Calling → DM leads. Details and call context were carried over.';}});
+    return;
+  }
   if (!shown.length) {
     const box = el('div', 'empty');
     box.append(el('h2','',!leads.length ? 'Add your first lead.' : 'Nothing here right now.'),el('p','',!leads.length ? 'Put in their details and a few notes. Your closer can take it from there.' : 'Try another filter or search.'));
@@ -77,7 +82,7 @@ async function refreshInbox() {
   if(inboxRefreshBusy)return;
   inboxRefreshBusy=true;
   try {
-    const data=await api('/api/outreach-inbox');inboxRows=data.conversations;
+    const data=await api('/api/outreach-inbox?compact=1');inboxRows=data.conversations;
     $('#outreach-check-now').disabled=!data.operator||data.check_queued||data.check_running;
     $('#outreach-check-now').textContent=data.check_running?'Checking DMs…':data.check_queued?'DM check queued':'Check DMs';
     $('#outreach-check-now').title=data.operator?'Read-only check through your connected Mac. Does not enable scheduled outreach.':'Connect the owner session under Outreach System to request a DM check.';
@@ -101,6 +106,9 @@ function callFields() {
   $('#show-email').hidden = !editing?.call_start_utc;
 }
 async function openLead(lead = null) {
+  if(lead?.conversation_state&&!Array.isArray(lead.conversation)){
+    try{lead=(await api('/api/outreach-inbox/'+lead.id)).conversation;}catch(e){$('#error').hidden=false;$('#error').textContent=e.message;return;}
+  }
   editing = lead; form.reset();
   $('#outreach-conversation').hidden=true; $('#conversation-messages').replaceChildren();
   if(lead?.conversation) {
@@ -148,7 +156,7 @@ $('#search').oninput = render;
 for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort']) $('#'+id).onchange=render;
 $('#outreach-clear').onclick=()=>{
   for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to']) $('#'+id).value='';
-  $('#outreach-sort').value='activity'; inboxView='all'; document.querySelectorAll('[data-inbox]').forEach(b=>b.classList.toggle('selected',b.dataset.inbox==='all')); $('#search').value=''; render();
+  $('#outreach-sort').value='activity'; inboxView='replies'; document.querySelectorAll('[data-inbox]').forEach(b=>b.classList.toggle('selected',b.dataset.inbox==='replies')); $('#search').value=''; render();
 };
 $('#refresh').onclick = load;
 $('#outreach-check-now').onclick=async()=>{

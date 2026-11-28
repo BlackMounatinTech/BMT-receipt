@@ -6,6 +6,11 @@ import crm_store as store
 def schema(con):
     con.execute('''CREATE TABLE IF NOT EXISTS crm_outreach_read (
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), seen_through INTEGER NOT NULL DEFAULT 0)''')
+    con.execute('''CREATE TABLE IF NOT EXISTS crm_outreach_call_handoffs (
+        lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), pushed_at TEXT NOT NULL,
+        summary TEXT NOT NULL, channel TEXT NOT NULL, account TEXT NOT NULL)''')
+    if 'contacted_at' not in {r[1] for r in con.execute('PRAGMA table_info(crm_outreach_call_handoffs)')}:
+        con.execute('ALTER TABLE crm_outreach_call_handoffs ADD COLUMN contacted_at TEXT')
 
 
 def instant(value):
@@ -14,11 +19,12 @@ def instant(value):
     except (ValueError,TypeError):return 0
 
 
-def snapshot(operator=False):
+def snapshot(operator=False,compact=False,lead_id=None,now=None):
     import crm_outreach_system as machine
     with store.connect() as con:
         machine.schema(con);schema(con)
         prospects=[dict(r) for r in con.execute('SELECT * FROM crm_ai_prospects WHERE sent_at IS NOT NULL AND lead_id IS NOT NULL')]
+        handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
         by_lead={}
         for p in prospects:by_lead.setdefault(p['lead_id'],[]).append(p)
         seen={r['lead_id']:r['seen_through'] for r in con.execute('SELECT * FROM crm_outreach_read')}
@@ -32,8 +38,9 @@ def snapshot(operator=False):
         rows=[]
         for raw in con.execute('SELECT * FROM crm_leads'):
             lead=dict(raw)
+            if lead_id is not None and lead['id']!=lead_id:continue
             linked=by_lead.get(lead['id'],[])
-            if lead['stage']!='Outreach' and not linked:continue
+            if lead['stage']!='Outreach' and not linked and lead['id'] not in handoffs:continue
             timeline=[];last_check='';newest_inbound=0;needs_reply=False;uncertain=False;stopped=False
             for p in linked:
                 last_check=max(last_check,p['last_thread_check'] or '')
@@ -48,7 +55,8 @@ def snapshot(operator=False):
                 for n in notes.get(lead['id'],[]):
                     if '\nExact message:\n' in n['text']:
                         text=n['text'].split('\nExact message:\n',1)[1].split('\nResponse:',1)[0]
-                        timeline.append(dict(id='note:'+str(n['id']),direction='outbound',text=text,at=lead['last_contacted_at'] or n['created_at'],state='sent',classification='Introduction',source_url=''))
+                        original=handoffs.get(lead['id'],{}).get('contacted_at') or lead['last_contacted_at']
+                        timeline.append(dict(id='note:'+str(n['id']),direction='outbound',text=text,at=original or n['created_at'],state='sent',classification='Introduction',source_url=''))
             timeline.sort(key=lambda m:instant(m['at']))
             latest=timeline[-1] if timeline else None
             booked=lead['status']=='Call booked' or any(p['conversation_stage']=='Booked' for p in linked)
@@ -57,13 +65,60 @@ def snapshot(operator=False):
             if uncertain:state='Needs review'
             if stopped or lead['status'] in ('Won','Lost'):state='Closed'
             if not timeline and not lead['last_contacted_at']:state='Date not recorded'
-            rows.append(dict(lead,conversation_state=state,new_reply=newest_inbound>seen.get(lead['id'],0),
+            # Filing is a reversible view, not a deletion or stop-contact instruction.
+            # A human reply or pending review always keeps a conversation visible.
+            human_reply=any(m['direction']=='inbound' and m['classification']!='Auto-reply' for m in timeline)
+            outbound=[m['at'] for m in timeline if m['direction']=='outbound' and m['state']=='sent' and instant(m['at'])]
+            contacted=max(outbound,key=instant) if outbound else handoffs.get(lead['id'],{}).get('contacted_at') or lead['last_contacted_at']
+            new_reply=newest_inbound>seen.get(lead['id'],0)
+            handoff=handoffs.get(lead['id'])
+            archived=bool(state=='Waiting on them' and not human_reply and not new_reply and not handoff and instant(contacted) and (now or datetime.now(timezone.utc)).timestamp()-instant(contacted)>=3*86400)
+            if handoff:lead.update(contact_method=handoff['channel'],contact_account=handoff['account'])
+            elif linked:lead['contact_method']=max(linked,key=lambda p:instant(p['sent_at']))['channel']+' DM'
+            row=dict(lead,conversation_state=state,new_reply=new_reply,
                 inbound_sequence=newest_inbound,last_checked_at=last_check or None,
-                last_activity_at=latest['at'] if latest else lead['last_contacted_at'],
-                last_message=latest,conversation=timeline,linked_to_system=bool(linked)))
+                last_activity_at=latest['at'] if latest else contacted,
+                last_message=latest,conversation=timeline,linked_to_system=bool(linked),
+                outreach_archived=archived,has_human_reply=human_reply,dm_call_handoff=handoff,
+                last_dm_contacted_at=contacted)
+            if compact:row.pop('conversation')
+            rows.append(row)
         cfg=machine.config(con)
         running=con.execute("SELECT id FROM crm_ai_runs WHERE state='running' AND mode='check'").fetchone()
         return dict(conversations=rows,checked_at=store.now(),operator=operator,check_queued=bool(cfg['manual_check']),check_running=bool(running),heartbeat=cfg['heartbeat'],automation_enabled=bool(cfg['enabled']))
+
+
+def push_to_call_list(lead_id,payload):
+    """Explicit human handoff; retain the same lead and never create a call event."""
+    import re
+    import crm_calling as calling
+    if not isinstance(payload,dict) or payload.get('agreed') is not True:raise ValueError('Confirm they agreed to a phone call.')
+    if type(payload.get('revision')) is not int:raise ValueError('Refresh the conversation before pushing it.')
+    summary=payload.get('summary','')
+    phone=payload.get('phone','')
+    if not isinstance(summary,str) or not summary.strip() or len(summary)>4000:raise ValueError('Add a short call context, under 4,000 characters.')
+    if not isinstance(phone,str):raise ValueError('Add a valid US phone number.')
+    digits=calling.phone_key(phone)
+    if not re.fullmatch(r'[2-9]\d{2}[2-9]\d{6}',digits):raise ValueError('Add a 10-digit US phone number, with optional +1.')
+    row=next(iter(snapshot(lead_id=lead_id)['conversations']),None)
+    if not row:raise ValueError('Choose an existing outreach conversation.')
+    if row['conversation_state']=='Closed':raise ValueError('Closed or opted-out conversations cannot be pushed to calling.')
+    with store.connect() as con:
+        schema(con);calling.schema(con);con.execute('BEGIN IMMEDIATE')
+        lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if lead['status'] in ('Won','Lost','Call booked'):raise ValueError('This company is already booked or closed.')
+        if con.execute('SELECT 1 FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead_id,)).fetchone():return dict(ok=True,duplicate=True,list_id='dm-leads',lead_id=lead_id)
+        if lead['revision']!=payload['revision']:raise store.Conflict('This company changed. Refresh before pushing it to calling.')
+        # Recheck opt-out evidence inside the write transaction.
+        if con.execute("SELECT 1 FROM crm_ai_prospects WHERE lead_id=? AND (state='stopped' OR conversation_stage='Not interested')",(lead_id,)).fetchone():raise ValueError('This company has opted out.')
+        stamp=store.now();formatted=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
+        con.execute("INSERT OR IGNORE INTO crm_call_lists(id,name,created_at) VALUES('dm-leads','DM leads',?)",(stamp,))
+        position=con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id='dm-leads'").fetchone()[0]
+        con.execute("INSERT OR IGNORE INTO crm_call_items(list_id,lead_id,position) VALUES('dm-leads',?,?)",(lead_id,position))
+        con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at) VALUES(?,?,?,?,?,?)',(lead_id,stamp,summary.strip(),row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at']))
+        con.execute("UPDATE crm_leads SET phone=?,stage='Prospect',updated_at=?,revision=revision+1 WHERE id=?",(formatted,stamp,lead_id))
+        con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael','DM call agreed — added to DM leads.\n'+summary.strip(),stamp))
+    return dict(ok=True,list_id='dm-leads',lead_id=lead_id)
 
 
 def mark_read(lead_id,sequence):
@@ -82,11 +137,13 @@ def record_check(con,p):
     from urllib.parse import urlparse
     import crm_outreach_system as machine
     machine.live_run(con,p.get('run_id'))
+    schema(con)
     proof=machine.intelligence.evidence(p.get('proof'),'live thread inspection')
     lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(p.get('lead_id'),)).fetchone()
     if not lead:raise ValueError('Choose an existing contacted lead.')
     row=con.execute('SELECT * FROM crm_ai_prospects WHERE lead_id=? AND sent_at IS NOT NULL ORDER BY sent_at DESC LIMIT 1',(lead['id'],)).fetchone()
-    if not row and lead['stage']!='Outreach':raise ValueError('Only existing outreach conversations can be checked.')
+    handoff=con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead['id'],)).fetchone()
+    if not row and lead['stage']!='Outreach' and not handoff:raise ValueError('Only existing outreach conversations can be checked.')
     channel=p.get('channel');source=machine.url(p.get('source_url'),'conversation')
     allowed={'Facebook':('facebook.com','messenger.com'),'Instagram':('instagram.com',),'Skool':('skool.com',)}
     host=(urlparse(source).hostname or '').removeprefix('www.')
@@ -95,8 +152,10 @@ def record_check(con,p):
     incoming=p.get('messages',[])
     if not isinstance(incoming,list) or len(incoming)>50:raise ValueError('Provide up to 50 verified inbound messages.')
     if not row:
-        if not lead['last_contacted_at']:raise ValueError('Record the known original contact date before importing this thread.')
-        if lead['contact_method']!=channel+' DM':raise ValueError('Match the recorded contact platform.')
+        contacted=handoff['contacted_at'] if handoff else lead['last_contacted_at']
+        recorded_channel=handoff['channel'] if handoff else lead['contact_method']
+        if not contacted:raise ValueError('Record the known original contact date before importing this thread.')
+        if recorded_channel!=channel+' DM':raise ValueError('Match the recorded contact platform.')
         pid='inbox:'+str(lead['id'])
         original=''
         for n in con.execute('SELECT text FROM crm_notes WHERE lead_id=? ORDER BY id',(lead['id'],)):
@@ -104,7 +163,7 @@ def record_check(con,p):
         # No new send or conversion event is generated by importing a tracked thread.
         con.execute('''INSERT INTO crm_ai_prospects(id,identity,lead_id,company,location,trade,channel,profile_url,website,phone,email,ad_url,issue,improvement,scale_evidence,evidence,checked_at,message,state,created_at,sent_at,source_type)
           VALUES(?,?,?,?,?,'',?,?,?,?,?,'','','','',?,?,?,'sent',?,?,'existing_conversation')''',
-          (pid,pid,lead['id'],lead['company'],lead['location'],channel,source,lead['website'],lead['phone'],lead['email'],proof,store.now(),original,store.now(),lead['last_contacted_at']))
+          (pid,pid,lead['id'],lead['company'],lead['location'],channel,source,lead['website'],lead['phone'],lead['email'],proof,store.now(),original,store.now(),contacted))
         row=con.execute('SELECT * FROM crm_ai_prospects WHERE id=?',(pid,)).fetchone()
     added=0
     for item in incoming:

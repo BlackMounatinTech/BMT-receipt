@@ -221,7 +221,20 @@ def onboarding_record(n):
 @app.get('/api/outreach-inbox')
 def outreach_inbox():
     import crm_outreach_inbox
-    return jsonify(crm_outreach_inbox.snapshot(outreach_operator()))
+    return jsonify(crm_outreach_inbox.snapshot(outreach_operator(),compact=request.args.get('compact')=='1'))
+
+@app.get('/api/outreach-inbox/<int:n>')
+def outreach_conversation(n):
+    import crm_outreach_inbox
+    rows=crm_outreach_inbox.snapshot(lead_id=n)['conversations']
+    return (jsonify(conversation=rows[0]) if rows else (jsonify(error='Conversation not found.'),404))
+
+@app.post('/api/outreach-inbox/<int:n>/call-list')
+def outreach_call_list(n):
+    import crm_outreach_inbox
+    try:return jsonify(crm_outreach_inbox.push_to_call_list(n,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 @app.post('/api/outreach-inbox/<int:n>/read')
 def outreach_read(n):
