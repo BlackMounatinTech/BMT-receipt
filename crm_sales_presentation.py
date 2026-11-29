@@ -159,11 +159,12 @@ def economics_slide(company='Your company',trade='',job_value='',settings=None,p
  basis='Job values confirmed during discovery; opportunity volume and close rate remain assumptions.' if a['basis']=='confirmed' else 'Illustrative example. Confirm job values and close rate together during discovery.'
  s.t(basis+' This is arithmetic, not a forecast or a revenue guarantee.',64,618,740,12,MUTED)
  s.box(864,227,352,414)
- s.t('MONTHLY META BUDGET',888,250,300,12,BLUE,True);s.t('$1,500 USD',888,280,300,34,bold=True);s.t('About $50 a day',888,328,300,17,MUTED)
- s.line(888,374,1192,374)
- s.t('MONTHLY MANAGEMENT',888,397,300,12,BLUE,True);s.t('$3,000 USD',888,427,300,31,bold=True)
- s.t('First 30 days',888,498,300,19,bold=True)
- s.t('Six qualified leads or management fees paid are refunded. Meta ad spend is not refundable.',888,538,300,16,MUTED)
+ s.t('FIRST 30 DAYS',888,251,300,13,BLUE,True)
+ s.t('6',888,292,300,88,BLUE,True)
+ s.t('qualified leads',888,402,300,26,bold=True)
+ s.t('If we do not deliver six qualified leads, the management fees paid are refunded.',888,466,300,19,MUTED)
+ s.t('Meta ad spend is not refundable.',888,574,300,16,MUTED)
+
  return s.done()
 
 
