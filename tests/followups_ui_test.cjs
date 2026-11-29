@@ -19,8 +19,10 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('crm_static/followups.
 const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  context.window.BMTFollowups.open(root);await tick();assert(text(root).includes('A Concrete'));assert(text(root).includes('916-555-0100'));assert(text(root).includes('owner@example.com'));
+ assert(walk(root).some(n=>n.className==='fu-note-preview'&&n.textContent==='Call back'));
+ const card=walk(root).find(n=>n.className==='fu-card');assert.equal(card.children[1].className,'fu-priority-notes');
  get('fu-notes').value='Keep these notes';get('fu-notes').oninput();await click('No answer · next');assert.equal(payloads.at(-1).notes,'Keep these notes');assert.equal(get('fu-notes').value,'Call back');assert(text(root).includes('B Excavation'));
- await click('Delete lead');assert.equal(rows.length,1);assert(text(root).includes('Undo'));await click('Undo');assert.equal(rows.length,2);
+ await click('Remove from Follow-ups');assert.equal(rows.length,1);assert(text(root).includes('Undo'));await click('Undo');assert.equal(rows.length,2);
  await click('Book sales call');assert.equal(booked[2],'followups');assert.equal(booked[0].company,'B Excavation');
  click('Due / overdue');assert(!text(root).includes('B Excavation'));click('No date');assert(!text(root).includes('A Concrete'));
  console.log('Follow-up UI: contact card, draft preservation, next lead, delete/undo, booking handoff and filters passed.');
