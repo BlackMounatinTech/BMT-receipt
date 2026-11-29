@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request,build_opener,HTTPCookieProcessor
 CONFIG=Path.home()/'.config/bmt-booked-research/config.json'
-ALLOWED={'claim','heartbeat','progress','finish','fail'}
+ALLOWED={'claim','heartbeat','progress','finish','fail','photo'}
 def request(method='POST',payload=None,path='/api/booked-research/worker'):
  if method!='POST' or path!='/api/booked-research/worker' or not isinstance(payload,dict) or payload.get('op') not in ALLOWED:raise ValueError('This client only gathers information for booked prospects.')
  cfg=json.loads(CONFIG.read_text());opener=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))

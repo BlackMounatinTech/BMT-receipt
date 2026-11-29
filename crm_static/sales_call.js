@@ -60,7 +60,7 @@
  }
  async function choose(id,{reload=false}={}){
   clearTimeout(timer);
-  if(!reload&&record&&dirty&&!(await save())){picker.value=String(record.lead_id);return;}
+  if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){picker.value=String(record.lead_id);return;}
   const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
   $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return;}
@@ -88,8 +88,8 @@
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
   }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
- $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
- $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
+ $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()||!await window.BMTPresentation.save()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
+ $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save()&&await window.BMTPresentation.save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
  $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();window.open(e.currentTarget.href,'bmt-ryan-practice','popup,width=800,height=900');};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};

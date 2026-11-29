@@ -28,6 +28,7 @@
   const wrap=make('section','','booked-research'),button=make('button','Gather more information'),state=make('p','Checking research status…','booking-hint'),body=document.createElement('div');button.type='button';wrap.append(button,state,body);card.append(wrap);
   const entry={lead,wrap,button,state,body,active:false};cards.set(lead.id,entry);
   button.onclick=async()=>{button.disabled=true;state.textContent='Queuing read-only research…';try{render(entry,await api('/api/leads/'+lead.id+'/booked-research',{method:'POST',body:'{}'}));}catch(e){state.textContent=e.message;button.disabled=false;}};
+  const presentation=document.createElement('details');presentation.append(make('summary','Presentation photos'));const editor=document.createElement('div');presentation.append(editor);wrap.append(presentation);let loaded=false;presentation.ontoggle=()=>{if(presentation.open&&!loaded){loaded=true;window.BMTPresentation.attach(editor,lead.id);}};
   check(entry);
  }
  setInterval(()=>{if(document.hidden||document.querySelector('#booked-page').hidden)return;for(const [id,e] of cards){if(!e.wrap.isConnected)cards.delete(id);else if(e.active)check(e);}},12000);

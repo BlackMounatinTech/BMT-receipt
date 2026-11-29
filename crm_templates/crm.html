@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=followup-notes-2">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -138,9 +138,9 @@ Black Mountain Technologies
  <button type="submit" class="primary">Save answers</button><button id="sales-answers-reload" type="button">Load saved answers</button><p id="sales-answer-state" role="status"></p></form></section>
  <section class="stats-section"><h2>3. Explain the advertising</h2>
   <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 4-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
-  <p class="booking-hint">Four slides: the process, an ad and form example, campaign proof, and their campaign plan. The fourth slide uses the selected prospect’s saved answers.</p>
+  <p class="booking-hint">Four slides: the process, our actual ad and results, a job-value example, and a concept using their project photos. Saved discovery answers carry into their presentation.</p>
   <p>Explain how our advertising works: choose the projects they want more of, use their completed work to create the ads, and run Facebook and Instagram campaigns that bring enquiries through a contact form.</p>
-  <p>Explain how those enquiries reach their team and how they turn a qualified enquiry into a quoted job.</p>
+  <div id="sales-presentation-editor" hidden></div>
  </section>
  <section class="stats-section"><h2>4. Questions &amp; back and forth</h2>
   <div id="sales-followup-questions"></div>
@@ -251,11 +251,12 @@ Black Mountain Technologies
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=manual-email-prospects-1"></script>
-<script src="/crm-assets/booked_research.js?v=independent-2"></script>
+<script src="/crm-assets/presentation.js?v=1"></script>
+<script src="/crm-assets/booked_research.js?v=presentation-3"></script>
 <script src="/crm-assets/calling.js?v=followup-called-2"></script>
 <script src="/crm-assets/onboarding.js?v=onboarding-audit-3"></script>
 <script src="/crm-assets/customers.js?v=sales-close-3"></script>
-<script src="/crm-assets/sales_call.js?v=presentation-6"></script>
+<script src="/crm-assets/sales_call.js?v=presentation-7"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=test-signature-3"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

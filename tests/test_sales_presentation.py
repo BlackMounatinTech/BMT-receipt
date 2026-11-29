@@ -10,7 +10,7 @@ class SalesPresentationTests(unittest.TestCase):
  def test_base_deck_contains_real_results_without_private_identifiers(self):
   r=self.client.get('/api/sales-presentation');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),4)
   text=' '.join(' '.join(x.extract_text() for x in p.pages).split())
-  for v in ['189.54','20','Messaging conversations','What your customer sees']:self.assertIn(v,text)
+  for v in ['189.54','20','messaging conversations','The ad. The spend. The response.']:self.assertIn(v,text)
   self.assertNotIn('464696935640358',text);self.assertNotIn('Robert Eastwood',text)
  def test_selected_company_summary_uses_answers_not_private_call_notes(self):
   r=sales.ryan_test_prospect();lid=r['lead_id']
@@ -19,7 +19,7 @@ class SalesPresentationTests(unittest.TestCase):
   result=self.client.get(f'/api/leads/{lid}/sales-presentation');self.assertEqual(result.status_code,200)
   pdf=PdfReader(io.BytesIO(result.data));self.assertEqual(len(pdf.pages),4)
   text=pdf.pages[-1].extract_text()
-  for value in ['Cedar Ridge Concrete','Stamped patios','Two jobs per month','Sacramento','FICTIONAL']:self.assertIn(value,text)
+  for value in ['Cedar Ridge Concrete','Stamped patios','Sacramento','FICTIONAL']:self.assertIn(value,text)
   self.assertNotIn('PRIVATE INTERNAL OBJECTION',text)
  def test_cold_lead_cannot_be_used_for_company_deck(self):
   lid=store.add_lead('Cold company',phone='5555550100');self.assertEqual(self.client.get(f'/api/leads/{lid}/sales-presentation').status_code,400)
