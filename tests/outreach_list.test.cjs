@@ -28,6 +28,16 @@ test('new replies sort first and filing views keep engaged conversations visible
  assert(list.bucket({...engaged,dm_call_handoff:{}},'dm'));assert(!list.bucket({...reply,conversation_state:'Closed'},'replies'));
 });
 
+test('DM bucket keeps legacy and explicit DM handoffs separate from Warm Leads',()=>{
+ const legacy={dm_call_handoff:{summary:'Agreed call'}};
+ const dm={dm_call_handoff:{list_id:'dm-leads'}};
+ const warm={dm_call_handoff:{list_id:'warm-leads',manually_selected:true}};
+ assert(list.bucket(legacy,'dm'));assert(list.bucket(dm,'dm'));assert(!list.bucket(warm,'dm'));
+ assert(!list.bucket({},'dm'));assert(list.bucket(warm,'all'));
+ assert.equal(list.handoffListId(legacy),'dm-leads');assert.equal(list.handoffListId(warm),'warm-leads');
+ assert.equal(list.callListName(list.handoffListId(warm)),'Warm Leads');assert.equal(list.callListName(list.handoffListId(legacy)),'DM leads');
+});
+
 // Count distinct contacted companies across all views, retaining archived/booked leads.
 test('contacted total ignores filters, drafts and tests and deduplicates companies',()=>{
 assert.equal(list.contactedCount([

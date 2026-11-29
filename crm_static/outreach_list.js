@@ -36,14 +36,20 @@ const OutreachList = (() => {
   function contactedCount(rows) {
     return new Set(rows.filter(l=>!l.is_test && (l.last_dm_contacted_at || l.last_contacted_at || l.linked_to_system || (l.last_message?.direction==='outbound' && l.last_message.state==='sent'))).map(l=>l.id)).size;
   }
+  function handoffListId(lead) {
+    return lead.dm_call_handoff ? lead.dm_call_handoff.list_id || 'dm-leads' : '';
+  }
+  function callListName(listId) {
+    return listId === 'warm-leads' ? 'Warm Leads' : 'DM leads';
+  }
   function bucket(l,view) {
     if(view==='all')return true;
     if(view==='old')return !!l.outreach_archived;
-    if(view==='dm')return !!l.dm_call_handoff;
+    if(view==='dm')return handoffListId(l)==='dm-leads';
     if(view==='replies')return l.conversation_state!=='Closed' && (l.new_reply||l.has_human_reply||l.outreach_followup||['Needs reply','Needs review'].includes(l.conversation_state));
     if(view==='Waiting on them')return l.conversation_state==='Waiting on them'&&!l.outreach_archived&&!l.has_human_reply&&!l.dm_call_handoff;
     return l.conversation_state===view;
   }
-  return {day,label,select,bucket,contactedCount};
+  return {day,label,select,bucket,contactedCount,handoffListId,callListName};
 })();
 if(typeof module!=='undefined') module.exports=OutreachList;

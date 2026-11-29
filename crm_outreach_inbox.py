@@ -8,9 +8,13 @@ def schema(con):
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), seen_through INTEGER NOT NULL DEFAULT 0)''')
     con.execute('''CREATE TABLE IF NOT EXISTS crm_outreach_call_handoffs (
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), pushed_at TEXT NOT NULL,
-        summary TEXT NOT NULL, channel TEXT NOT NULL, account TEXT NOT NULL)''')
-    if 'contacted_at' not in {r[1] for r in con.execute('PRAGMA table_info(crm_outreach_call_handoffs)')}:
+        summary TEXT NOT NULL, channel TEXT NOT NULL, account TEXT NOT NULL,
+        list_id TEXT NOT NULL DEFAULT 'dm-leads')''')
+    columns={r[1] for r in con.execute('PRAGMA table_info(crm_outreach_call_handoffs)')}
+    if 'contacted_at' not in columns:
         con.execute('ALTER TABLE crm_outreach_call_handoffs ADD COLUMN contacted_at TEXT')
+    if 'list_id' not in columns:
+        con.execute("ALTER TABLE crm_outreach_call_handoffs ADD COLUMN list_id TEXT NOT NULL DEFAULT 'dm-leads'")
 
 
 def instant(value):
@@ -97,6 +101,11 @@ def push_to_call_list(lead_id,payload):
     from crm_research import validate_hours
     if not isinstance(payload,dict) or not (payload.get('agreed') is True or payload.get('manually_selected') is True):raise ValueError('Confirm they agreed to a phone call or explicitly select a manual handoff.')
     manual=payload.get('agreed') is not True
+    list_id=payload.get('list_id','warm-leads' if payload.get('manually_selected') is True else 'dm-leads')
+    names={'dm-leads':'DM leads','warm-leads':'Warm Leads'}
+    if not isinstance(list_id,str) or list_id not in names:raise ValueError('Choose Warm Leads or DM leads.')
+    if list_id=='dm-leads' and payload.get('agreed') is not True:raise ValueError('DM leads requires confirmation they agreed to a phone call.')
+    list_name=names[list_id]
     if type(payload.get('revision')) is not int:raise ValueError('Refresh the conversation before pushing it.')
     summary=payload.get('summary','')
     phone=payload.get('phone','')
@@ -111,33 +120,38 @@ def push_to_call_list(lead_id,payload):
         schema(con);calling.schema(con);con.execute('BEGIN IMMEDIATE')
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if lead['status'] in ('Won','Lost','Call booked'):raise ValueError('This company is already booked or closed.')
-        if con.execute('SELECT 1 FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead_id,)).fetchone():return dict(ok=True,duplicate=True,list_id='dm-leads',lead_id=lead_id)
+        handoff=con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead_id,)).fetchone()
+        if handoff and handoff['list_id']==list_id:return dict(ok=True,duplicate=True,list_id=list_id,lead_id=lead_id)
+        if handoff and handoff['list_id']!='warm-leads':raise ValueError('This company is already in DM leads.')
         if lead['revision']!=payload['revision']:raise store.Conflict('This company changed. Refresh before pushing it to calling.')
         zone=payload.get('zone') or lead['lead_timezone']
-        if zone not in set(ZONES.values()):raise ValueError('Verify and save the company time zone before moving it to DM leads.')
+        if zone not in set(ZONES.values()):raise ValueError('Verify and save the company time zone before moving it to '+list_name+'.')
         try:
             hours=validate_hours(json.loads(lead['business_hours'] or '{}'))
             checked=datetime.fromisoformat(hours.get('checked_at','').replace('Z','+00:00'))
             if not all(hours.get(k) for k in ('source','source_url')) or checked.tzinfo is None:raise ValueError()
             if not hours.get('weekly') and not any(word in hours['source'].lower() for word in ('unverified','not published','unknown','unavailable')):raise ValueError()
         except (ValueError,TypeError,AttributeError):
-            raise ValueError('Research and save business hours with a source and check date before moving this company to DM leads. If hours are not published, record that explicitly instead of guessing.') from None
+            raise ValueError('Research and save business hours with a source and check date before moving this company to '+list_name+'. If hours are not published, record that explicitly instead of guessing.') from None
         # Recheck opt-out evidence inside the write transaction.
         if con.execute("SELECT 1 FROM crm_ai_prospects WHERE lead_id=? AND (state='stopped' OR conversation_stage='Not interested')",(lead_id,)).fetchone():raise ValueError('This company has opted out.')
         stamp=store.now();formatted=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
-        con.execute("INSERT OR IGNORE INTO crm_call_lists(id,name,created_at) VALUES('dm-leads','DM leads',?)",(stamp,))
-        position=con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id='dm-leads'").fetchone()[0]
-        con.execute("INSERT OR IGNORE INTO crm_call_items(list_id,lead_id,position) VALUES('dm-leads',?,?)",(lead_id,position))
+        con.execute('INSERT OR IGNORE INTO crm_call_lists(id,name,created_at) VALUES(?,?,?)',(list_id,list_name,stamp))
+        position=con.execute('SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id=?',(list_id,)).fetchone()[0]
+        con.execute("DELETE FROM crm_call_items WHERE lead_id=? AND list_id IN ('warm-leads','dm-leads')",(lead_id,))
+        con.execute('INSERT INTO crm_call_items(list_id,lead_id,position) VALUES(?,?,?)',(list_id,lead_id,position))
         context=summary.strip()
-        note='DM call agreed — added to DM leads.\n'+context
+        note='DM call agreed — added to '+list_name+'.\n'+context
         if manual:
             disclaimer='Manually selected by Michael; no phone-call agreement recorded'
-            note=disclaimer+' — added to DM leads.\n'+context
+            note=disclaimer+' — added to '+list_name+'.\n'+context
             context=disclaimer+'\n'+context
-        con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at) VALUES(?,?,?,?,?,?)',(lead_id,stamp,context,row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at']))
+        con.execute('''INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at,list_id) VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(lead_id) DO UPDATE SET pushed_at=excluded.pushed_at,summary=excluded.summary,list_id=excluded.list_id''',
+            (lead_id,stamp,context,row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at'],list_id))
         con.execute("UPDATE crm_leads SET phone=?,lead_timezone=?,stage='Prospect',updated_at=?,revision=revision+1 WHERE id=?",(formatted,zone,stamp,lead_id))
         con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,stamp))
-    return dict(ok=True,list_id='dm-leads',lead_id=lead_id)
+    return dict(ok=True,list_id=list_id,lead_id=lead_id)
 
 
 def mark_read(lead_id,sequence):
