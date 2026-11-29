@@ -95,7 +95,8 @@ def push_to_call_list(lead_id,payload):
     import crm_calling as calling
     from crm_appointments import ZONES
     from crm_research import validate_hours
-    if not isinstance(payload,dict) or payload.get('agreed') is not True:raise ValueError('Confirm they agreed to a phone call.')
+    if not isinstance(payload,dict) or not (payload.get('agreed') is True or payload.get('manually_selected') is True):raise ValueError('Confirm they agreed to a phone call or explicitly select a manual handoff.')
+    manual=payload.get('agreed') is not True
     if type(payload.get('revision')) is not int:raise ValueError('Refresh the conversation before pushing it.')
     summary=payload.get('summary','')
     phone=payload.get('phone','')
@@ -127,9 +128,15 @@ def push_to_call_list(lead_id,payload):
         con.execute("INSERT OR IGNORE INTO crm_call_lists(id,name,created_at) VALUES('dm-leads','DM leads',?)",(stamp,))
         position=con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id='dm-leads'").fetchone()[0]
         con.execute("INSERT OR IGNORE INTO crm_call_items(list_id,lead_id,position) VALUES('dm-leads',?,?)",(lead_id,position))
-        con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at) VALUES(?,?,?,?,?,?)',(lead_id,stamp,summary.strip(),row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at']))
+        context=summary.strip()
+        note='DM call agreed — added to DM leads.\n'+context
+        if manual:
+            disclaimer='Manually selected by Michael; no phone-call agreement recorded'
+            note=disclaimer+' — added to DM leads.\n'+context
+            context=disclaimer+'\n'+context
+        con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at) VALUES(?,?,?,?,?,?)',(lead_id,stamp,context,row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at']))
         con.execute("UPDATE crm_leads SET phone=?,lead_timezone=?,stage='Prospect',updated_at=?,revision=revision+1 WHERE id=?",(formatted,zone,stamp,lead_id))
-        con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael','DM call agreed — added to DM leads.\n'+summary.strip(),stamp))
+        con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,stamp))
     return dict(ok=True,list_id='dm-leads',lead_id=lead_id)
 
 

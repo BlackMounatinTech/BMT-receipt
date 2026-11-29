@@ -201,7 +201,7 @@ def lists():
     import crm_schedules
     dm=next((l for l in imported_lists if l['id']=='dm-leads'),dict(id='dm-leads',name='DM leads',completed=0))
     rows=items('dm-leads')
-    warm=[dict(dm,total=len(rows),scheduled=True,description='Companies you manually moved from DMs after they agreed to a phone call. Newest handoffs first.')]
+    warm=[dict(dm,total=len(rows),scheduled=True,description='Companies moved from outreach for a phone call. Newest handoffs first.')]
     return crm_schedules.lists() + warm + [l for l in imported_lists if l['id']!='dm-leads']
 
 
