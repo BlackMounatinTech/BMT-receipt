@@ -1,6 +1,7 @@
 #hours-editor{width:700px}
 .hours-editor-day{display:grid;grid-template-columns:minmax(125px,1fr) minmax(180px,2fr);gap:14px;border-bottom:1px solid #e2e8dc;padding-top:8px}
 #hours-error{color:#9c4239;white-space:pre-wrap}
+#call-edit-hours{margin-inline-start:12px}
 .sale-check{display:flex;align-items:center;gap:10px}
 .sale-check input[type=checkbox]{display:inline-block;width:auto;margin:0}
 @media(max-width:500px){.hours-editor-day{grid-template-columns:1fr;gap:0}}
