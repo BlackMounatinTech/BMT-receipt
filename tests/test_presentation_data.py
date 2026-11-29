@@ -29,7 +29,7 @@ class PresentationDataTests(unittest.TestCase):
   r=data.read(self.lid);settings=dict(r['settings'],job_low=8000,job_high=12000,basis='confirmed')
   data.save(self.lid,dict(revision=0,settings=settings))
   with self.assertRaises(store.Conflict):data.save(self.lid,dict(revision=0,settings=settings))
-  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[3].extract_text();self.assertIn('$24,000-$48,000',text);self.assertIn('confirmed during discovery',text)
+  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[5].extract_text();self.assertIn('$24,000-$48,000',text);self.assertIn('confirmed during discovery',text)
   for k,v in [('job_high',100),('close_percent',101),('opportunities_low',6.5)]:
    with self.assertRaises(ValueError):data.save(self.lid,dict(revision=1,settings=dict(settings,**{k:v})))
  def test_worker_photo_only_attaches_to_running_jobs_company(self):
