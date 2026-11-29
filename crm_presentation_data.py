@@ -62,7 +62,7 @@ def insert_photo(c,lid,p):
  old=c.execute('SELECT id FROM crm_presentation_photos WHERE lead_id=? AND image=? AND active=1',(lid,p['image'])).fetchone()
  if old:return old['id']
  if c.execute('SELECT count(*) FROM crm_presentation_photos WHERE lead_id=? AND active=1',(lid,)).fetchone()[0]>=3:raise ValueError('Keep up to three project photos. Remove one before adding another.')
- pid=uuid.uuid4().hex;c.execute('INSERT INTO crm_presentation_photos VALUES(?,?,?,?,?,?,1)',(pid,lid,p['image'],p['source_url'],p['caption'],store.now()));return pid
+ pid=uuid.uuid4().hex;c.execute('INSERT INTO crm_presentation_photos VALUES(?,?,?,?,?,?,1)',(pid,lid,p['image'],p['source_url'],p['caption'],store.now()));c.execute('INSERT OR IGNORE INTO crm_presentation_hero VALUES(?,?)',(lid,pid));return pid
 
 def add_photo(lid,p):
  eligible(lid);clean=prepare_photo(p)
