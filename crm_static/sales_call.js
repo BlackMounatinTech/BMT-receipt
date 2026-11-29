@@ -88,6 +88,7 @@
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
   }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
+ $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();window.open(e.currentTarget.href,'bmt-ryan-practice','popup,width=800,height=900');};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};
  $('#sales-answers-reload').onclick=()=>{if(record&&(!dirty||confirm('Discard the local draft and load the saved answers?'))){localStorage.removeItem(storageKey(record.lead_id));choose(String(record.lead_id),{reload:true});}};
