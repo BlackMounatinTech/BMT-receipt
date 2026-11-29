@@ -12,11 +12,12 @@
   opening.replaceChildren();if(!record){paragraph('Choose a booked prospect above to load their opening.');return;}
   const d=values();
   paragraph('“Hey, how’s it going? Good. Let’s just jump right into this.');
-  paragraph(`I’ve already done some research on your company, ${record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
+  paragraph(`I’ve already done some research on your company, ${record.practice_company||record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
   paragraph(record.company_research?.google.status==='unverified'?'[Google rating and review count — unverified in the latest research check.]':d.google_reviews?`I see that you have ${d.google_reviews} on Google.`:'[Google rating and review count — confirm before mentioning.]');
   if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.before_after==='yes'))&&d.project_photos==='Before-and-after photos verified')paragraph('I see that you definitely have some before-and-after photos.');
   else if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.usable_photos_seen>0))&&d.project_photos==='Completed-project photos verified')paragraph('I see that you have photos of your completed projects.');
   else if(!d.project_photos)paragraph('[Project photos — not checked yet. Confirm before mentioning.]');
+  if(record.practice_scenario)paragraph('I see that you have 20+ completed-project photos on Facebook and are currently running Meta ads.');
   const research=record.company_research;
   if(research){for(const [name,p] of [['Facebook',research.facebook]]){if(p.status==='verified'&&p.usable_photos_seen)paragraph(`I counted at least ${p.usable_photos_seen} usable project photos on your ${name}.`);}
    if(research.ads.status==='running')paragraph('I can see that you’re currently running Meta ads.');
@@ -61,6 +62,7 @@
   clearTimeout(timer);
   if(!reload&&record&&dirty&&!(await save())){picker.value=String(record.lead_id);return;}
   const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
+  $('#sales-ryan-launch').hidden=true;
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return;}
   try{
    const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return;
@@ -69,6 +71,7 @@
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
    if(!answerData.trade){const text=[data.company,d.services,data.research].join(' ');answerData.trade=/excavat|grading/i.test(text)?'Excavation':/concrete/i.test(text)?'Concrete':/deck|fenc|gazebo|pergola|carpentry/i.test(text)?'Carpentry':/landscap|hardscap|paver/i.test(text)?'Landscaping':'';}
    $('#sales-prospect-context').hidden=false;questions.hidden=false;$('#sales-questions-empty').hidden=true;$('#sales-prospect-summary').textContent=[data.company,data.contact,data.location].filter(Boolean).join(' · ');
+   const launch=$('#sales-ryan-launch');launch.hidden=!data.practice_scenario;
    bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();state(stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
    localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();
   }catch(e){if(current===ticket)error(e.message);}
@@ -76,12 +79,12 @@
  async function refresh(){
   const current=++refreshTicket;$('#sales-prospects-refresh').disabled=true;error('');
   try{
-   const [data,test]=await Promise.all([api('/api/leads'),api('/api/sales-call/test',{method:'POST',body:'{}'})]);if(current!==refreshTicket)return;
+   const [data,test,ryan]=await Promise.all([api('/api/leads'),api('/api/sales-call/test',{method:'POST',body:'{}'}),api('/api/sales-call/ryan-test',{method:'POST',body:'{}'})]);if(current!==refreshTicket)return;
    const selected=picker.value||localStorage.getItem('bmt-sales-prospect')||'';
    const rows=data.leads.filter(l=>!l.is_test&&l.call_start_utc&&(l.status==='Call booked'||(l.status==='Won'&&String(l.id)===selected))).sort((a,b)=>a.call_start_utc.localeCompare(b.call_start_utc));
-   rows.unshift(test.lead);
+   rows.unshift(ryan.lead,test.lead);
    picker.replaceChildren(new Option(rows.length?'Choose a prospect from Booked':'No booked prospects yet',''));
-   for(const r of rows)picker.add(new Option(r.is_test?'Test — Michael · michael@blackmountaintechnologies.ca':r.company+(r.contact?' · '+r.contact:''),r.id));
+   for(const r of rows)picker.add(new Option(r.is_test?(r.id===ryan.lead.id?'Test — Ryan AI · Cedar Ridge Concrete':'Test — Michael · michael@blackmountaintechnologies.ca'):r.company+(r.contact?' · '+r.contact:''),r.id));
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
   }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
