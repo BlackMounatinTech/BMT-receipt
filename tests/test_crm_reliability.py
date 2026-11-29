@@ -35,6 +35,29 @@ class QueueReliabilityTests(unittest.TestCase):
   queue=self.client.get('/api/calling/lists/schedule:research').json['leads']
   self.assertEqual(queue[0]['company'],'New excavation')
   self.assertEqual(next(l for l in self.client.get('/api/calling/lists').json['lists'] if l['id']=='schedule:research')['total'],1)
+ def test_legacy_researched_orphan_is_visible_without_get_writes_then_callable_once(self):
+  with store.connect() as con:
+   calling.schema(con)
+   lid=con.execute('''INSERT INTO crm_leads(company,phone,status,stage,lead_timezone,business_hours,created_at,updated_at)
+    VALUES(?,?,'New','Cold',?,?,?,?)''',('Legacy researched builder','2065550104','America/Phoenix',json.dumps({**self.hours(),'checked_at':'2026-11-29'}),store.now(),store.now())).lastrowid
+  for _ in range(2):
+   queue=self.client.get('/api/calling/lists/schedule:daytime').json['leads']
+   self.assertEqual([l['id'] for l in queue],[lid])
+   lists=self.client.get('/api/calling/lists').json['lists']
+   self.assertEqual(next(l for l in lists if l['id']=='schedule:daytime')['total'],1)
+   self.assertEqual(calling.items('schedule:research'),[])
+  with store.connect() as con:
+   self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_call_items WHERE lead_id=?',(lid,)).fetchone()[0],0)
+   self.assertEqual(con.execute("SELECT COUNT(*) FROM crm_call_lists WHERE id='manual-leads'").fetchone()[0],0)
+   self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_call_events WHERE lead_id=?',(lid,)).fetchone()[0],0)
+  route=f'/api/calling/lists/schedule:daytime/{lid}/outcome';payload=dict(revision=0,outcome='No answer',note='Legacy lead reached through its schedule.')
+  self.assertEqual(self.client.post(route,json=payload,headers=self.headers).status_code,200)
+  self.assertEqual(self.client.post(route,json=payload,headers=self.headers).status_code,409)
+  with store.connect() as con:
+   self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_call_items WHERE lead_id=?',(lid,)).fetchone()[0],1)
+   self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_call_events WHERE lead_id=?',(lid,)).fetchone()[0],1)
+  self.assertEqual(calling.call_counts()['total'],1)
+  self.assertEqual(calling.items('schedule:daytime'),[])
  def test_hours_require_explicit_source_review_and_revision(self):
   lid=store.add_lead('Hours validation',phone='2065550102',stage='Cold')
   route=f'/api/leads/{lid}/hours';p=dict(revision=0,zone='America/Los_Angeles',checked_now=True,business_hours=self.hours())

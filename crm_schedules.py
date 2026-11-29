@@ -22,9 +22,15 @@ def source_list(con,list_id,lead_id):
     if not list_id or not list_id.startswith('schedule:'):return list_id
     if not kind_for(list_id):raise ValueError('Choose a calling list.')
     row=con.execute('SELECT list_id FROM crm_call_items WHERE lead_id=? ORDER BY called_at DESC,position,list_id LIMIT 1',(lead_id,)).fetchone()
-    if not row and list_id=='schedule:research':
-        from crm_calling import ensure_manual_membership
-        return ensure_manual_membership(con,lead_id)
+    if not row:
+        lead=con.execute("""SELECT 1 FROM crm_leads WHERE id=? AND stage='Cold' AND is_test=0
+            AND status NOT IN ('Won','Lost','Call booked')
+            AND NOT EXISTS(SELECT 1 FROM crm_followup_removals WHERE lead_id=crm_leads.id)""",(lead_id,)).fetchone()
+        if lead:
+            # A legacy orphan is projected into schedules without a GET write.
+            # Only this explicit call/booking action creates its queue membership.
+            from crm_calling import ensure_manual_membership
+            return ensure_manual_membership(con,lead_id)
     if not row:raise ValueError('This lead is not in an imported calling list.')
     return row['list_id']
 
@@ -41,7 +47,7 @@ def history(con,rows):
         row['last_call_outcome']=event['outcome'] if event else None
     return rows
 
-def imported(include_unassigned=False):
+def imported(include_unassigned=True):
     from crm_calling import schema
     with store.connect() as con:
         schema(con)
