@@ -1,4 +1,4 @@
-import unittest
+import unittest,json
 import test_outreach_system as base
 import crm_outreach_inbox as inbox
 import crm_store as store
@@ -33,11 +33,15 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(self.client.post(route,json=payload).status_code,403)
         self.assertEqual(self.client.post(route,json={**payload,'agreed':False},headers=self.csrf).status_code,400)
         self.assertEqual(self.client.post(route,json={**payload,'phone':'123'},headers=self.csrf).status_code,400)
+        self.assertEqual(self.client.post(route,json=payload,headers=self.csrf).status_code,400)
+        hours={'weekly':{str(i):[[420,1320]] for i in range(7)},'source':'Official website: open daily 7 AM–10 PM','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        with store.connect() as con:con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Chicago',json.dumps(hours),n))
         before=calling.call_counts()['total']
         self.assertEqual(self.client.post(route,json=payload,headers=self.csrf).status_code,200)
         self.assertTrue(self.client.post(route,json=payload,headers=self.csrf).json['duplicate'])
         self.assertEqual(len(store.list_leads()),1);self.assertEqual(calling.call_counts()['total'],before)
         lead=calling.items('dm-leads')[0];self.assertEqual(lead['id'],n);self.assertEqual(lead['phone'],'555-555-0100');self.assertEqual(lead['dm_context'],payload['summary'])
+        self.assertEqual(lead['lead_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly']['0'],[[420,1320]])
         self.assertTrue(next(x for x in calling.lists() if x['id']=='dm-leads')['scheduled'])
         import crm_schedules
         self.assertEqual(crm_schedules.imported(),[])
@@ -58,6 +62,18 @@ class InboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):inbox.push_to_call_list(n,p)
         m=store.add_lead('Stale',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
         with self.assertRaises(store.Conflict):inbox.push_to_call_list(m,{**p,'revision':9})
+
+    def test_handoff_requires_researched_hours_and_saves_explicit_zone_atomically(self):
+        n=store.add_lead('Plano company',phone='5555550100',stage='Outreach',location='Plano, TX',last_contacted_at='2026-11-24')
+        p=dict(revision=0,phone='5555550100',summary='Call agreed',agreed=True,zone='America/Chicago')
+        with self.assertRaisesRegex(ValueError,'business hours'):inbox.push_to_call_list(n,p)
+        self.assertEqual(calling.items('dm-leads'),[])
+        self.assertEqual(store.list_leads()[0]['stage'],'Outreach')
+        hours={'weekly':{},'source':'Hours unverified: not published on official contact page','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        with store.connect() as con:con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),n))
+        with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
+        self.assertTrue(inbox.push_to_call_list(n,p)['ok'])
+        lead=calling.items('dm-leads')[0];self.assertEqual(lead['lead_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly'],{})
 
     def test_legacy_followup_is_not_filed_as_unanswered(self):
         n=store.add_lead('Legacy follow-up',phone='5555550100',stage='Outreach',last_contacted_at='2026-01-01')
