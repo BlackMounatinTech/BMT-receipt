@@ -9,7 +9,7 @@
   const fail=message=>{$('#system-error').textContent=message;$('#system-error').hidden=!message;};
   async function load() {
     const ticket=++loading;
-    try {const next=await api('/api/outreach-system');if(ticket!==loading)return;data=next;fail('');render();}
+    try {const [next,inbox]=await Promise.all([api('/api/outreach-system'),api('/api/outreach-inbox?compact=1')]);if(ticket!==loading)return;next.manual_emails=inbox.conversations.filter(l=>!l.is_test&&l.contact_method==='Email');data=next;fail('');render();}
     catch(e){fail(e.message);$('#outreach-health-banner').hidden=true;}
   }
   async function write(p){await api('/api/outreach-system',{method:'POST',body:JSON.stringify(p)});const prefix={'outcome':'outcome:','release-handoff':'handoff:','resolve-alert':'alert:','review-delivery':'delivery:'}[p.op];if(prefix)clearedDrafts.add(prefix+p.id);await load();}
@@ -72,8 +72,19 @@
     const issues=alerts.length+(data.delivery_reviews||[]).length;$('#system-health-count').textContent=issues?' · '+issues+' need attention':' · '+(h.available_channels||[]).length+' connected';
     if(issues&&!hadIssues)$('#system-health-details').open=true;hadIssues=issues>0;
   }
+  function renderEmailProspects(){
+    const rows=[...(data.manual_emails||[])].sort((a,b)=>(b.last_dm_contacted_at||b.created_at||'').localeCompare(a.last_dm_contacted_at||a.created_at||''));
+    const contacted=l=>!!(l.last_dm_contacted_at||l.last_contacted_at);
+    const sent=rows.filter(contacted).length;
+    $('#system-email-summary').textContent=rows.length+' researched email prospects · '+sent+' recorded email contacts · '+(rows.length-sent)+' not recorded as sent. Sends and replies are verified in Instantly before updating the CRM.';
+    const root=$('#system-email-records');root.replaceChildren();
+    if(!rows.length){root.append(el('p','booking-hint','Researched prospects with contact method Email appear here after they are saved in Outreach.'));return;}
+    const grid=table(['Company','Email','Status','Contacted'],rows.map(l=>[l.company,l.email,contacted(l)?l.conversation_state:'Not recorded as sent',contacted(l)?activityLabel(l.last_dm_contacted_at||l.last_contacted_at):'—']));
+    [...grid.querySelectorAll('tr')].slice(1).forEach((tr,n)=>{const cell=tr.querySelector('td'),button=el('button','text-button',rows[n].company);button.type='button';button.onclick=()=>openLead(rows[n]);cell.replaceChildren(button);});
+    root.append(grid);
+  }
   function render() {
-    captureDrafts();
+    captureDrafts();renderEmailProspects();
     const c=data.config,t=data.totals,button=$('#system-toggle');
     renderHealth();button.hidden=true;button.disabled=true;
     $('#system-worker').textContent='Manual email outreach · No recurring schedule';
@@ -84,7 +95,7 @@
     } else {
       const rows=data.prospects.filter(p=>filter==='all'||p.state==='ready').sort((a,b)=>(b.priority_score||0)-(a.priority_score||0));
       for(const p of rows){const box=el('div','system-prospect');box.append(el('h3','',p.company),el('small','system-meta',`${p.location} · ${p.trade} · ${p.channel} · ${p.state} · Fit ${p.priority_score||0}/100`),el('p','system-meta',p.source_type==='existing_conversation'?'Source: Imported advertising conversation':p.source_type==='public_intent'?'Source: Public request for advertising help':'Source: Advertising issue'),el('p','', (p.source_type==='public_intent'?'Need expressed: ':'Observed: ')+p.issue),el('p','','Proposed improvement: '+p.improvement),el('p','system-message',p.message));const links=el('div','system-links');links.append(link(p.source_type==='existing_conversation'?'Historical source / thread ↗':p.source_type==='public_intent'?'Source post / ad ↗':'Ad evidence ↗',p.ad_url),link('Company website ↗',p.website),link('Profile / conversation ↗',p.profile_url));if(p.source_type==='public_intent'){box.append(el('p','system-reply',p.intent_author+': “'+p.intent_quote+'”'));links.append(link('Original post / comment ↗',p.intent_url));}if(p.qualification){try{const q=JSON.parse(p.qualification),details=el('details','');details.append(el('summary','','Qualification evidence'));for(const [key,label] of [['usa_base','U.S. base'],['usa_operations','U.S. operations'],['trade_fit','Trade'],['advertising_need','Advertising need'],['scale_fit','Commercial fit'],['identity_match','Company identity'],['improvement_fit','How we can help']]){details.append(el('p','',label+': '+q[key]));if(q[key+'_url'])details.append(link('Verify '+label+' ↗',q[key+'_url']));}if(q.usa_base_quote)details.append(el('p','','Location excerpt: '+q.usa_base_quote));if(q.usa_operations_quote)details.append(el('p','','Operations excerpt: '+q.usa_operations_quote));if(q.review_reason)details.append(el('p','','Evidence critique: '+q.review_reason));try{for(const [k,v] of Object.entries(JSON.parse(p.ranking||'{}')))details.append(el('p','system-meta',k.replaceAll('_',' ')+': '+v.points+'/3 — '+v.evidence));}catch(e){}box.append(details);}catch(e){}}box.append(links,el('p','system-meta','Published '+date(p.source_published_at)+' · Source checked '+date(p.checked_at)+(p.sent_at?' · Sent '+date(p.sent_at):'')));if(p.stop_reason)box.append(el('p','',p.stop_reason));if(p.state==='ready'&&c.operator){const skip=el('button','','Skip this company');skip.onclick=async()=>{try{await write({op:'skip',id:p.id});}catch(e){fail(e.message);}};box.append(skip);}root.append(box);}
-      if(!rows.length)root.append(el('p','booking-hint',filter==='queue'?'No qualified prospects waiting. The next run checks replies and researches new advertising opportunities.':'No confirmed sends yet.'));
+      if(!rows.length)root.append(el('p','booking-hint',filter==='queue'?'No prospects in the previous social outreach queue. Current email prospects are shown above.':'No confirmed sends yet.'));
     }
     const history=$('#system-runs');history.replaceChildren();
     for(const r of data.runs){const box=el('details','system-run');box.append(el('summary','',date(r.started_at)+' · '+(r.mode==='replies'?'Inbox check':'Research')+' · '+r.state),el('p','',r.summary||'Checking replies and researching companies…'));history.append(box);}

@@ -102,9 +102,10 @@ Black Mountain Technologies
 <main id="system-page" hidden>
  <div class="title-row"><div><h1>Outreach System</h1><p>Research → email → agreed phone call → booked meeting.</p></div><button id="system-toggle" class="primary" hidden disabled>Manual email outreach</button></div>
  <p id="system-error" role="alert" hidden></p><div class="system-status"><span id="system-worker">Manual email outreach · No recurring schedule</span><button id="system-refresh">Refresh</button></div>
- <details class="stats-section" id="system-health-details"><summary>Connections &amp; issues<span id="system-health-count"></span></summary><div id="system-health"></div></details>
+ <details class="stats-section" id="system-health-details"><summary>Previous social connections &amp; issues<span id="system-health-count"></span></summary><div id="system-health"></div></details>
  <div id="system-totals" class="stats-cards"></div>
  <section class="stats-section"><h2>Email only · Manual outreach</h2><p>Michael triggers one email outreach batch per day. Research U.S. contractors, verify their owner or company name, Google reviews and rating, email, phone, and advertising observations. Save each prospect in Outreach, then use the saved email template in Instantly.</p><p>Planned daily limit: 9 emails per inbox × 25 outreach inboxes = 225 campaign emails, including follow-ups. No automatic schedule and no new Facebook, Instagram or Skool DMs.</p><p>Check and log email replies manually. Once a company agrees to a phone call, use Push to call list → Calling → DM leads.</p><p class="booking-hint">The records and run history below retain the previous social outreach. Instantly sends and email replies are not automatically synced into the CRM.</p></section>
+ <section class="stats-section"><h2>Email prospects</h2><p id="system-email-summary" class="booking-hint">Loading researched email prospects…</p><div id="system-email-records" class="system-table-scroll"></div></section>
  <section class="stats-section" id="system-filters"><div class="tabs"><button data-filter="queue" class="selected">Ready to contact</button><button data-filter="needs-reply">Needs reply</button><button data-filter="conversations">Conversations</button><button data-filter="performance">Results</button></div><details><summary>More views</summary><div class="tabs"><button data-filter="research">Research log</button><button data-filter="sources">Sources</button><button data-filter="conversation-archive">Conversation archive</button><button data-filter="all">All companies</button></div></details><div id="system-records"></div></section>
  <details class="stats-section"><summary>Run history</summary><div id="system-runs"></div></details>
 </main>
@@ -242,7 +243,7 @@ Black Mountain Technologies
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
-<script src="/crm-assets/outreach_system.js?v=manual-email-1"></script>
+<script src="/crm-assets/outreach_system.js?v=manual-email-prospects-1"></script>
 <script src="/crm-assets/booked_research.js?v=independent-2"></script>
 <script src="/crm-assets/calling.js?v=dm-leads-1"></script>
 <script src="/crm-assets/onboarding.js?v=onboarding-audit-3"></script>
