@@ -22,7 +22,7 @@ function render() {
   const source=pipeline==='outreach'?inboxRows:leads;
   const pool = source.filter(l => pipeline === 'followups' ? (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : l.stage === 'Prospect' || closed(l));
   if(pipeline==='followups')pool.sort((a,b)=>(a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31')||a.company.localeCompare(b.company));
-  let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !closed(l) && !l.seen_at : view === 'due' ? due(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
+  let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !l.is_test && !closed(l) && !l.seen_at : view === 'due' ? due(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
   $('#outreach-total').hidden = pipeline !== 'outreach';
   $('#outreach-playbook').hidden = pipeline !== 'outreach';
   $('#outreach-filters').hidden = pipeline !== 'outreach';
@@ -34,7 +34,7 @@ function render() {
     platform:$('#outreach-platform').value,status:$('#outreach-status').value,
     from:$('#outreach-from').value,to:$('#outreach-to').value,sort:$('#outreach-sort').value
   });
-  const fresh = leads.filter(l => !l.is_test && l.stage !== 'Outreach' && !closed(l) && !l.seen_at).length;
+  const fresh = leads.filter(l => !l.is_test && l.stage === 'Prospect' && !closed(l) && !l.seen_at).length;
   $('#new-count').textContent = fresh || '';
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
