@@ -147,23 +147,16 @@ def economics_slide(company='Your company',trade='',job_value='',settings=None,p
  from crm_presentation_data import DEFAULTS
  a=settings or DEFAULTS;s=Slide(7,practice);s.t('What a few good projects could mean.',64,91,1152,38,bold=True)
  s.t(short(company)+(('  /  '+trade) if trade else ''),64,148,1152,21,MUTED)
- low=a['opportunities_low']*a['close_percent']/100;high=a['opportunities_high']*a['close_percent']/100
- money=lambda n:'$'+format(n,',.0f');num=lambda n:format(n,'g')
- xs=[64,318,572];vals=[f"{num(a['opportunities_low'])}-{num(a['opportunities_high'])}",num(a['close_percent'])+'%',f'{num(low)}-{num(high)}'];labels=['qualified opportunities','assumed close rate','potential jobs']
- for x,v,l in zip(xs,vals,labels):
-  s.box(x,227,224,137);s.t(v,x+18,245,188,45,BLUE,True);s.t(l,x+18,318,188,16,MUTED)
- s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,402,740,22,bold=True)
- s.t(money(low*a['job_low'])+'-'+money(high*a['job_high']),64,451,740,49,BLUE,True)
- s.t('Potential gross work, before costs. Not profit.',64,518,740,18,MUTED)
- if job_value:s.t('Your stated job value: '+short(job_value),64,562,740,15,MUTED,max_h=45)
- basis='Job values confirmed during discovery; opportunity volume and close rate remain assumptions.' if a['basis']=='confirmed' else 'Illustrative example. Confirm job values and close rate together during discovery.'
- s.t(basis+' This is arithmetic, not a forecast or a revenue guarantee.',64,618,740,12,MUTED)
- s.box(864,227,352,414)
- s.t('FIRST 30 DAYS',888,251,300,13,BLUE,True)
- s.t('6',888,292,300,88,BLUE,True)
- s.t('qualified leads',888,402,300,26,bold=True)
- s.t('If we do not deliver six qualified leads, the management fees paid are refunded.',888,466,300,19,MUTED)
- s.t('Meta ad spend is not refundable.',888,574,300,16,MUTED)
+ jobs=3
+ money=lambda n:'$'+format(n,',.0f')
+ for x,value,label in [(64,'6','qualified opportunities'),(477,'50%','assumed close rate'),(890,'3','potential jobs')]:
+  s.box(x,227,326,147);s.t(value,x+22,245,282,52,BLUE,True);s.t(label,x+22,329,282,19,MUTED)
+ s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,414,1152,25,bold=True)
+ s.t(money(jobs*a['job_low'])+'-'+money(jobs*a['job_high'])+' USD',64,467,1152,59,BLUE,True)
+ s.t('Potential gross revenue',64,548,1152,22,MUTED)
+ if job_value:s.t('Your stated job value: '+short(job_value),64,587,1152,15,MUTED,max_h=28)
+ basis='Job values confirmed during discovery.' if a['basis']=='confirmed' else 'Illustrative job values.'
+ s.t(basis+' Six qualified opportunities at an assumed 50% close rate. Gross revenue is before costs, not profit.',64,638,1152,12,MUTED)
 
  return s.done()
 

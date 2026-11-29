@@ -13,9 +13,9 @@
   for(const [text,input] of [['Photo file',file],['Company page where this photo was found',source],['What the project shows',caption],['Service shown in this photo',service]]){const l=make('label',text);l.append(input);upload.append(l);}
   const add=make('button','Save photo');add.type='button';upload.append(add,make('p','Use this company’s actual work. Photos are saved to this prospect and appear in their presentation. JPG, PNG or WebP, under 3 MB. At least 800 pixels on the short side and 1,200 on the long side.','booking-hint'));root.append(upload);
   if(examples){
-   root.append(make('h3','Job-value example'));
+   root.append(make('h3','Job-value example'),make('p','6 qualified opportunities × 50% assumed close rate = 3 potential jobs.','booking-hint'));
    const grid=make('div','','presentation-inputs');
-   for(const [key,label] of [['job_low','Job value, low (USD)'],['job_high','Job value, high (USD)'],['opportunities_low','Opportunities, low'],['opportunities_high','Opportunities, high'],['close_percent','Assumed close rate (%)']]){
+   for(const [key,label] of [['job_low','Job value, low (USD)'],['job_high','Job value, high (USD)']]){
     const input=make('input');input.type='number';input.min=key.startsWith('job_')?'1':'0';input.step='1';if(key==='close_percent')input.max='100';inputs[key]=input;const l=make('label',label);l.append(input);grid.append(l);input.oninput=()=>{dirty=true;state.textContent='Example changes not yet saved.';};
    }
    const basis=make('select');basis.append(new Option('Illustrative job values','illustrative'),new Option('Job values confirmed with prospect','confirmed'));inputs.basis=basis;const label=make('label','Source of job values');label.append(basis);grid.append(label);basis.onchange=()=>{dirty=true;};
@@ -35,7 +35,7 @@
    if(!examples||!dirty)return true;
    if(busy){state.textContent='Wait for the current save to finish.';return false;}
    busy=true;
-   try{const settings=Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]));data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=false;state.textContent='Presentation example saved.';return true;}catch(e){state.textContent=e.message;return false;}finally{busy=false;}
+   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=false;state.textContent='Presentation example saved.';return true;}catch(e){state.textContent=e.message;return false;}finally{busy=false;}
   }
   form.onsubmit=e=>{e.preventDefault();save();};
   add.onclick=async()=>{
