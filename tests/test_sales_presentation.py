@@ -16,6 +16,8 @@ class SalesPresentationTests(unittest.TestCase):
   self.assertTrue(p.pages[0].images);self.assertEqual(len(p.pages[1].images),4)
   for value in ['Why I built Black Mountain Technologies','advertising arm','three or four months','4 a.m.','dump trucks']:self.assertIn(value,p.pages[2].extract_text())
   self.assertIn('Great work. More of the right enquiries.',p.pages[3].extract_text())
+  proof=' '.join(p.pages[4].extract_text().split())
+  for value in ['10-15%','2-3 qualified leads','Have you set a budget','scope or measurements','illustrative, not an audited breakdown']:self.assertIn(value,proof)
   self.assertIn('Google Business Profile',p.pages[0].extract_text());self.assertNotIn('Four years ago',text)
   for value in ['BEFORE','AFTER','Two views of the same project','November 10, 2026']:self.assertIn(value,p.pages[1].extract_text())
   for index,page in enumerate(p.pages):self.assertIn(f'{index+1:02} / 07',page.extract_text())

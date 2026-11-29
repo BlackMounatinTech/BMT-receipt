@@ -94,14 +94,17 @@ def proof_slide():
  s=Slide(5);s.t('The ad. The spend. The response.',64,91,1152,39,bold=True)
  s.t('Black Mountain Dirt Works, our own excavation and landscaping company.',64,148,1152,21,MUTED)
  s.image(str(ASSETS/'bmdw-actual-ad.png'),64,205,290,435)
- s.t('A documented campaign',410,216,790,23,bold=True)
- s.t('August 19-31, 2026  /  13 calendar days  /  CAD',410,257,790,19,MUTED)
+ s.t('Actual results / August 19-31, 2026 / 13 days / CAD',410,218,790,18,MUTED)
  for x,val,label in [(410,'$189.54','ad spend'),(696,'20','messaging conversations'),(982,'$9.48','per conversation')]:
-  s.t(val,x,321,235,42,BLUE,True);s.t(label,x,381,235,17,MUTED)
- s.line(410,431,1216,431)
- s.t('Real campaign, real conversations.',410,461,790,25,bold=True)
- s.t('People responded through Messenger. We would build your campaign around the service you want to sell, with a form to qualify enquiries before your team follows up.',410,508,780,21,MUTED)
- s.t('Actual Meta ad preview. Conversation counts are not verified qualified leads or closed jobs. This campaign is a historical example, not a forecast.',64,649,1152,12,MUTED)
+  s.t(val,x,260,235,40,BLUE,True);s.t(label,x,318,235,17,MUTED)
+ s.line(410,359,1216,359)
+ s.t('Qualify before you go to site.',410,380,790,25,bold=True)
+ s.t('Example: if 10-15% qualified, 20 conversations would produce 2-3 qualified leads.',410,428,790,20,MUTED)
+ s.t("Other enquiries may be misclicks, price shoppers or projects that don't fit.",410,489,790,17,MUTED)
+ for y,question in [(535,'1. What work do you need, and what are the rough scope or measurements?'),(573,'2. Have you set a budget for a project of this scope?'),(611,'3. Where is the project, and when would you like it done?')]:
+  s.t(question,410,y,790,19)
+ s.t('The 10-15% rate is illustrative, not an audited breakdown of this campaign. Conversations are not closed jobs. Historical results are not a forecast.',64,650,1152,11,MUTED)
+
  return s.done()
 
 def creative_slide(company='Your company',service='Your service',area='Your service area',phone='',practice=False,photos=None):
