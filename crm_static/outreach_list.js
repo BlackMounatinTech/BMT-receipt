@@ -33,6 +33,9 @@ const OutreachList = (() => {
     });
     return result;
   }
+  function contactedCount(rows) {
+    return new Set(rows.filter(l=>!l.is_test && (l.last_dm_contacted_at || l.last_contacted_at || l.linked_to_system || (l.last_message?.direction==='outbound' && l.last_message.state==='sent'))).map(l=>l.id)).size;
+  }
   function bucket(l,view) {
     if(view==='all')return true;
     if(view==='old')return !!l.outreach_archived;
@@ -41,6 +44,6 @@ const OutreachList = (() => {
     if(view==='Waiting on them')return l.conversation_state==='Waiting on them'&&!l.outreach_archived&&!l.has_human_reply&&!l.dm_call_handoff;
     return l.conversation_state===view;
   }
-  return {day,label,select,bucket};
+  return {day,label,select,bucket,contactedCount};
 })();
 if(typeof module!=='undefined') module.exports=OutreachList;

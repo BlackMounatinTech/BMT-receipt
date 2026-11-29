@@ -27,3 +27,16 @@ test('new replies sort first and filing views keep engaged conversations visible
  assert(list.bucket(waiting,'Waiting on them'));assert(!list.bucket(old,'Waiting on them'));assert(list.bucket(old,'old'));assert(list.bucket(old,'all'));
  assert(list.bucket({...engaged,dm_call_handoff:{}},'dm'));assert(!list.bucket({...reply,conversation_state:'Closed'},'replies'));
 });
+
+// Count distinct contacted companies across all views, retaining archived/booked leads.
+test('contacted total ignores filters, drafts and tests and deduplicates companies',()=>{
+assert.equal(list.contactedCount([
+ {id:1,last_dm_contacted_at:'2026-11-28',outreach_archived:true},
+ {id:1,last_contacted_at:'2026-11-28'},
+ {id:2,linked_to_system:true,conversation_state:'Meeting booked'},
+ {id:3,last_message:{direction:'outbound',state:'sent'}},
+ {id:4,last_message:{direction:'outbound',state:'blocked'}},
+ {id:5,is_test:true,last_contacted_at:'2026-11-28'},
+ {id:6,status:'New'}
+]),3);
+});
