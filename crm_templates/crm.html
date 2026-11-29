@@ -4,7 +4,7 @@
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 </head><body>
-<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
+<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
 <main id="calling-page" hidden>
  <div class="title-row"><div><h1>Calling</h1><p>One company. One conversation. Next lead.</p></div><button id="upload-sheet" class="primary">Upload lead sheet</button></div>
@@ -185,6 +185,10 @@ Black Mountain Technologies
   </div>
  </section>
 </main>
+<main id="procedures-page" class="sales-playbook" hidden>
+ <div class="title-row"><div><h1>Procedures</h1><p>Your company procedures and instructions.</p></div></div>
+ <section class="stats-section"><p>No procedures added yet.</p></section>
+</main>
 <main id="practice-page" class="sales-playbook" hidden>
  <div class="title-row"><div><h1>Practice</h1><p>Choose the conversation you want to practise.</p></div></div>
  <div class="practice-choices" role="group" aria-label="Practice type"><button id="practice-cold" type="button" aria-pressed="false">Cold Call</button><button id="practice-sales" type="button" aria-pressed="false">Sales Call</button></div>
@@ -249,7 +253,7 @@ Black Mountain Technologies
 <dialog id="dm-handoff" aria-labelledby="dm-handoff-title"><div class="dialog-heading"><h2 id="dm-handoff-title">Push to DM leads</h2><button id="dm-handoff-close" class="close" type="button" aria-label="Close call list handoff">×</button></div><p id="dm-handoff-company"></p><form id="dm-handoff-form"><label>Phone number<input id="dm-handoff-phone" type="tel" required maxlength="80"></label><label>Call context<textarea id="dm-handoff-summary" rows="4" required maxlength="4000" placeholder="What did you discuss, what did they agree to, and when should you call?"></textarea></label><label class="sale-check"><input id="dm-handoff-agreed" type="checkbox" required> They agreed to a phone call.</label><p id="dm-handoff-error" role="alert"></p><button id="dm-handoff-submit" class="primary" type="submit">Push to call list</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=manual-email-1-outreach-table-1"></script>
 <script src="/crm-assets/outreach_table.js?v=manual-email-1"></script>
-<script src="/crm-assets/crm.js?v=followup-workspace-1"></script>
+<script src="/crm-assets/crm.js?v=procedures-1"></script>
 <script src="/crm-assets/followups.js?v=2"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
@@ -257,7 +261,7 @@ Black Mountain Technologies
 <script src="/crm-assets/outreach_system.js?v=manual-email-prospects-1"></script>
 <script src="/crm-assets/presentation.js?v=six-opportunities-3"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
-<script src="/crm-assets/calling.js?v=followup-called-2"></script>
+<script src="/crm-assets/calling.js?v=procedures-1"></script>
 <script src="/crm-assets/onboarding.js?v=onboarding-audit-3"></script>
 <script src="/crm-assets/customers.js?v=sales-close-3"></script>
 <script src="/crm-assets/sales_call.js?v=presentation-7"></script>
