@@ -99,11 +99,11 @@ def proof_slide():
   s.t(val,x,260,235,40,BLUE,True);s.t(label,x,318,235,17,MUTED)
  s.line(410,359,1216,359)
  s.t('Qualify before you go to site.',410,380,790,25,bold=True)
- s.t('Example: if 10-15% qualified, 20 conversations would produce 2-3 qualified leads.',410,428,790,20,MUTED)
+ s.t('Not every conversation is a qualified lead. We screen for project fit before arranging a site visit.',410,428,790,20,MUTED)
  s.t("Other enquiries may be misclicks, price shoppers or projects that don't fit.",410,489,790,17,MUTED)
- for y,question in [(535,'1. What work do you need, and what are the rough scope or measurements?'),(573,'2. Have you set a budget for a project of this scope?'),(611,'3. Where is the project, and when would you like it done?')]:
+ for y,question in [(535,'1. What work do you need? Can you share the scope or measurements?'),(573,'2. Have you set a budget for a project of this scope?'),(611,'3. Where is the project, and when would you like it done?')]:
   s.t(question,410,y,790,19)
- s.t('The 10-15% rate is illustrative, not an audited breakdown of this campaign. Conversations are not closed jobs. Historical results are not a forecast.',64,650,1152,11,MUTED)
+ s.t('Meta-reported conversations. The number that qualified has not been verified. These historical figures are not a forecast.',64,650,1152,11,MUTED)
 
  return s.done()
 
@@ -145,18 +145,27 @@ def creative_slide(company='Your company',service='Your service',area='Your serv
 
 def economics_slide(company='Your company',trade='',job_value='',settings=None,practice=False):
  from crm_presentation_data import DEFAULTS
- a=settings or DEFAULTS;s=Slide(7,practice);s.t('What a few good projects could mean.',64,91,1152,38,bold=True)
+ a=settings or DEFAULTS;s=Slide(7,practice);s.t('Six qualified leads. Your team closes the jobs.',64,91,1152,38,bold=True)
  s.t(short(company)+(('  /  '+trade) if trade else ''),64,148,1152,21,MUTED)
  jobs=3
  money=lambda n:'$'+format(n,',.0f')
- for x,value,label in [(64,'6','qualified opportunities'),(477,'50%','assumed close rate'),(890,'3','potential jobs')]:
-  s.box(x,227,326,147);s.t(value,x+22,245,282,52,BLUE,True);s.t(label,x+22,329,282,19,MUTED)
- s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,414,1152,25,bold=True)
- s.t(money(jobs*a['job_low'])+'-'+money(jobs*a['job_high'])+' USD',64,467,1152,59,BLUE,True)
- s.t('Potential gross revenue',64,548,1152,22,MUTED)
- if job_value:s.t('Your stated job value: '+short(job_value),64,587,1152,15,MUTED,max_h=28)
+ for x,value,label in [(64,'6','qualified leads'),(318,'50%','assumed close rate'),(572,'3','potential jobs')]:
+  s.box(x,227,224,147);s.t(value,x+18,245,188,48,BLUE,True);s.t(label,x+18,329,188,17,MUTED)
+ s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,414,740,23,bold=True)
+ s.t(money(jobs*a['job_low'])+'-'+money(jobs*a['job_high'])+' USD',64,467,740,48,BLUE,True)
+ s.t('Potential gross revenue',64,532,740,21,MUTED)
+ s.t('Your team quotes and closes the work.',64,573,740,19,MUTED)
+ if job_value:s.t('Your stated job value: '+short(job_value),64,608,740,14,MUTED,max_h=24)
  basis='Job values confirmed during discovery.' if a['basis']=='confirmed' else 'Illustrative job values.'
- s.t(basis+' Six qualified opportunities at an assumed 50% close rate. Gross revenue is before costs, not profit.',64,638,1152,12,MUTED)
+ s.t(basis+' Revenue assumes a 50% close rate and is not guaranteed. Gross revenue is before costs, not profit.',64,647,740,11,MUTED)
+ s.box(864,227,352,414)
+ s.t('FIRST 30 DAYS FROM LAUNCH',888,249,300,12,BLUE,True)
+ s.t('Our guarantee',888,283,300,28,bold=True)
+ s.t('With a $1,500 USD ad budget.',888,341,300,18,MUTED)
+ s.t('Management pricing at the end.',888,394,300,17,MUTED)
+ s.line(888,451,1192,451)
+ s.t('If we do not deliver six qualified leads, we refund the management fees paid.',888,473,300,17,MUTED)
+ s.t('Ad spend is not refundable.',888,583,300,16,MUTED)
 
  return s.done()
 
