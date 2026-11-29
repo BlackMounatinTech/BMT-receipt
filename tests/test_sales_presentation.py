@@ -8,18 +8,24 @@ class SalesPresentationTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'BMT_DATA_DIR':self.tmp.name});self.env.start();self.client=crm_web.app.test_client()
  def tearDown(self):self.env.stop();self.tmp.cleanup()
  def test_base_deck_contains_real_results_without_private_identifiers(self):
-  r=self.client.get('/api/sales-presentation');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),11)
+  r=self.client.get('/api/sales-presentation');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),4)
   text=' '.join(' '.join(x.extract_text() for x in p.pages).split())
-  for v in ['189.54','20','721,660.35','941,064.11','not collected revenue']:self.assertIn(v,text)
+  for v in ['189.54','20','Messaging conversations','What your customer sees']:self.assertIn(v,text)
   self.assertNotIn('464696935640358',text);self.assertNotIn('Robert Eastwood',text)
  def test_selected_company_summary_uses_answers_not_private_call_notes(self):
   r=sales.ryan_test_prospect();lid=r['lead_id']
   sales.save(lid,{'revision':r['revision'],'data':r['data'],'answers':{'trade':'Concrete','ideal_jobs':'Stamped patios','capacity':'Two jobs per month','service_area':'Sacramento'}})
   with store.connect() as c:c.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lid,'Michael','PRIVATE INTERNAL OBJECTION NOTES',store.now()))
   result=self.client.get(f'/api/leads/{lid}/sales-presentation');self.assertEqual(result.status_code,200)
-  pdf=PdfReader(io.BytesIO(result.data));self.assertEqual(len(pdf.pages),12)
+  pdf=PdfReader(io.BytesIO(result.data));self.assertEqual(len(pdf.pages),4)
   text=pdf.pages[-1].extract_text()
   for value in ['Cedar Ridge Concrete','Stamped patios','Two jobs per month','Sacramento','FICTIONAL']:self.assertIn(value,text)
   self.assertNotIn('PRIVATE INTERNAL OBJECTION',text)
  def test_cold_lead_cannot_be_used_for_company_deck(self):
   lid=store.add_lead('Cold company',phone='5555550100');self.assertEqual(self.client.get(f'/api/leads/{lid}/sales-presentation').status_code,400)
+
+ def test_long_answers_do_not_add_slides(self):
+  r=sales.ryan_test_prospect();sales.save(r['lead_id'],{'revision':r['revision'],'data':r['data'],'answers':{'trade':'Concrete','ideal_jobs':'Long project description '*150,'capacity':'Four projects monthly'}})
+  response=self.client.get(f"/api/leads/{r['lead_id']}/sales-presentation")
+  pdf=PdfReader(io.BytesIO(response.data));self.assertEqual(len(pdf.pages),4)
+  self.assertIn('Confirm the agreed scope',pdf.pages[-1].extract_text())

@@ -1,37 +1,47 @@
-"""Screen-share PDF: vetted base pages plus a selected company's discovery summary."""
+"""Four-slide screen-share PDF; the fourth slide adapts to discovery."""
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
+import re
 from pypdf import PdfReader,PdfWriter
-
 BASE=Path(__file__).with_name('sales_assets')/'BMT Advertising Sales Presentation.pdf'
+
+def closing_slide(company='Your company',project='The work you want more of',area='The towns you want to serve',capacity='The extra projects your crew can handle',practice=False):
+    from reportlab.pdfgen import canvas
+    from reportlab.platypus import Paragraph
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.colors import HexColor
+    W,H=1280,720;out=BytesIO();c=canvas.Canvas(out,pagesize=(W,H))
+    ink='#142C42';muted='#617789';blue='#4B9DE8'
+    def t(text,x,y,w,size=22,color=ink,bold=False):
+        p=Paragraph(escape(str(text)),ParagraphStyle('p',fontName='Helvetica-Bold' if bold else 'Helvetica',fontSize=size,leading=size*1.25,textColor=HexColor(color)))
+        _,h=p.wrap(w,700);p.drawOn(c,x,H-y-h)
+    def short(value):
+        value=' '.join(str(value).split())
+        if len(value)<=220:return value
+        first=re.split(r'(?<=[.!?])\s',value)[0]
+        return first if len(first)<=220 else 'Confirm the agreed scope from our discovery conversation.'
+    t('BLACK MOUNTAIN TECHNOLOGIES',64,35,1000,13,muted,True)
+    t('Your campaign',64,104,1110,46,ink,True)
+    t(company,64,166,1110,25,muted)
+    if practice:t('FICTIONAL PRACTICE SCENARIO',870,40,340,12,muted)
+    for y,title,value in [(248,'THE PROJECT',project),(344,'THE AREA',area),(440,'YOUR CAPACITY',capacity)]:
+        c.setStrokeColor(HexColor('#D9E5EE'));c.line(64,H-y-78,1216,H-y-78)
+        t(title,64,y,260,13,blue,True);t(short(value),350,y-4,850,23)
+    c.setFillColor(HexColor('#142C42'));c.roundRect(64,720-548-72,1152,72,12,fill=1,stroke=0)
+    t('$3,000 USD management',88,568,540,25,'#FFFFFF',True)
+    t('+ $1,500 USD paid to Meta / 30 days',680,572,515,20,'#D1E6F9')
+    t('First 30 days from launch: six qualified leads or management fees paid are refunded. Meta ad spend is not refundable.',64,638,1150,14,muted)
+    t('blackmountaintech.ca',64,687,1000,12,muted);t('04 / 04',1152,687,90,12,muted)
+    c.save();out.seek(0);return out
 
 def personalized(lead_id):
     from crm_sales_call import read,is_sales_test
     record=read(lead_id);lead=record['lead']
-    if not is_sales_test(lead) and (lead['status'] not in ('Call booked','Won') or not lead['call_start_utc']):
-        raise ValueError('Choose a booked prospect for a company presentation.')
-    from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.colors import HexColor
-    a=record['answers'];facts=record['data']
-    company=record.get('practice_company') or record['company']
-    fields=[('Projects you want more of',a.get('ideal_jobs') or 'Confirm together during discovery.'),
-        ('Service area',a.get('service_area') or facts.get('service_areas') or 'Confirm together during discovery.'),
-        ('Additional monthly capacity',a.get('capacity') or 'Confirm together during discovery.')]
-    out=BytesIO();doc=SimpleDocTemplate(out,pagesize=(1280,720),leftMargin=60,rightMargin=60,topMargin=58,bottomMargin=65)
-    head=ParagraphStyle('heading',fontName='Helvetica-Bold',fontSize=34,leading=42,textColor=HexColor('#192D40'))
-    body=ParagraphStyle('body',fontName='Helvetica',fontSize=21,leading=29,textColor=HexColor('#597087'))
-    label=ParagraphStyle('label',parent=body,fontName='Helvetica-Bold',fontSize=23,textColor=HexColor('#192D40'),spaceBefore=22,spaceAfter=8)
-    small=ParagraphStyle('small',parent=body,fontSize=15,leading=21)
-    safe=lambda s:escape(str(s)).replace('\n','<br/>')
-    story=[Paragraph('Your campaign: '+safe(company),head),Spacer(1,14),Paragraph('Discussion summary. We confirm these choices together before creating the campaign.',body)]
-    if lead['is_test']:story += [Spacer(1,10),Paragraph('FICTIONAL PRACTICE SCENARIO',small)]
-    for title,value in fields:story += [Paragraph(title,label),Paragraph(safe(value),body)]
-    story += [Spacer(1,27),Paragraph('Next: agree the service, area and qualification rules, then complete the agreement, payment and onboarding.',body)]
-    def footer(c,d):
-        c.setStrokeColor(HexColor('#DCE7F2'));c.line(60,48,1220,48);c.setFont('Helvetica',12);c.setFillColor(HexColor('#597087'));c.drawString(60,29,'BLACK MOUNTAIN TECHNOLOGIES | blackmountaintech.ca')
-    doc.build(story,onFirstPage=footer,onLaterPages=footer)
-    writer=PdfWriter();writer.append(PdfReader(BASE));writer.append(PdfReader(BytesIO(out.getvalue())))
-    writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'})
+    if not is_sales_test(lead) and (lead['status'] not in ('Call booked','Won') or not lead['call_start_utc']):raise ValueError('Choose a booked prospect for a company presentation.')
+    a=record['answers'];facts=record['data'];company=record.get('practice_company') or record['company']
+    closing=closing_slide(company,a.get('ideal_jobs') or 'Confirm the projects you want more of.',a.get('service_area') or facts.get('service_areas') or 'Confirm the service area together.',a.get('capacity') or 'Confirm how many extra projects your crew can handle.',bool(lead['is_test']))
+    writer=PdfWriter();base=PdfReader(BASE)
+    for p in base.pages[:3]:writer.add_page(p)
+    writer.add_page(PdfReader(closing).pages[0]);writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'})
     result=BytesIO();writer.write(result);result.seek(0);return result
