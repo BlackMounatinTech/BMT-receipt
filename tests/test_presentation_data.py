@@ -1,4 +1,4 @@
-import base64,io,os,tempfile,unittest
+import base64,io,json,os,tempfile,unittest
 from unittest.mock import patch
 from PIL import Image
 from pypdf import PdfReader
@@ -28,8 +28,10 @@ class PresentationDataTests(unittest.TestCase):
  def test_example_math_and_conflict(self):
   r=data.read(self.lid);settings=dict(r['settings'],job_low=8000,job_high=12000,basis='confirmed')
   data.save(self.lid,dict(revision=0,settings=settings))
+  with store.connect() as c:c.execute('UPDATE crm_presentation_settings SET settings=? WHERE lead_id=?',(json.dumps(dict(settings,opportunities_high=8)),self.lid))
+  self.assertEqual(data.read(self.lid)['settings']['opportunities_high'],6)
   with self.assertRaises(store.Conflict):data.save(self.lid,dict(revision=0,settings=settings))
-  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[-1].extract_text();self.assertIn('$24,000-$48,000',text);self.assertIn('confirmed during discovery',text)
+  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[-1].extract_text();self.assertIn('$24,000-$36,000',text);self.assertIn('confirmed during discovery',text)
   for k,v in [('job_high',100),('close_percent',101),('opportunities_low',6.5)]:
    with self.assertRaises(ValueError):data.save(self.lid,dict(revision=1,settings=dict(settings,**{k:v})))
  def test_worker_photo_only_attaches_to_running_jobs_company(self):
@@ -50,8 +52,8 @@ class PresentationDataTests(unittest.TestCase):
   data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));text=pdf.pages[-2].extract_text()
   for value in ['Cedar Ridge Concrete','Have a project',"in mind? Let's talk.",'Concrete patios','Sacramento, California','602-555-0100']:self.assertIn(value,text)
   for value in ['250-254-2377','Campbell River','Black Mountain Dirt Works']:self.assertNotIn(value,text)
-  self.assertIn('FIRST 30 DAYS',pdf.pages[-1].extract_text())
-  for price in ['MONTHLY META BUDGET','MONTHLY MANAGEMENT','$1,500 USD','$3,000 USD','About $50 a day']:self.assertNotIn(price,pdf.pages[-1].extract_text())
+  self.assertIn('Potential gross revenue',pdf.pages[-1].extract_text())
+  for price in ['MONTHLY META BUDGET','MONTHLY MANAGEMENT','$1,500 USD','$3,000 USD','About $50 a day','FIRST 30 DAYS','refunded','6-8','3-4']:self.assertNotIn(price,pdf.pages[-1].extract_text())
  def test_worker_replaces_only_its_company_photo_and_keeps_one_selected(self):
   lid=store.add_lead('Research contractor',phone='6025550100')
   with store.connect() as c:c.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00' WHERE id=?",(lid,))
