@@ -5,6 +5,7 @@ import crm_store as store
 import crm_outreach_system as machine
 from datetime import datetime,timezone,timedelta
 import crm_calling as calling
+from unittest.mock import patch
 
 class InboxTests(unittest.TestCase):
     setUp=base.OutreachSystemTests.setUp
@@ -62,6 +63,80 @@ class InboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):inbox.push_to_call_list(n,p)
         m=store.add_lead('Stale',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
         with self.assertRaises(store.Conflict):inbox.push_to_call_list(m,{**p,'revision':9})
+
+    def test_operator_selected_handoff_records_selection_without_agreement_or_call(self):
+        run=self.claim();pid=self.post(self.candidate(run)).json['id']
+        self.post({'op':'begin-send','id':pid,'run_id':run})
+        n=self.post({'op':'send-result','id':pid,'state':'sent','proof':'Verified outgoing message in the isolated test thread.'}).json['lead_id']
+        hours={'weekly':{},'source':'Hours unknown: not published on the official contact page','source_url':'https://democoncrete.example/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        before_calls=calling.call_counts()['total']
+        with store.connect() as con:
+            con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Phoenix',json.dumps(hours),n))
+            before_lead=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(n,)).fetchone())
+            before_prospect=dict(con.execute('SELECT * FROM crm_ai_prospects WHERE id=?',(pid,)).fetchone())
+            before_messages=[dict(r) for r in con.execute('SELECT * FROM crm_ai_messages')]
+            before_events=[dict(r) for r in con.execute('SELECT * FROM crm_call_events')]
+        payload=dict(revision=before_lead['revision'],phone='5555550100',summary='Michael selected this company for a Monday call about driveway projects.',manually_selected=True,agreed=False)
+        response=self.client.post(f'/api/outreach-inbox/{n}/call-list',json=payload,headers=self.csrf)
+        self.assertEqual(response.status_code,200,response.json)
+        disclaimer='Manually selected by Michael; no phone-call agreement recorded'
+        lead=calling.items('dm-leads')[0]
+        self.assertEqual(lead['id'],n);self.assertEqual(lead['dm_context'],disclaimer+'\n'+payload['summary'])
+        self.assertEqual(lead['status'],before_lead['status']);self.assertEqual(lead['last_contacted_at'],before_lead['last_contacted_at'])
+        self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['revision'],before_lead['revision']+1)
+        self.assertEqual(calling.call_counts()['total'],before_calls);self.assertEqual(len(store.list_leads()),1)
+        with store.connect() as con:
+            self.assertEqual(dict(con.execute('SELECT * FROM crm_ai_prospects WHERE id=?',(pid,)).fetchone()),before_prospect)
+            self.assertEqual([dict(r) for r in con.execute('SELECT * FROM crm_ai_messages')],before_messages)
+            self.assertEqual([dict(r) for r in con.execute('SELECT * FROM crm_call_events')],before_events)
+            handoff=dict(con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
+            note=con.execute('SELECT text FROM crm_notes WHERE lead_id=? ORDER BY id DESC',(n,)).fetchone()['text']
+        self.assertEqual(handoff['summary'],lead['dm_context'])
+        self.assertEqual(note,disclaimer+' — added to DM leads.\n'+payload['summary']);self.assertNotIn('DM call agreed',note)
+        row=inbox.snapshot(lead_id=n)['conversations'][0]
+        self.assertFalse(row['has_human_reply']);self.assertEqual(row['conversation_state'],'Waiting on them')
+        self.assertEqual(next(x for x in calling.lists() if x['id']=='dm-leads')['description'],'Companies moved from outreach for a phone call. Newest handoffs first.')
+
+    def test_manual_handoff_requires_explicit_true_and_keeps_research_guards(self):
+        n=store.add_lead('Operator selection',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
+        p=dict(revision=0,phone='5555550100',summary='Michael selected this company for a call.',agreed=False)
+        for flag in (None,False,1,'true'):
+            candidate=dict(p)
+            if flag is not None:candidate['manually_selected']=flag
+            with self.subTest(manually_selected=flag):
+                with self.assertRaisesRegex(ValueError,'explicitly select'):inbox.push_to_call_list(n,candidate)
+        p['manually_selected']=True
+        with self.assertRaisesRegex(ValueError,'phone number'):inbox.push_to_call_list(n,{**p,'phone':'123'})
+        with self.assertRaisesRegex(ValueError,'Refresh'):inbox.push_to_call_list(n,{**p,'revision':False})
+        with self.assertRaises(store.Conflict):inbox.push_to_call_list(n,{**p,'revision':9})
+        with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,p)
+        with self.assertRaisesRegex(ValueError,'business hours'):inbox.push_to_call_list(n,{**p,'zone':'America/Chicago'})
+        hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        with store.connect() as con:con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),n))
+        with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
+        self.assertEqual(calling.items('dm-leads'),[])
+        lead=store.list_leads()[0];self.assertEqual(lead['stage'],'Outreach');self.assertEqual(lead['revision'],0)
+
+    def test_manual_handoff_cannot_override_optout_even_with_stale_snapshot(self):
+        n=store.add_lead('Opted out',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at='2026-11-24')
+        open_row=inbox.snapshot(lead_id=n)['conversations'][0]
+        self.post({'op':'request-inbox-check'});run=self.post({'op':'claim'}).json['run']
+        self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Facebook',source_url='https://www.facebook.com/demo',proof='Read the correct live thread and verified their opt-out.',messages=[dict(text='Do not contact me again.',classification='Not interested',external_key='opt-out')]))
+        hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        with store.connect() as con:
+            con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Chicago',json.dumps(hours),n))
+            before_lead=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(n,)).fetchone())
+            before_notes=[dict(r) for r in con.execute('SELECT * FROM crm_notes WHERE lead_id=?',(n,))]
+        p=dict(revision=before_lead['revision'],phone='5555550199',summary='Michael selected this company for a call.',manually_selected=True,agreed=False)
+        with self.assertRaisesRegex(ValueError,'Closed or opted-out'):inbox.push_to_call_list(n,p)
+        with patch.object(inbox,'snapshot',return_value={'conversations':[open_row]}):
+            with self.assertRaisesRegex(ValueError,'has opted out'):inbox.push_to_call_list(n,p)
+        self.assertEqual(calling.items('dm-leads'),[])
+        with store.connect() as con:
+            self.assertEqual(dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(n,)).fetchone()),before_lead)
+            self.assertEqual([dict(r) for r in con.execute('SELECT * FROM crm_notes WHERE lead_id=?',(n,))],before_notes)
+            self.assertIsNone(con.execute('SELECT 1 FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
+            self.assertIsNone(con.execute('SELECT 1 FROM crm_call_events WHERE lead_id=?',(n,)).fetchone())
 
     def test_handoff_requires_researched_hours_and_saves_explicit_zone_atomically(self):
         n=store.add_lead('Plano company',phone='5555550100',stage='Outreach',location='Plano, TX',last_contacted_at='2026-11-24')
