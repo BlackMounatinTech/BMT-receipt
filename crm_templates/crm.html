@@ -183,7 +183,11 @@ Black Mountain Technologies
  <div class="title-row"><div><h1>Practice</h1><p>Choose the conversation you want to practise.</p></div></div>
  <div class="practice-choices" role="group" aria-label="Practice type"><button id="practice-cold" type="button" aria-pressed="false">Cold Call</button><button id="practice-sales" type="button" aria-pressed="false">Sales Call</button></div>
  <section id="practice-cold-panel" class="stats-section" hidden><h2>Cold Call</h2><p>Cold call practice will be built later.</p></section>
- <section id="practice-sales-panel" class="stats-section" hidden><h2>Sales Call with Ryan</h2><p>Practise discovery, questions, objections, and the close with the contractor avatar. Choose different contractor scenarios in the practice app.</p><a class="practice-launch" href="http://127.0.0.1:4318/" target="_blank" rel="noopener">Open Ryan practice</a><p class="practice-note">Runs separately on this Mac. Integrated AI voice needs API credit; setup will be finished later.</p></section>
+ <section id="practice-sales-panel" class="stats-section" hidden>
+ <div class="practice-toolbar"><div><h2>Sales Call with Ryan</h2><p>Choose a contractor and buyer attitude, then start your practice call.</p></div><a class="practice-launch" href="http://127.0.0.1:4318/" target="_blank" rel="noopener">Open full screen</a></div>
+ <p class="practice-note">Ryan runs on this Mac. Allow microphone access when prompted. If the practice window cannot connect, use Open full screen.</p>
+ <iframe id="practice-ryan" title="Ryan sales call practice" data-src="http://127.0.0.1:4318/" allow="microphone http://127.0.0.1:4318; autoplay http://127.0.0.1:4318" referrerpolicy="no-referrer"></iframe>
+ </section>
 </main>
 <main id="onboarding-page" class="onboarding-workspace" hidden>
  <div class="title-row"><div><h1>Onboarding</h1><p>Internal worksheet. Read the prompt, record their answer, and save to their customer profile.</p></div><button id="onboarding-refresh" type="button">Refresh customers</button></div>
