@@ -65,49 +65,84 @@ def proof_slide():
  s.t('Actual Meta ad preview. Conversation counts are not verified qualified leads or closed jobs. This campaign is a historical example, not a forecast.',64,649,1152,12,MUTED)
  return s.done()
 
-def economics_slide(company='Your company',trade='',job_value='',settings=None,practice=False):
- from crm_presentation_data import DEFAULTS
- a=settings or DEFAULTS;s=Slide(3,practice);s.t('What a few good projects could mean.',64,99,1152,39,bold=True)
- s.t(short(company)+(('  /  '+trade) if trade else ''),64,160,1152,21,MUTED)
- low=a['opportunities_low']*a['close_percent']/100;high=a['opportunities_high']*a['close_percent']/100
- money=lambda n:'$'+format(n,',.0f');num=lambda n:format(n,'g')
- xs=[64,477,890];vals=[f"{num(a['opportunities_low'])}-{num(a['opportunities_high'])}",num(a['close_percent'])+'%',f'{num(low)}-{num(high)}'];labels=['qualified opportunities','assumed close rate','potential jobs']
- for x,v,l in zip(xs,vals,labels):
-  s.box(x,247,326,157);s.t(v,x+23,267,280,53,BLUE,True);s.t(l,x+23,347,280,19,MUTED)
- s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,446,700,24,bold=True)
- s.t(money(low*a['job_low'])+'-'+money(high*a['job_high']),64,492,1130,60,BLUE,True)
- s.t('Potential gross work, before costs. Not profit.',69,576,1100,20,MUTED)
- basis='Job values confirmed during discovery; opportunity volume and close rate remain assumptions.' if a['basis']=='confirmed' else 'Illustrative example. Confirm your job values and close rate together during discovery.'
- if job_value:s.t('Your stated job value: '+short(job_value),64,208,1152,16,MUTED)
- s.t(basis+' This is arithmetic, not a prediction or a revenue guarantee.',64,630,1152,13,MUTED)
+def creative_slide(company='Your company',service='Your service',area='Your service area',phone='',practice=False,photos=None):
+ s=Slide(3,practice);s.t('Your work. The same advertising approach.',64,91,1152,38,bold=True)
+ s.t(short(company),64,148,1152,21,MUTED)
+ x,y,w,h=64,198,445,445
+ if photos:
+  s.image(photos[0]['image'],x,y,w,h,cover=True)
+  # Native PDF text and translucent bands leave the original photograph intact.
+  c=s.c
+  for top,height,alpha in [(0,147,.52),(298,147,.62)]:
+   c.saveState();c.setFillColor(HexColor('#000000'));c.setFillAlpha(alpha);c.rect(x,H-y-top-height,w,height,fill=1,stroke=0);c.restoreState()
+  def overlay(text,top,width,size,color='#FFFFFF',bold=True):
+   text=' '.join(str(text).split());font='Helvetica-Bold' if bold else 'Helvetica'
+   from reportlab.pdfbase.pdfmetrics import stringWidth
+   while stringWidth(text,font,size)>width and size>10:size-=.5
+   c.saveState();c.setFillColor(HexColor(color));c.setStrokeColor(HexColor('#182129'));c.setLineWidth(1.1)
+   t=c.beginText();t.setFont(font,size);t.setTextRenderMode(2);t.setTextOrigin(x+w/2-stringWidth(text,font,size)/2,H-y-top-size);t.textLine(text);c.drawText(t);c.restoreState()
+  overlay(company.upper(),19,w-34,15)
+  overlay('Have a project',54,w-30,39)
+  overlay("in mind? Let's talk.",101,w-30,37,'#FFD23C')
+  overlay(service,309,w-32,23)
+  overlay(area,345,w-32,17)
+  s.box(x+69,y+382,w-138,46,'#FFD23C',5)
+  s.t('CALL OR TEXT' if phone else 'SEND US A MESSAGE',x+85,y+387,w-170,11,'#20242A',True)
+  s.t(phone or "Let's talk about your project",x+85,y+402,w-170,19,'#20242A',True,max_h=24)
+ else:
+  s.box(x,y,w,h);s.t('A high-resolution photo of your work',x+28,y+125,w-56,29,BLUE,True)
+  s.t('Gather more information will look for one clear project photo. The creative appears here once a suitable photo is saved.',x+28,y+225,w-56,20,MUTED)
+ s.t('The same message, built around you.',575,210,630,27,bold=True)
+ s.t('Your project photo becomes the creative. Your company name, service and location replace ours.',575,260,630,22,MUTED)
+ for top,label,value in [(365,'SERVICE SHOWN',service),(445,'LOCATION',area)]:
+  s.t(label,575,top,630,12,BLUE,True);s.t(short(value,160),575,top+25,630,22,bold=True,max_h=60)
+ s.t('People click to request a quote. A short form collects the project details for your team.',575,552,630,21,MUTED)
+ source=('Source: '+short(photos[0]['source_url'],110)) if photos else 'No suitable high-resolution photo saved yet.'
+ s.t('Illustrative creative, not a live ad. '+source,64,653,1152,11,MUTED)
  return s.done()
 
-def closing_slide(company='Your company',project='The work you want more of',area='Your service area',capacity='',practice=False,photos=None,settings=None):
+def economics_slide(company='Your company',trade='',job_value='',settings=None,practice=False):
  from crm_presentation_data import DEFAULTS
- a=settings or DEFAULTS;s=Slide(4,practice);s.t('Picture your work in the ad.',64,92,1152,39,bold=True)
- s.t(short(company),64,150,1152,21,MUTED)
- # Ad preview: actual prospect photo only; never silently substitute another contractor's work.
- s.box(64,208,480,423);s.t(short(company,90),86,223,432,18,bold=True);s.t('Sponsored  /  Concept preview',86,252,432,12,MUTED)
- if photos:s.image(photos[0]['image'],86,285,436,183,cover=True)
- else:
-  s.box(86,285,436,183,'#E9EFF3');s.t('Your completed-project photo',110,347,388,23,BLUE,True);s.t('Add photos to this prospect before the meeting.',110,389,388,14,MUTED)
- s.t(short(project,120),86,483,436,21,bold=True,max_h=54)
- s.t(short(area,100),86,538,436,14,MUTED,max_h=36);s.box(86,584,436,31,LIGHT,5);s.t('Request a quote',102,590,400,15,'#15334D',True)
- s.t('A clear next step',604,212,600,24,bold=True)
- s.t('The form asks about their project, location and contact details. Qualified enquiries go to your team to quote.',604,253,600,21,MUTED)
- s.line(604,359,1216,359)
- s.t('$1,500 USD',604,383,600,38,BLUE,True);s.t('Monthly Meta ad budget  /  about $50 a day',604,434,600,18,MUTED)
- s.t('$3,000 USD',604,477,600,31,bold=True);s.t('Monthly management, creative and campaign optimisation',604,520,600,17,MUTED)
- s.t('First 30 days: six qualified leads or management fees paid are refunded. Meta spend is not refundable.',604,569,600,15,MUTED)
- s.t('Concept only. Photos remain associated with this company. '+('Source: '+short(photos[0]['source_url'],100) if photos else 'Add their photos in the CRM to replace the placeholder.'),64,648,1152,11,MUTED)
+ a=settings or DEFAULTS;s=Slide(4,practice);s.t('What a few good projects could mean.',64,91,1152,38,bold=True)
+ s.t(short(company)+(('  /  '+trade) if trade else ''),64,148,1152,21,MUTED)
+ low=a['opportunities_low']*a['close_percent']/100;high=a['opportunities_high']*a['close_percent']/100
+ money=lambda n:'$'+format(n,',.0f');num=lambda n:format(n,'g')
+ xs=[64,318,572];vals=[f"{num(a['opportunities_low'])}-{num(a['opportunities_high'])}",num(a['close_percent'])+'%',f'{num(low)}-{num(high)}'];labels=['qualified opportunities','assumed close rate','potential jobs']
+ for x,v,l in zip(xs,vals,labels):
+  s.box(x,227,224,137);s.t(v,x+18,245,188,45,BLUE,True);s.t(l,x+18,318,188,16,MUTED)
+ s.t('At '+money(a['job_low'])+'-'+money(a['job_high'])+' USD per job',64,402,740,22,bold=True)
+ s.t(money(low*a['job_low'])+'-'+money(high*a['job_high']),64,451,740,49,BLUE,True)
+ s.t('Potential gross work, before costs. Not profit.',64,518,740,18,MUTED)
+ if job_value:s.t('Your stated job value: '+short(job_value),64,562,740,15,MUTED,max_h=45)
+ basis='Job values confirmed during discovery; opportunity volume and close rate remain assumptions.' if a['basis']=='confirmed' else 'Illustrative example. Confirm job values and close rate together during discovery.'
+ s.t(basis+' This is arithmetic, not a forecast or a revenue guarantee.',64,618,740,12,MUTED)
+ s.box(864,227,352,414)
+ s.t('MONTHLY META BUDGET',888,250,300,12,BLUE,True);s.t('$1,500 USD',888,280,300,34,bold=True);s.t('About $50 a day',888,328,300,17,MUTED)
+ s.line(888,374,1192,374)
+ s.t('MONTHLY MANAGEMENT',888,397,300,12,BLUE,True);s.t('$3,000 USD',888,427,300,31,bold=True)
+ s.t('First 30 days',888,498,300,19,bold=True)
+ s.t('Six qualified leads or management fees paid are refunded. Meta ad spend is not refundable.',888,538,300,16,MUTED)
  return s.done()
+
 
 def build(record=None,data=None):
  from crm_presentation_data import DEFAULTS,photo
  writer=PdfWriter();r=record or {};a=r.get('answers',{});facts=r.get('data',{});settings=(data or {}).get('settings',DEFAULTS);company=r.get('practice_company') or r.get('company','Your company')
  assets=[]
- for p in (data or {}).get('photos',[])[:1]:assets.append(dict(image=photo(r['lead_id'],p['id']),source_url=p['source_url']))
- pages=[process_slide(),proof_slide(),economics_slide(company,a.get('trade',''),a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test'))),closing_slide(company,a.get('ideal_jobs') or facts.get('services') or 'The projects you want more of',a.get('service_area') or facts.get('service_areas') or 'Your service area',a.get('capacity',''),bool(r.get('lead',{}).get('is_test')),assets,settings)]
+ for p in (data or {}).get('photos',[]):
+  if p.get('creative_ready'):
+   assets.append(dict(image=photo(r['lead_id'],p['id']),source_url=p['source_url'],service=p.get('service','')));break
+ trade=a.get('trade','')
+ if not trade:
+  services=str(facts.get('services','')).lower()
+  trade='Excavation' if 'excavat' in services else 'Concrete' if 'concrete' in services else 'Landscaping' if 'landscap' in services else 'Carpentry' if any(x in services for x in ('deck','fence','carpentry')) else ''
+ service=(assets[0].get('service') if assets else '') or a.get('ideal_jobs') or {'Concrete':'Concrete projects','Excavation':'Excavation','Landscaping':'Landscaping','Carpentry':'Decks and fences'}.get(trade,'Your project service')
+ area=a.get('service_area') or r.get('location') or facts.get('service_areas') or 'Your service area'
+ phone=r.get('phone') or ''
+ digits=re.sub(r'\D','',phone)
+ if len(digits)==11 and digits.startswith('1'):digits=digits[1:]
+ if len(digits)==10:phone=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
+ pages=[process_slide(),proof_slide(),creative_slide(company,short(service,160),short(area,160),phone,bool(r.get('lead',{}).get('is_test')),assets),economics_slide(company,trade,a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test')))]
  for p in pages:writer.add_page(PdfReader(p).pages[0])
  writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'});out=BytesIO();writer.write(out);out.seek(0);return out
 

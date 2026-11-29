@@ -8,9 +8,10 @@
   const upload=make('details');upload.append(make('summary','Add a project photo'));
   const file=make('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';
   const source=make('input');source.type='url';source.placeholder='https://their-company.com/projects';source.maxLength=2000;
+  const service=make('input');service.placeholder='Concrete patios, deck construction, excavation…';service.maxLength=80;
   const caption=make('input');caption.placeholder='Completed driveway, patio, excavation…';caption.maxLength=180;
-  for(const [text,input] of [['Photo file',file],['Company page where this photo was found',source],['What the project shows',caption]]){const l=make('label',text);l.append(input);upload.append(l);}
-  const add=make('button','Save photo');add.type='button';upload.append(add,make('p','Use this company’s actual work. Photos are saved to this prospect and appear in their presentation. JPG, PNG or WebP, under 3 MB.','booking-hint'));root.append(upload);
+  for(const [text,input] of [['Photo file',file],['Company page where this photo was found',source],['What the project shows',caption],['Service shown in this photo',service]]){const l=make('label',text);l.append(input);upload.append(l);}
+  const add=make('button','Save photo');add.type='button';upload.append(add,make('p','Use this company’s actual work. Photos are saved to this prospect and appear in their presentation. JPG, PNG or WebP, under 3 MB. At least 800 pixels on the short side and 1,200 on the long side.','booking-hint'));root.append(upload);
   if(examples){
    root.append(make('h3','Job-value example'));
    const grid=make('div','','presentation-inputs');
@@ -24,7 +25,7 @@
   function draw(){
    const draft=dirty?Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])):null;
    photos.replaceChildren();
-   for(const p of data.photos){const card=make('div','','presentation-photo'),img=make('img');img.src=p.url;img.alt=p.caption;const link=make('a','Photo source ↗');link.href=p.source_url;link.target='_blank';link.rel='noopener';const remove=make('button','Remove photo');remove.type='button';remove.onclick=async()=>{remove.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'remove',id:p.id})});draw();state.textContent='Photo removed from the presentation.';}catch(e){state.textContent=e.message;remove.disabled=false;}};const select=make('button',data.photos[0].id===p.id?'Used in preview':'Use in preview');select.type='button';select.disabled=data.photos[0].id===p.id;select.onclick=async()=>{select.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'select',id:p.id})});draw();state.textContent='Preview photo selected.';}catch(e){state.textContent=e.message;select.disabled=false;}};card.append(img,make('p',p.caption),link,select,remove);photos.append(card);}
+   for(const p of data.photos){const card=make('div','','presentation-photo'),img=make('img');img.src=p.url;img.alt=p.caption;const link=make('a','Photo source ↗');link.href=p.source_url;link.target='_blank';link.rel='noopener';const remove=make('button','Remove photo');remove.type='button';remove.onclick=async()=>{remove.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'remove',id:p.id})});draw();state.textContent='Photo removed from the presentation.';}catch(e){state.textContent=e.message;remove.disabled=false;}};const select=make('button',!p.creative_ready?'Higher resolution needed':data.photos.find(x=>x.creative_ready)?.id===p.id?'Used in preview':'Use in preview');select.type='button';select.disabled=!p.creative_ready||data.photos.find(x=>x.creative_ready)?.id===p.id;select.onclick=async()=>{select.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'select',id:p.id})});draw();state.textContent='Preview photo selected.';}catch(e){state.textContent=e.message;select.disabled=false;}};card.append(img,make('p',p.caption),make('p',`${p.width} × ${p.height} pixels`),link,select,remove);photos.append(card);}
    if(!data.photos.length)photos.append(make('p','No presentation photos saved yet. Gather more information on Booked can research and attach project photos, or add a photo below.','booking-hint'));
    for(const [k,input] of Object.entries(inputs))input.value=draft?draft[k]:data.settings[k];
   }
@@ -43,10 +44,10 @@
    add.disabled=true;uploading=true;state.textContent='Saving project photo…';
    try{
     const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file.files[0]);});
-    const result=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({image_base64:encoded,source_url:source.value,caption:caption.value})});
+    const result=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({image_base64:encoded,source_url:source.value,caption:caption.value,service:service.value})});
     // Preserve unsaved numerical inputs when adding a photo.
     const values=Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value]));data=result;draw();if(dirty)for(const [k,v] of Object.entries(values))inputs[k].value=v;
-    file.value='';source.value='';caption.value='';upload.open=false;state.textContent='Photo saved. Open the presentation to see the ad concept.';
+    file.value='';source.value='';caption.value='';service.value='';upload.open=false;state.textContent='Photo saved. Open the presentation to see the ad concept.';
    }catch(e){state.textContent=e.message;}finally{add.disabled=false;uploading=false;}
   };
   api(`/api/leads/${id}/presentation-data`).then(d=>{if(!root.isConnected)return;data=d;draw();state.textContent='Photos and example saved separately for this prospect.';}).catch(e=>state.textContent=e.message);
