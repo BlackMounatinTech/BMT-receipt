@@ -45,21 +45,24 @@ def founder_slide():
  s=Slide(1);s.t("I'm Michael MacKrell.",64,99,1152,42,bold=True)
  s.t('Vancouver Island  /  Black Mountain Dirt Works',64,163,1152,22,MUTED)
  s.t('I started with a shovel and a rake.',64,252,555,29,BLUE,True)
- s.t('Four years ago, I started my own contracting company with literally nothing. I went to Home Depot and bought a shovel and a rake.',64,315,555,22,MUTED)
+ s.t('Three and a half years ago, I started my own contracting company with literally nothing. I went to Home Depot and bought a shovel and a rake.',64,315,555,22,MUTED)
  s.t('Fast forward to now: Black Mountain Dirt Works has been extremely successful. The majority of our work and success has come from learning how to run targeted Meta ads well.',64,456,555,22,MUTED)
- s.image(str(ASSETS/'bmdw-story-finished.jpg'),674,242,542,370,cover=True)
- s.t('A completed Black Mountain Dirt Works project',674,628,542,14,MUTED)
+ s.image(str(ASSETS/'bmdw-story-excavation.jpg'),674,242,542,262,cover=True)
+ s.image(str(ASSETS/'bmdw-google-profile.png'),674,530,542,124)
+ s.t('Google Business Profile / Checked November 29, 2026',674,658,542,11,MUTED)
  return s.done()
 
 def advantage_slide():
  s=Slide(2);s.t('Advertising gave us a different advantage.',64,91,1152,38,bold=True)
- s.t("Most contractors don't know how to run Meta ads well. Great advertising can give you a real advantage in your service area.",64,153,1152,22,MUTED)
- s.image(str(ASSETS/'bmdw-story-excavation.jpg'),64,260,256,302,cover=True)
- s.image(str(ASSETS/'bmdw-story-retaining.jpg'),340,260,256,302,cover=True)
- s.t('Excavation work',64,581,256,14,MUTED);s.t('Finished retaining-wall work',340,581,256,14,MUTED)
- for y,title,body in [(248,'Choose the work you want',"While competitors took any job they could get, I used targeted ads to pursue the projects I actually wanted."),(371,'Build the portfolio faster',"That helped us build our portfolio quickly, competing with companies with ten times our equipment and capital."),(494,'Build your reputation',"The advantage reaches the whole company: the projects you attract, the work you showcase and the reputation you build.")]:
-  s.t(title,656,y,560,24,bold=True);s.t(body,656,y+40,560,19,MUTED)
- s.t("Anyways, here's how the advertising works.",64,635,1152,23,BLUE)
+ s.t("Most contractors don't know how to run Meta ads well. Great advertising can give you a real advantage in your service area.",64,153,1152,20,MUTED)
+ s.t('BEFORE',64,207,280,12,BLUE,True);s.t('AFTER',366,207,280,12,BLUE,True)
+ for x,y,name in [(64,231,'before-wide'),(366,231,'after-wide'),(64,436,'before-patio'),(366,436,'after-patio')]:
+  s.image(str(ASSETS/('bmdw-backyard-'+name+'.jpg')),x,y,280,186)
+ s.t('Courtenay backyard renovation / Two views of the same project',64,635,582,12,MUTED)
+ s.t('Website and Instagram project post / November 10, 2026',64,655,582,11,MUTED)
+ for y,title,body in [(230,'Choose the work you want',"While competitors took any job they could get, I used targeted ads to pursue the projects I actually wanted."),(365,'Build the portfolio faster',"That helped us build our portfolio quickly, competing with companies with ten times our equipment and capital."),(500,'Build your reputation',"The advantage reaches the whole company: the projects you attract, the work you showcase and the reputation you build.")]:
+  s.t(title,690,y,526,24,bold=True);s.t(body,690,y+40,526,19,MUTED)
+ s.t("Anyways, here's how the advertising works.",690,637,526,18,BLUE)
  return s.done()
 
 
