@@ -199,10 +199,13 @@ def lists():
             FROM crm_call_lists l LEFT JOIN crm_call_items i ON i.list_id=l.id
             GROUP BY l.id ORDER BY l.created_at DESC, l.rowid DESC''')]
     import crm_schedules
-    dm=next((l for l in imported_lists if l['id']=='dm-leads'),dict(id='dm-leads',name='DM leads',completed=0))
-    rows=items('dm-leads')
-    warm=[dict(dm,total=len(rows),scheduled=True,description='Companies moved from outreach for a phone call. Newest handoffs first.')]
-    return crm_schedules.lists() + warm + [l for l in imported_lists if l['id']!='dm-leads']
+    queues=[]
+    for list_id,name,description in (
+        ('dm-leads','DM leads','Companies that agreed to a phone call in outreach. Newest handoffs first.'),
+        ('warm-leads','Warm Leads','Companies Michael selected from outreach for a phone call. Newest handoffs first.')):
+        saved=next((l for l in imported_lists if l['id']==list_id),dict(id=list_id,completed=0))
+        queues.append(dict(saved,name=name,total=len(items(list_id)),scheduled=True,description=description))
+    return crm_schedules.lists() + queues + [l for l in imported_lists if l['id'] not in ('dm-leads','warm-leads')]
 
 
 def items(list_id):
@@ -218,11 +221,11 @@ def items(list_id):
             LEFT JOIN crm_call_notes n ON n.lead_id=l.id
             WHERE i.list_id=? AND l.stage!='Archived' AND NOT EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id) ORDER BY i.position''', (list_id,))]
         rows=crm_schedules.history(con,rows)
-        if list_id=='dm-leads':
+        if list_id in ('dm-leads','warm-leads'):
             import crm_outreach_inbox
             crm_outreach_inbox.schema(con)
             handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
-            rows=[dict(r,dm_context=handoffs.get(r['id'],{}).get('summary','')) for r in rows if not r['outcome'] and r['status'] not in ('Won','Lost','Call booked')]
+            rows=[dict(r,dm_context=handoffs.get(r['id'],{}).get('summary','')) for r in rows if not r['outcome'] and r['status'] not in ('Won','Lost','Call booked') and handoffs.get(r['id'],{}).get('list_id',list_id)==list_id]
             rows.sort(key=lambda r:r['position'],reverse=True)
         return rows
 

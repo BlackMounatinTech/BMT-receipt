@@ -38,11 +38,12 @@ function render() {
   $('#new-count').textContent = fresh || '';
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
+  $('#prospects-purpose').hidden = pipeline !== 'prospects';
   $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&due(l)).length} to follow up`;
   if(pipeline==='followups'){window.BMTFollowups?.open(root);return;}
   if(pipeline==='outreach'){
     $('#summary').textContent=`${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply · ${pool.filter(l=>l.outreach_archived).length} in old outreach`;
-    OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),open:openLead,pushed:async()=>{await load();$('#outreach-freshness').textContent='Added to Calling → DM leads. Details and call context were carried over.';}});
+    OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),open:openLead,pushed:async listId=>{await load();$('#outreach-freshness').textContent='Added to Calling → '+OutreachList.callListName(listId)+'. Details and call context were carried over.';}});
     return;
   }
   if (!shown.length) {

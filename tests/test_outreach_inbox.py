@@ -79,8 +79,9 @@ class InboxTests(unittest.TestCase):
         payload=dict(revision=before_lead['revision'],phone='5555550100',summary='Michael selected this company for a Monday call about driveway projects.',manually_selected=True,agreed=False)
         response=self.client.post(f'/api/outreach-inbox/{n}/call-list',json=payload,headers=self.csrf)
         self.assertEqual(response.status_code,200,response.json)
+        self.assertEqual(response.json['list_id'],'warm-leads')
         disclaimer='Manually selected by Michael; no phone-call agreement recorded'
-        lead=calling.items('dm-leads')[0]
+        lead=calling.items('warm-leads')[0];self.assertEqual(calling.items('dm-leads'),[])
         self.assertEqual(lead['id'],n);self.assertEqual(lead['dm_context'],disclaimer+'\n'+payload['summary'])
         self.assertEqual(lead['status'],before_lead['status']);self.assertEqual(lead['last_contacted_at'],before_lead['last_contacted_at'])
         self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['revision'],before_lead['revision']+1)
@@ -92,10 +93,11 @@ class InboxTests(unittest.TestCase):
             handoff=dict(con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
             note=con.execute('SELECT text FROM crm_notes WHERE lead_id=? ORDER BY id DESC',(n,)).fetchone()['text']
         self.assertEqual(handoff['summary'],lead['dm_context'])
-        self.assertEqual(note,disclaimer+' — added to DM leads.\n'+payload['summary']);self.assertNotIn('DM call agreed',note)
+        self.assertEqual(note,disclaimer+' — added to Warm Leads.\n'+payload['summary']);self.assertNotIn('DM call agreed',note)
         row=inbox.snapshot(lead_id=n)['conversations'][0]
         self.assertFalse(row['has_human_reply']);self.assertEqual(row['conversation_state'],'Waiting on them')
-        self.assertEqual(next(x for x in calling.lists() if x['id']=='dm-leads')['description'],'Companies moved from outreach for a phone call. Newest handoffs first.')
+        self.assertEqual(row['dm_call_handoff']['list_id'],'warm-leads')
+        self.assertEqual(next(x for x in calling.lists() if x['id']=='dm-leads')['description'],'Companies that agreed to a phone call in outreach. Newest handoffs first.')
 
     def test_manual_handoff_requires_explicit_true_and_keeps_research_guards(self):
         n=store.add_lead('Operator selection',phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
@@ -106,6 +108,10 @@ class InboxTests(unittest.TestCase):
             with self.subTest(manually_selected=flag):
                 with self.assertRaisesRegex(ValueError,'explicitly select'):inbox.push_to_call_list(n,candidate)
         p['manually_selected']=True
+        with self.assertRaisesRegex(ValueError,'DM leads requires'):inbox.push_to_call_list(n,{**p,'list_id':'dm-leads'})
+        for target in ('other-list',None,[],True):
+            with self.subTest(list_id=target):
+                with self.assertRaisesRegex(ValueError,'Choose Warm Leads or DM leads'):inbox.push_to_call_list(n,{**p,'list_id':target})
         with self.assertRaisesRegex(ValueError,'phone number'):inbox.push_to_call_list(n,{**p,'phone':'123'})
         with self.assertRaisesRegex(ValueError,'Refresh'):inbox.push_to_call_list(n,{**p,'revision':False})
         with self.assertRaises(store.Conflict):inbox.push_to_call_list(n,{**p,'revision':9})
@@ -114,7 +120,7 @@ class InboxTests(unittest.TestCase):
         hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
         with store.connect() as con:con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),n))
         with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
-        self.assertEqual(calling.items('dm-leads'),[])
+        self.assertEqual(calling.items('dm-leads'),[]);self.assertEqual(calling.items('warm-leads'),[])
         lead=store.list_leads()[0];self.assertEqual(lead['stage'],'Outreach');self.assertEqual(lead['revision'],0)
 
     def test_manual_handoff_cannot_override_optout_even_with_stale_snapshot(self):
@@ -131,7 +137,7 @@ class InboxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Closed or opted-out'):inbox.push_to_call_list(n,p)
         with patch.object(inbox,'snapshot',return_value={'conversations':[open_row]}):
             with self.assertRaisesRegex(ValueError,'has opted out'):inbox.push_to_call_list(n,p)
-        self.assertEqual(calling.items('dm-leads'),[])
+        self.assertEqual(calling.items('dm-leads'),[]);self.assertEqual(calling.items('warm-leads'),[])
         with store.connect() as con:
             self.assertEqual(dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(n,)).fetchone()),before_lead)
             self.assertEqual([dict(r) for r in con.execute('SELECT * FROM crm_notes WHERE lead_id=?',(n,))],before_notes)
@@ -149,6 +155,74 @@ class InboxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
         self.assertTrue(inbox.push_to_call_list(n,p)['ok'])
         lead=calling.items('dm-leads')[0];self.assertEqual(lead['lead_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly'],{})
+
+    def test_legacy_handoff_migrates_to_dm_queue_without_changing_contact_history(self):
+        n=store.add_lead('Existing callback',phone='5555550100',stage='Prospect',last_contacted_at='2026-11-24')
+        with store.connect() as con:
+            calling.schema(con)
+            con.execute('DROP TABLE IF EXISTS crm_outreach_call_handoffs')
+            con.execute('CREATE TABLE crm_outreach_call_handoffs(lead_id INTEGER PRIMARY KEY,pushed_at TEXT NOT NULL,summary TEXT NOT NULL,channel TEXT NOT NULL,account TEXT NOT NULL,contacted_at TEXT)')
+            con.execute('INSERT INTO crm_outreach_call_handoffs VALUES(?,?,?,?,?,?)',(n,'2026-11-29','Agreed callback','Instagram DM','Michael','2026-11-24'))
+            con.execute("INSERT INTO crm_call_lists(id,name,created_at) VALUES('dm-leads','DM leads',?)",(store.now(),))
+            con.execute("INSERT INTO crm_call_items(list_id,lead_id,position) VALUES('dm-leads',?,0)",(n,))
+            inbox.schema(con);inbox.schema(con)
+            handoff=dict(con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
+        self.assertEqual(handoff['list_id'],'dm-leads');self.assertEqual(handoff['contacted_at'],'2026-11-24')
+        self.assertEqual([r['id'] for r in calling.items('dm-leads')],[n]);self.assertEqual(calling.items('warm-leads'),[])
+        self.assertEqual(inbox.snapshot(lead_id=n)['conversations'][0]['dm_call_handoff']['list_id'],'dm-leads')
+
+    def test_warm_handoff_promotes_to_agreed_dm_callback_without_duplicate_or_new_call(self):
+        n=store.add_lead('Warm then agreed',phone='5555550100',stage='Outreach',contact_method='Facebook DM',last_contacted_at='2026-11-24')
+        hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        with store.connect() as con:con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Chicago',json.dumps(hours),n))
+        p=dict(revision=0,phone='5555550100',summary='Michael selected this company.',manually_selected=True,list_id='warm-leads')
+        self.assertEqual(inbox.push_to_call_list(n,p)['list_id'],'warm-leads')
+        duplicate=inbox.push_to_call_list(n,p);self.assertTrue(duplicate['duplicate']);self.assertEqual(duplicate['list_id'],'warm-leads')
+        warm=calling.items('warm-leads')[0]
+        calling.outcome('warm-leads',n,warm['revision'],'No answer','Initial warm call was not answered.')
+        self.assertEqual(calling.items('warm-leads'),[])
+        before_calls=calling.call_counts()['total']
+        current=next(r for r in store.list_leads() if r['id']==n)
+        promotion=dict(p,list_id='dm-leads',agreed=True,summary='Owner subsequently agreed to a Tuesday callback.',revision=current['revision'])
+        with self.assertRaisesRegex(ValueError,'DM leads requires'):inbox.push_to_call_list(n,{**promotion,'agreed':False})
+        with self.assertRaises(store.Conflict):inbox.push_to_call_list(n,{**promotion,'revision':0})
+        self.assertEqual(inbox.push_to_call_list(n,promotion)['list_id'],'dm-leads')
+        self.assertTrue(inbox.push_to_call_list(n,promotion)['duplicate'])
+        self.assertEqual(calling.items('warm-leads'),[])
+        lead=calling.items('dm-leads')[0]
+        self.assertEqual(lead['id'],n);self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['dm_context'],promotion['summary'])
+        self.assertEqual(lead['last_call_outcome'],'No answer');self.assertEqual(calling.call_counts()['total'],before_calls)
+        with store.connect() as con:
+            self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone()[0],1)
+            self.assertEqual([r['list_id'] for r in con.execute('SELECT list_id FROM crm_call_items WHERE lead_id=?',(n,))],['dm-leads'])
+            handoff=dict(con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
+            notes=[r['text'] for r in con.execute('SELECT text FROM crm_notes WHERE lead_id=? ORDER BY id',(n,))]
+        self.assertEqual(handoff['list_id'],'dm-leads');self.assertEqual(handoff['contacted_at'],'2026-11-24');self.assertEqual(handoff['channel'],'Facebook DM')
+        self.assertTrue(any(text.startswith('Manually selected by Michael; no phone-call agreement recorded') for text in notes))
+        self.assertTrue(notes[-1].startswith('DM call agreed — added to DM leads.'))
+        with self.assertRaisesRegex(ValueError,'already in DM leads'):inbox.push_to_call_list(n,{**p,'revision':lead['revision']})
+        self.assertEqual(len(store.list_leads()),1)
+
+    def test_both_outreach_queues_are_reusable_newest_first_and_hide_handled_rows(self):
+        hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        ids={}
+        for list_id in ('dm-leads','warm-leads'):
+            ids[list_id]=[]
+            for index in range(2):
+                n=store.add_lead(list_id+str(index),phone='5555550100',stage='Outreach',last_contacted_at='2026-11-24')
+                with store.connect() as con:con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Chicago',json.dumps(hours),n))
+                inbox.push_to_call_list(n,dict(revision=0,phone='5555550100',summary='Selected for a call.',list_id=list_id,agreed=list_id=='dm-leads',manually_selected=list_id=='warm-leads'))
+                ids[list_id].append(n)
+            self.assertEqual([r['id'] for r in calling.items(list_id)],list(reversed(ids[list_id])))
+        queues=[r for r in calling.lists() if r['id'] in ids]
+        self.assertEqual([r['id'] for r in queues],['dm-leads','warm-leads'])
+        self.assertEqual([r['name'] for r in queues],['DM leads','Warm Leads'])
+        self.assertEqual([r['total'] for r in queues],[2,2]);self.assertTrue(all(r['scheduled'] for r in queues))
+        for list_id in ids:
+            lead=calling.items(list_id)[0]
+            calling.outcome(list_id,lead['id'],lead['revision'],'No answer')
+            self.assertEqual([r['id'] for r in calling.items(list_id)],[ids[list_id][0]])
+            self.assertEqual(next(r for r in calling.lists() if r['id']==list_id)['total'],1)
 
     def test_legacy_followup_is_not_filed_as_unanswered(self):
         n=store.add_lead('Legacy follow-up',phone='5555550100',stage='Outreach',last_contacted_at='2026-01-01')

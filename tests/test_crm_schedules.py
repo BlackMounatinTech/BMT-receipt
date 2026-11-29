@@ -118,9 +118,29 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(len(store.list_leads()),1)
             lists=calling.lists()
             self.assertEqual([l['kind'] for l in lists[:5]],list(schedule.NAMES))
-            self.assertEqual(len(lists),7)
+            self.assertEqual(len(lists),8)
             self.assertEqual(lists[5]['id'],'dm-leads')
+            self.assertEqual(lists[6]['id'],'warm-leads')
             self.assertEqual(calling.items(result['list_id'])[0]['last_call_outcome'],'Follow up')
+
+    def test_dedicated_outreach_queues_do_not_seed_automatic_schedules(self):
+        import crm_outreach_inbox as inbox
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BMT_DATA_DIR':tmp}):
+            store.list_leads()
+            ids=[]
+            for list_id in ('dm-leads','warm-leads'):
+                n=store.add_lead(list_id,phone='2065550100',stage='Prospect')
+                ids.append(n)
+                with store.connect() as con:
+                    calling.schema(con)
+                    inbox.schema(con)
+                    con.execute('INSERT INTO crm_call_lists(id,name,created_at) VALUES(?,?,?)',(list_id,list_id,store.now()))
+                    con.execute('INSERT INTO crm_call_items VALUES(?,?,0,NULL,NULL)',(list_id,n))
+                    con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,list_id) VALUES(?,?,?,?,?,?)',(n,store.now(),'Call context','Instagram','Michael',list_id))
+                    con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=? WHERE id=?',('America/Denver',json.dumps({'weekly':{str(i):[[360,1200]] for i in range(7)}}),n))
+            self.assertEqual(schedule.imported(),[])
+            self.assertEqual([r['id'] for r in calling.items('warm-leads')],[ids[1]])
+            self.assertEqual([r['id'] for r in calling.items('dm-leads')],[ids[0]])
 
     def test_booking_from_a_schedule_uses_imported_list(self):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BMT_DATA_DIR':tmp}):
