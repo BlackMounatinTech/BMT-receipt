@@ -146,6 +146,11 @@ def sales_call_test():
     from crm_sales_call import test_prospect
     return jsonify(test_prospect())
 
+@app.post('/api/sales-call/ryan-test')
+def sales_call_ryan_test():
+    from crm_sales_call import ryan_test_prospect
+    return jsonify(ryan_test_prospect())
+
 @app.get('/api/sales-call/questions')
 def sales_questions():
     from crm_sales_questions import definition

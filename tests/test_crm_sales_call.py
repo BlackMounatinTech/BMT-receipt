@@ -35,6 +35,21 @@ class SalesCallTests(unittest.TestCase):
   with store.connect() as con:con.execute("UPDATE crm_leads SET status='Call booked',is_test=1 WHERE id=?",(self.id,))
   self.assertEqual(self.client.post(self.route,json=body,headers=self.headers).status_code,400)
   self.assertEqual(self.client.get('/api/leads/9999/sales-call').status_code,404)
+ def test_ryan_fixture_matches_practice_preserves_answers_and_stays_test_only(self):
+  import crm_sales_call as sales,crm_sales_close as close
+  counts=crm_calling.call_counts()
+  self.assertEqual(self.client.post('/api/sales-call/ryan-test',json={}).status_code,403)
+  r=self.client.post('/api/sales-call/ryan-test',json={},headers=self.headers)
+  self.assertEqual(r.status_code,200);fixture=r.json;lid=fixture['lead_id']
+  self.assertTrue(fixture['lead']['is_test']);self.assertEqual(fixture['practice_scenario'],'concrete')
+  self.assertEqual(fixture['contact'],'Ryan');self.assertEqual(fixture['location'],'Sacramento, California')
+  self.assertIn('47',fixture['data']['google_reviews']);self.assertEqual(fixture['answers'],{'trade':'Concrete'})
+  sales.save(lid,{'revision':fixture['revision'],'data':fixture['data'],'answers':{'trade':'Concrete','ideal_jobs':'Stamped patios'}})
+  again=sales.ryan_test_prospect();self.assertEqual(again['lead_id'],lid)
+  self.assertEqual(again['answers']['ideal_jobs'],'Stamped patios')
+  self.assertEqual(crm_calling.call_counts(),counts)
+  self.assertTrue(close.read(lid)['is_test'])
+  with self.assertRaises(ValueError):close.confirm_payment(lid,{'revision':0,'payment_received':True})
  def test_page_has_ordered_navigation_selector_and_new_opening_script(self):
   html=self.client.get('/').text
   self.assertLess(html.index('id="nav-calling"'),html.index('id="nav-called"'))
