@@ -9,7 +9,7 @@ window.OutreachInboxTable=(()=>{
   if(!sameView){page=0;lastKey=key;}page=Math.max(0,Math.min(page,Math.ceil(rows.length/size)-1));
   const preserveScroll=sameView&&page===lastPage;lastPage=page;
   root.replaceChildren();
-  if(!rows.length){const box=el('div','empty');box.append(el('h2','','No conversations in this view.'),el('p','','Unanswered DMs are under Waiting, then Old outreach after three days. Nothing is deleted.'));root.append(box);return;}
+  if(!rows.length){const box=el('div','empty');box.append(el('h2','','No conversations in this view.'),el('p','','Unanswered outreach is under Waiting, then Old outreach after three days. Nothing is deleted.'));root.append(box);return;}
   root.append(el('p','outreach-scroll-hint','Scroll sideways for all columns. The action buttons stay on the right.'));
   const wrap=el('div','outreach-table-wrap'),table=el('table','outreach-table'),thead=el('thead'),tr=el('tr');
   wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Outreach conversations. Scroll for more rows and columns.');
