@@ -1,4 +1,4 @@
-"""Six-slide, website-themed sales PDF with prospect-owned photos and explicit examples."""
+"""Seven-slide, website-themed sales PDF with prospect-owned photos and explicit examples."""
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -12,7 +12,7 @@ from reportlab.lib.utils import ImageReader
 ASSETS=Path(__file__).with_name('sales_assets')
 BASE=ASSETS/'BMT Advertising Sales Presentation.pdf'
 W,H=1280,720
-SLIDE_COUNT=6
+SLIDE_COUNT=7
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 class Slide:
  def __init__(self,n,practice=False):
@@ -62,12 +62,25 @@ def advantage_slide():
  s.t('Website and Instagram project post / November 10, 2026',64,655,582,11,MUTED)
  for y,title,body in [(230,'Choose the work you want',"While competitors took any job they could get, I used targeted ads to pursue the projects I actually wanted."),(365,'Build the portfolio faster',"That helped us build our portfolio quickly, competing with companies with ten times our equipment and capital."),(500,'Build your reputation',"The advantage reaches the whole company: the projects you attract, the work you showcase and the reputation you build.")]:
   s.t(title,690,y,526,24,bold=True);s.t(body,690,y+40,526,19,MUTED)
- s.t("Anyways, here's how the advertising works.",690,637,526,18,BLUE)
+ s.t("That is what led to Black Mountain Technologies.",690,637,526,18,BLUE)
+ return s.done()
+
+
+def why_bmt_slide():
+ s=Slide(3);s.t('Why I built Black Mountain Technologies.',64,99,1152,38,bold=True)
+ s.t('Another division of Black Mountain. Our advertising arm.',64,160,1152,23,MUTED)
+ columns=[
+  (64,'Winter on Vancouver Island',"We can get three or four months of almost constant rain, with some snow mixed in. Instead of doing nothing through winter, I decided to build another company to help other contractors advertise and keep me busy."),
+  (477,'An approach we have repeated',"We have replicated our targeted advertising success at Black Mountain Dirt Works time and time again over the last couple of years. We decided to offer that experience to other companies through Black Mountain Technologies."),
+  (890,"I've actually run the jobs", "I'm not just somebody who sits behind a computer all day. I've been up at 4 a.m. to pour concrete, scheduled equipment to be on site and made sure dump trucks kept moving. I understand construction from actually being in it. That matters when helping other contractors advertise.")]
+ for x,title,body in columns:
+  s.line(x,253,x+326,253,LIGHT,3);s.t(title,x,278,326,23,bold=True,max_h=70);s.t(body,x,363,326,19,MUTED,max_h=220)
+ s.t("Anyways, here's how the advertising works.",64,630,1152,23,BLUE)
  return s.done()
 
 
 def process_slide():
- s=Slide(3);s.t('Great work. More of the right enquiries.',64,99,1150,40,bold=True)
+ s=Slide(4);s.t('Great work. More of the right enquiries.',64,99,1150,40,bold=True)
  s.t('Facebook and Instagram advertising built around the jobs you want to quote.',64,165,1120,23,MUTED)
  xs=[64,370,676,982]
  for i,(x,title,body) in enumerate(zip(xs,['Pick the project','Show your work','Capture the enquiry','You quote and close'],['Choose your ideal service\nand the area you serve.','Turn your project photos\ninto a focused ad.','A short form collects the\nproject and contact details.','Your team follows up,\nquotes and wins the job.'])):
@@ -78,7 +91,7 @@ def process_slide():
  return s.done()
 
 def proof_slide():
- s=Slide(4);s.t('The ad. The spend. The response.',64,91,1152,39,bold=True)
+ s=Slide(5);s.t('The ad. The spend. The response.',64,91,1152,39,bold=True)
  s.t('Black Mountain Dirt Works, our own excavation and landscaping company.',64,148,1152,21,MUTED)
  s.image(str(ASSETS/'bmdw-actual-ad.png'),64,205,290,435)
  s.t('A documented campaign',410,216,790,23,bold=True)
@@ -92,7 +105,7 @@ def proof_slide():
  return s.done()
 
 def creative_slide(company='Your company',service='Your service',area='Your service area',phone='',practice=False,photos=None):
- s=Slide(5,practice);s.t('Your work. The same advertising approach.',64,91,1152,38,bold=True)
+ s=Slide(6,practice);s.t('Your work. The same advertising approach.',64,91,1152,38,bold=True)
  s.t(short(company),64,148,1152,21,MUTED)
  x,y,w,h=64,198,445,445
  if photos:
@@ -129,7 +142,7 @@ def creative_slide(company='Your company',service='Your service',area='Your serv
 
 def economics_slide(company='Your company',trade='',job_value='',settings=None,practice=False):
  from crm_presentation_data import DEFAULTS
- a=settings or DEFAULTS;s=Slide(6,practice);s.t('What a few good projects could mean.',64,91,1152,38,bold=True)
+ a=settings or DEFAULTS;s=Slide(7,practice);s.t('What a few good projects could mean.',64,91,1152,38,bold=True)
  s.t(short(company)+(('  /  '+trade) if trade else ''),64,148,1152,21,MUTED)
  low=a['opportunities_low']*a['close_percent']/100;high=a['opportunities_high']*a['close_percent']/100
  money=lambda n:'$'+format(n,',.0f');num=lambda n:format(n,'g')
@@ -168,7 +181,7 @@ def build(record=None,data=None):
  digits=re.sub(r'\D','',phone)
  if len(digits)==11 and digits.startswith('1'):digits=digits[1:]
  if len(digits)==10:phone=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
- pages=[founder_slide(),advantage_slide(),process_slide(),proof_slide(),creative_slide(company,short(service,160),short(area,160),phone,bool(r.get('lead',{}).get('is_test')),assets),economics_slide(company,trade,a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test')))]
+ pages=[founder_slide(),advantage_slide(),why_bmt_slide(),process_slide(),proof_slide(),creative_slide(company,short(service,160),short(area,160),phone,bool(r.get('lead',{}).get('is_test')),assets),economics_slide(company,trade,a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test')))]
  for p in pages:writer.add_page(PdfReader(p).pages[0])
  writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'});out=BytesIO();writer.write(out);out.seek(0);return out
 
