@@ -63,6 +63,32 @@ def company_sales_presentation(lead_id):
     except LookupError as e:return jsonify(error=str(e)),404
     except ValueError as e:return jsonify(error=str(e)),400
 
+@app.route('/api/leads/<int:lead_id>/presentation-data',methods=['GET','POST'])
+def presentation_data(lead_id):
+    import crm_presentation_data as presentation
+    try:return jsonify(presentation.read(lead_id) if request.method=='GET' else presentation.save(lead_id,request.get_json(silent=True)))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+@app.post('/api/leads/<int:lead_id>/presentation-photos')
+def presentation_photo_add(lead_id):
+    import crm_presentation_data as presentation
+    try:
+        p=request.get_json(silent=True)
+        if isinstance(p,dict) and p.get('op') in ('remove','select'):
+            return jsonify((presentation.remove_photo if p['op']=='remove' else presentation.select_photo)(lead_id,p.get('id')))
+        return jsonify(presentation.add_photo(lead_id,p))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+@app.get('/api/leads/<int:lead_id>/presentation-photos/<photo_id>')
+def presentation_photo_image(lead_id,photo_id):
+    import crm_presentation_data as presentation
+    try:return send_file(presentation.photo(lead_id,photo_id),mimetype='image/jpeg')
+    except LookupError as e:return jsonify(error=str(e)),404
+    except ValueError as e:return jsonify(error=str(e)),400
+
 @app.get('/api/followups')
 def followup_queue():
     import crm_followups

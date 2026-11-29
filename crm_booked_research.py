@@ -110,6 +110,11 @@ def validate(report,started):
 def worker(p):
  if not isinstance(p,dict):raise ValueError('Provide a research action.')
  op=p.get('op');now=datetime.now(timezone.utc);stamp=store.now()
+ # Decode bounded image bytes before taking the database write lock.
+ prepared=None
+ if op=='photo':
+  from crm_presentation_data import prepare_photo
+  prepared=prepare_photo(p)
  with store.connect() as con:
   schema(con);con.execute('BEGIN IMMEDIATE')
   con.execute('INSERT OR REPLACE INTO crm_booked_research_worker VALUES(1,?)',(stamp,))
@@ -131,6 +136,10 @@ def worker(p):
    con.execute('UPDATE crm_booked_research SET phase=?,heartbeat=? WHERE id=?',(text(p.get('phase',''),200),stamp,row['id']));return dict(ok=True)
   if op=='fail':
    con.execute("UPDATE crm_booked_research SET state='blocked',error=?,finished_at=?,phase='Research needs attention' WHERE id=?",(text(p.get('reason','Could not inspect sources.')),stamp,row['id']));return dict(ok=True)
+  if op=='photo':
+   company(con,row['lead_id'],booked_only=True)
+   from crm_presentation_data import insert_photo
+   return dict(ok=True,photo_id=insert_photo(con,row['lead_id'],prepared))
   if op!='finish':raise ValueError('Choose a valid research action.')
   report=validate(p.get('report'),row['started_at'])
   partial=any(report[k]['status'] in ('unavailable','unverified') for k in ('facebook','ads','google'))
