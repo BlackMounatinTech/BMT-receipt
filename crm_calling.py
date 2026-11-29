@@ -8,6 +8,7 @@ import crm_store as store
 
 
 def schema(con):
+    con.execute('CREATE TABLE IF NOT EXISTS crm_followup_removals (lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), previous TEXT NOT NULL, removed_at TEXT NOT NULL)')
     con.execute('''
       CREATE TABLE IF NOT EXISTS crm_call_lists (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL)''')
@@ -215,7 +216,7 @@ def items(list_id):
             COALESCE(n.version,0) AS note_version
             FROM crm_call_items i JOIN crm_leads l ON l.id=i.lead_id
             LEFT JOIN crm_call_notes n ON n.lead_id=l.id
-            WHERE i.list_id=? AND l.stage!='Archived' ORDER BY i.position''', (list_id,))]
+            WHERE i.list_id=? AND l.stage!='Archived' AND NOT EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id) ORDER BY i.position''', (list_id,))]
         rows=crm_schedules.history(con,rows)
         if list_id=='dm-leads':
             import crm_outreach_inbox
@@ -232,15 +233,16 @@ def called():
     call_counts()  # Recover any legacy call notes before reading the history.
     with store.connect() as con:
         schema(con)
-        rows=[dict(r) for r in con.execute('''SELECT l.*,
+        rows=[dict(r) for r in con.execute('''SELECT l.*,(SELECT removed_at FROM crm_followup_removals f WHERE f.lead_id=l.id) AS returned_to_called_at,
             COALESCE(n.text,(SELECT SUBSTR(text,INSTR(text,CHAR(10))+1) FROM crm_notes
                 WHERE lead_id=l.id AND text LIKE 'Phone: %' AND INSTR(text,CHAR(10))>0 ORDER BY id DESC LIMIT 1),'') AS call_notes,
             COALESCE(n.version,0) AS note_version
             FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id
             WHERE l.is_test=0 AND (EXISTS(SELECT 1 FROM crm_call_events e WHERE e.lead_id=l.id)
-                OR EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.called_at IS NOT NULL))''')]
+                OR EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.called_at IS NOT NULL)
+                OR EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id))''')]
         rows=crm_schedules.history(con,rows)
-    return sorted(rows,key=lambda r:(r['last_called_at'],r['id']),reverse=True)
+    return sorted(rows,key=lambda r:(r['last_called_at'] or r.get('returned_to_called_at') or '',r['id']),reverse=True)
 
 
 def save_notes(lead_id, text, version):

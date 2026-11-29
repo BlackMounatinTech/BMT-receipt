@@ -21,9 +21,15 @@ class FollowupTests(unittest.TestCase):
   self.assertEqual(crm_calling.call_counts()['total'],2)
  def test_remove_is_recoverable_and_does_not_erase_call_history(self):
   self.action('Follow up');before=crm_calling.call_counts();r=self.action('remove');self.assertEqual(r.status_code,200)
-  self.assertFalse(fu.rows());self.assertFalse(store.list_leads());self.assertEqual(crm_calling.call_counts(),before)
+  self.assertFalse(fu.rows());self.assertEqual(store.list_leads()[0]['status'],'Contacted');self.assertEqual(crm_calling.call_counts(),before)
+  called=crm_calling.called();self.assertEqual(called[0]['id'],self.id);self.assertEqual(called[0]['call_notes'],'Call back about stamped patios')
   restored=self.client.post(f'/api/followups/{self.id}',json={'action':'restore','revision':r.json['revision']},headers=self.headers)
   self.assertEqual(restored.status_code,200);self.assertEqual(self.lead()['call_count'],1)
+ def test_remove_without_dated_call_goes_to_called_without_inventing_a_call(self):
+  before=crm_calling.call_counts();self.assertEqual(self.action('remove').status_code,200)
+  called=crm_calling.called();self.assertEqual(called[0]['id'],self.id)
+  self.assertIsNone(called[0]['last_called_at']);self.assertTrue(called[0]['returned_to_called_at'])
+  self.assertEqual(crm_calling.call_counts(),before)
  def test_validation_conflicts_and_pipeline_exclusions(self):
   l=self.lead();p=dict(action='save',revision=l['revision'],note_version=0,notes='',follow_up='')
   self.assertEqual(self.client.post(f'/api/followups/{self.id}',json=p).status_code,403)

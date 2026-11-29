@@ -229,8 +229,8 @@
     for(const lead of shown){
       const card=el('section','called-card'),heading=el('div','called-card-heading');
       const info=el('div','');info.append(el('h2','',lead.company),el('p','booking-hint',[lead.contact,lead.location].filter(Boolean).join(' · ')));
-      heading.append(info,el('span','badge',calledOutcome(lead)));card.append(heading);
-      card.append(el('p','called-stamp','Last called: '+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.last_called_at))+' · your time'));
+      heading.append(info,el('span','badge',lead.returned_to_called_at?'Called · follow-up removed':calledOutcome(lead)));card.append(heading);
+      card.append(el('p','called-stamp',lead.last_called_at?'Last called: '+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.last_called_at))+' · your time':'Last call date not recorded'));
       if(lead.phone){const phone=el('a','',lead.phone);phone.href='tel:'+lead.phone.replace(/[^+\d]/g,'');card.append(phone);}
       if(lead.call_notes)card.append(el('p','called-notes',lead.call_notes));
       const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(leads.find(l=>l.id===lead.id)||lead);actions.append(details);

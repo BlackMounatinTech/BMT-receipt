@@ -1,4 +1,4 @@
-"""Callback queue and recoverable removal from the working sales pipeline."""
+"""Callback queue and moving completed follow-ups back to Called."""
 import json
 from datetime import date
 import crm_store as store
@@ -46,7 +46,7 @@ def update(lead_id,p):
         stamp=store.now()
         if action=='restore':
             removed=con.execute('SELECT * FROM crm_followup_removals WHERE lead_id=?',(lead_id,)).fetchone()
-            if not removed or lead['stage']!='Archived':raise ValueError('This prospect is not deleted.')
+            if not removed or lead['stage'] not in ('Cold','Archived') or lead['status'] not in ('Contacted','Lost'):raise ValueError('This prospect is no longer a removed follow-up.')
             old=json.loads(removed['previous'])
             con.execute('UPDATE crm_leads SET status=?,stage=?,follow_up=?,revision=revision+1,updated_at=? WHERE id=?',(old['status'],old['stage'],old['follow_up'],stamp,lead_id))
             con.execute('DELETE FROM crm_followup_removals WHERE lead_id=?',(lead_id,))
@@ -61,7 +61,7 @@ def update(lead_id,p):
             con.execute('INSERT OR REPLACE INTO crm_call_notes VALUES(?,?,?,?)',(lead_id,text,version+1,stamp))
             if action=='remove':
                 con.execute('INSERT OR REPLACE INTO crm_followup_removals VALUES(?,?,?)',(lead_id,json.dumps({k:lead[k] for k in ('status','stage','follow_up')}),stamp))
-                con.execute("UPDATE crm_leads SET status='Lost',stage='Archived',follow_up=NULL,revision=revision+1,updated_at=? WHERE id=?",(stamp,lead_id))
+                con.execute("UPDATE crm_leads SET status='Contacted',stage='Cold',follow_up=NULL,revision=revision+1,updated_at=? WHERE id=?",(stamp,lead_id))
             else:
                 status='Lost' if action=='Not interested' else 'Follow-up'
                 con.execute('UPDATE crm_leads SET status=?,follow_up=?,updated_at=?,revision=revision+1 WHERE id=?',(status,None if action=='Not interested' else day,stamp,lead_id))
