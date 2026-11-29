@@ -15,7 +15,7 @@ class PresentationDataTests(unittest.TestCase):
  def test_photo_is_persistent_scoped_and_embedded_only_for_owner(self):
   a=data.add_photo(self.lid,image_payload());self.assertEqual(len(a['photos']),1);p=a['photos'][0]
   self.assertEqual(len(data.read(self.lid)['photos']),1)
-  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertEqual(len(pdf.pages),7);self.assertTrue(pdf.pages[-2].images)
+  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertEqual(len(pdf.pages),8);self.assertTrue(pdf.pages[5].images)
   other=sales.test_prospect()['lead_id'];self.assertEqual(self.client.get(f'/api/leads/{other}/presentation-photos/{p["id"]}').status_code,404)
   self.assertFalse(data.read(other)['photos'])
   data.remove_photo(self.lid,p['id']);self.assertFalse(data.read(self.lid)['photos']);self.assertEqual(self.client.get(p['url']).status_code,404)
@@ -31,7 +31,7 @@ class PresentationDataTests(unittest.TestCase):
   with store.connect() as c:c.execute('UPDATE crm_presentation_settings SET settings=? WHERE lead_id=?',(json.dumps(dict(settings,opportunities_high=8)),self.lid))
   self.assertEqual(data.read(self.lid)['settings']['opportunities_high'],6)
   with self.assertRaises(store.Conflict):data.save(self.lid,dict(revision=0,settings=settings))
-  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[-1].extract_text();self.assertIn('$24,000-$36,000',text);self.assertIn('confirmed during discovery',text)
+  text=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data)).pages[6].extract_text();self.assertIn('$24,000-$36,000',text);self.assertIn('confirmed during discovery',text)
   for k,v in [('job_high',100),('close_percent',101),('opportunities_low',6.5)]:
    with self.assertRaises(ValueError):data.save(self.lid,dict(revision=1,settings=dict(settings,**{k:v})))
  def test_worker_photo_only_attaches_to_running_jobs_company(self):
@@ -49,11 +49,11 @@ class PresentationDataTests(unittest.TestCase):
   self.assertEqual(data.read(self.lid)['photos'][0]['id'],before)
  def test_slide_three_overlays_the_company_service_location_and_phone(self):
   with store.connect() as c:c.execute("UPDATE crm_leads SET phone='6025550100' WHERE id=?",(self.lid,))
-  data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));text=pdf.pages[-2].extract_text()
+  data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));text=pdf.pages[5].extract_text()
   for value in ['Cedar Ridge Concrete','Have a project',"in mind? Let's talk.",'Concrete patios','Sacramento, California','602-555-0100']:self.assertIn(value,text)
   for value in ['250-254-2377','Campbell River','Black Mountain Dirt Works']:self.assertNotIn(value,text)
-  self.assertIn('Potential gross revenue',pdf.pages[-1].extract_text())
-  for price in ['MONTHLY MANAGEMENT','$3,000 USD','About $50 a day','6-8','3-4']:self.assertNotIn(price,pdf.pages[-1].extract_text())
+  self.assertIn('Potential gross revenue',pdf.pages[6].extract_text())
+  for price in ['MONTHLY MANAGEMENT','$3,000 USD','About $50 a day','6-8','3-4']:self.assertNotIn(price,pdf.pages[6].extract_text())
  def test_worker_replaces_only_its_company_photo_and_keeps_one_selected(self):
   lid=store.add_lead('Research contractor',phone='6025550100')
   with store.connect() as c:c.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00' WHERE id=?",(lid,))
@@ -65,4 +65,4 @@ class PresentationDataTests(unittest.TestCase):
   pid=data.add_photo(self.lid,image_payload())['photos'][0]['id'];b=io.BytesIO();Image.new('RGB',(300,400),'gray').save(b,'JPEG')
   with store.connect() as c:c.execute('UPDATE crm_presentation_photos SET image=? WHERE id=?',(b.getvalue(),pid))
   self.assertFalse(data.read(self.lid)['photos'][0]['creative_ready'])
-  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertFalse(pdf.pages[-2].images);self.assertIn('No suitable high-resolution photo',pdf.pages[-2].extract_text())
+  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertFalse(pdf.pages[5].images);self.assertIn('No suitable high-resolution photo',pdf.pages[5].extract_text())

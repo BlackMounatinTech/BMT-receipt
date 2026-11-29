@@ -1,4 +1,4 @@
-"""Seven-slide, website-themed sales PDF with prospect-owned photos and explicit examples."""
+"""Eight-slide, website-themed sales PDF with prospect-owned photos and explicit examples."""
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -12,7 +12,7 @@ from reportlab.lib.utils import ImageReader
 ASSETS=Path(__file__).with_name('sales_assets')
 BASE=ASSETS/'BMT Advertising Sales Presentation.pdf'
 W,H=1280,720
-SLIDE_COUNT=7
+SLIDE_COUNT=8
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 class Slide:
  def __init__(self,n,practice=False):
@@ -171,6 +171,20 @@ def economics_slide(company='Your company',trade='',job_value='',settings=None,p
  return s.done()
 
 
+def reassurance_slide(practice=False):
+ s=Slide(8,practice)
+ s.t("You don't need to worry about any of this.",64,99,1152,38,bold=True)
+ s.t("That's our job. That's what you're paying us to do.",64,162,1152,24,BLUE)
+ s.box(64,242,552,238);s.box(664,242,552,238)
+ s.t('We handle the advertising.',88,267,504,27,bold=True)
+ s.t('The ad creatives, campaign setup, audience, service area, placements and day-to-day budget management. We test and improve the ads so you can focus on your business.',88,324,504,21,MUTED,max_h=138)
+ s.t('You quote and do the work.',688,267,504,27,bold=True)
+ s.t('We bring you qualified enquiries. Your team follows up, quotes the projects and closes the jobs. You stay focused on doing the work your company is great at.',688,324,504,21,MUTED,max_h=138)
+ s.t('Six qualified leads is our commitment, not a ceiling.',64,522,1152,27,BLUE,True)
+ s.t("There may be more leads, or we may reach six with less ad spend. We don't promise a higher number or a particular job value. If we miss six in the first 30 days from launch, we refund the management fees paid. Ad spend is not refundable.",64,575,1152,20,MUTED,max_h=90)
+ return s.done()
+
+
 def build(record=None,data=None):
  from crm_presentation_data import DEFAULTS,photo
  writer=PdfWriter();r=record or {};a=r.get('answers',{});facts=r.get('data',{});settings=(data or {}).get('settings',DEFAULTS);company=r.get('practice_company') or r.get('company','Your company')
@@ -188,7 +202,7 @@ def build(record=None,data=None):
  digits=re.sub(r'\D','',phone)
  if len(digits)==11 and digits.startswith('1'):digits=digits[1:]
  if len(digits)==10:phone=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
- pages=[founder_slide(),advantage_slide(),why_bmt_slide(),process_slide(),proof_slide(),creative_slide(company,short(service,160),short(area,160),phone,bool(r.get('lead',{}).get('is_test')),assets),economics_slide(company,trade,a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test')))]
+ pages=[founder_slide(),advantage_slide(),why_bmt_slide(),process_slide(),proof_slide(),creative_slide(company,short(service,160),short(area,160),phone,bool(r.get('lead',{}).get('is_test')),assets),economics_slide(company,trade,a.get('project_value',''),settings,bool(r.get('lead',{}).get('is_test'))),reassurance_slide(bool(r.get('lead',{}).get('is_test')))]
  for p in pages:writer.add_page(PdfReader(p).pages[0])
  writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'});out=BytesIO();writer.write(out);out.seek(0);return out
 
