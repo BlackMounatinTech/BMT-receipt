@@ -1,0 +1,27 @@
+{
+  "checked_at": "2026-11-29T14:53:30.239271+00:00",
+  "google": {
+    "rating": 4.9,
+    "reviews": 32,
+    "source": "https://www.google.com/maps/place/Black+Mountain+Dirt+Works/data=!4m2!3m1!1s0x0:0x1d55d886bbec2414",
+    "capture": "Native Chrome print export, cropped to business name, rating, review count and category. No reconstructed numbers."
+  },
+  "project": {
+    "location": "Courtenay, BC",
+    "post_date": "2026-11-10",
+    "website": "https://blackmountaindirtworks.net/#most-recent-job",
+    "instagram": "https://www.instagram.com/blackmountaindirtworks/p/Dflh6SGm0zk/",
+    "pairs": [
+      {
+        "before": "02.webp",
+        "after": "01.webp",
+        "view": "Wide backyard view: house left, fence and old/new rock wall right"
+      },
+      {
+        "before": "12.webp",
+        "after": "11.webp",
+        "view": "Reverse patio view: fence left, house and patio right"
+      }
+    ]
+  }
+}

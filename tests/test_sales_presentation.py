@@ -12,8 +12,10 @@ class SalesPresentationTests(unittest.TestCase):
   text=' '.join(' '.join(x.extract_text() for x in p.pages).split())
   for v in ['189.54','20','messaging conversations','The ad. The spend. The response.']:self.assertIn(v,text)
   self.assertIn('Your work. The same advertising approach.',p.pages[4].extract_text());self.assertIn('MONTHLY META BUDGET',p.pages[5].extract_text())
-  for value in ['Michael MacKrell','Vancouver Island','Four years ago','Home Depot','shovel and a rake']:self.assertIn(value,p.pages[0].extract_text())
-  self.assertTrue(p.pages[0].images);self.assertTrue(p.pages[1].images)
+  for value in ['Michael MacKrell','Vancouver Island','Three and a half years ago','Home Depot','shovel and a rake']:self.assertIn(value,p.pages[0].extract_text())
+  self.assertTrue(p.pages[0].images);self.assertEqual(len(p.pages[1].images),4)
+  self.assertIn('Google Business Profile',p.pages[0].extract_text());self.assertNotIn('Four years ago',text)
+  for value in ['BEFORE','AFTER','Two views of the same project','November 10, 2026']:self.assertIn(value,p.pages[1].extract_text())
   for index,page in enumerate(p.pages):self.assertIn(f'{index+1:02} / 06',page.extract_text())
   self.assertNotIn('464696935640358',text);self.assertNotIn('Robert Eastwood',text)
  def test_selected_company_summary_uses_answers_not_private_call_notes(self):
