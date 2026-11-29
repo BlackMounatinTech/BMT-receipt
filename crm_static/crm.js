@@ -16,6 +16,7 @@ async function api(path, options = {}) {
   return data;
 }
 function render() {
+  $('#leads-page').classList.toggle('outreach-workspace',pipeline==='outreach');
   const root = $('#lead-list'); root.replaceChildren();
   const query = $('#search').value.trim().toLowerCase();
   const source=pipeline==='outreach'?inboxRows:leads;

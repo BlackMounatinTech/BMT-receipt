@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=outreach-table-1">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=outreach-layout-2">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -67,7 +67,7 @@
   <label>Platform<select id="outreach-platform"><option value="">All platforms</option><option>Facebook DM</option><option>Instagram DM</option><option>Skool DM</option><option>Email</option><option>Phone</option><option value="unknown">Not recorded</option></select></label>
   <label>Status<select id="outreach-status"><option value="">All statuses</option><option>New</option><option>Contacted</option><option>Follow-up</option></select></label>
   <label>Contacted from<input id="outreach-from" type="date"></label><label>Through<input id="outreach-to" type="date"></label>
-  <label>Sort<select id="outreach-sort"><option value="activity">Replies first · latest activity</option><option value="newest">Newest contact first</option><option value="oldest">Oldest contact first</option><option value="company">Company A–Z</option><option value="followup">Next follow-up first</option></select></label>
+  <label>Sort<select id="outreach-sort"><option value="activity">Replies first</option><option value="newest">Newest contact first</option><option value="oldest">Oldest contact first</option><option value="company">Company A–Z</option><option value="followup">Next follow-up first</option></select></label>
   <button id="outreach-clear" type="button">Clear filters</button>
  </div>
  <p id="error" role="alert" hidden></p>
@@ -191,7 +191,7 @@
 <dialog id="editor" aria-labelledby="editor-title">
  <form id="lead-form">
   <div class="dialog-heading"><h2 id="editor-title">Add lead</h2><button type="button" id="close" class="close" aria-label="Close">×</button></div>
-  <section id="outreach-conversation" tabindex="-1" hidden><h3>Conversation</h3><p id="conversation-check" class="booking-hint"></p><div id="conversation-messages"></div><p class="booking-hint">Opening clears the new-reply badge. Needs reply stays until answered. Replies are sent through the connected outreach workflow.</p></section>
+  <section id="outreach-conversation" tabindex="-1" hidden><h3>Conversation</h3><p id="conversation-check" class="booking-hint"></p><div id="conversation-messages" tabindex="0" aria-label="Conversation messages"></div><p class="booking-hint">Opening clears the new-reply badge. Needs reply stays until answered. Replies are sent through the connected outreach workflow.</p></section>
   <label>Company<input name="company" required maxlength="200" placeholder="Company name" autocomplete="organization"></label>
   <div class="pair"><label>Contact<input name="contact" maxlength="200" placeholder="Their name" autocomplete="name"></label><label>Phone<input name="phone" type="tel" maxlength="80" placeholder="Phone number" autocomplete="tel"></label></div>
   <div class="pair"><label>Keep in<select name="stage"><option value="Cold">Calling list</option><option value="Outreach">Outreach</option><option value="Prospect">Active prospects</option></select></label><label>Location<input name="location" maxlength="200" placeholder="City, state"></label></div>
@@ -217,8 +217,8 @@
 <h3>Attached documents</h3><div id="customer-documents"></div><form id="customer-document-form"><div class="pair"><label>Document type<select name="kind"><option>Contract</option><option>Invoice</option><option>Other</option></select></label><label>File (PDF, PNG, JPEG; under 4 MB)<input name="file" type="file" accept="application/pdf,image/png,image/jpeg" required></label></div><button type="submit">Attach document</button></form></dialog>
 <dialog id="dm-handoff" aria-labelledby="dm-handoff-title"><div class="dialog-heading"><h2 id="dm-handoff-title">Push to DM leads</h2><button id="dm-handoff-close" class="close" type="button" aria-label="Close call list handoff">×</button></div><p id="dm-handoff-company"></p><form id="dm-handoff-form"><label>Phone number<input id="dm-handoff-phone" type="tel" required maxlength="80"></label><label>Call context<textarea id="dm-handoff-summary" rows="4" required maxlength="4000" placeholder="What did you discuss, what did they agree to, and when should you call?"></textarea></label><label class="sale-check"><input id="dm-handoff-agreed" type="checkbox" required> They agreed to a phone call.</label><p id="dm-handoff-error" role="alert"></p><button id="dm-handoff-submit" class="primary" type="submit">Push to call list</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=outreach-table-1"></script>
-<script src="/crm-assets/outreach_table.js?v=1"></script>
-<script src="/crm-assets/crm.js?v=outreach-table-1"></script>
+<script src="/crm-assets/outreach_table.js?v=layout-2"></script>
+<script src="/crm-assets/crm.js?v=outreach-layout-2"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
