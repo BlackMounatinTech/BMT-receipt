@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=outreach-layout-2">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=outreach-playbook-1">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -59,6 +59,26 @@
 <dialog id="connections-dialog" aria-labelledby="connections-title"><div class="dialog-heading"><h2 id="connections-title">Meeting connections</h2><button id="close-connections" class="close" aria-label="Close connections">×</button></div><div id="connections-status"></div><p class="booking-hint">The account owner connects Zoom, Google Calendar and the sending email on the server. Add each closer as a meeting host. No account passwords belong in a lead sheet.</p></dialog>
 <main id="leads-page">
  <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="summary">Loading your leads…</p></div><button id="add" class="primary">+ Add lead</button></div>
+ <details id="outreach-playbook" class="outreach-playbook" hidden>
+  <summary>Outreach Playbook</summary>
+  <div class="outreach-playbook-body">
+   <ol><li>Find our target market / ICP: U.S.-based excavation, concrete, landscaping, and decks/fences contractors.</li><li>Scrape and qualify those leads using our advertising markers and indicators.</li><li>Message those leads. Start with a factual compliment: their verified Google review count and rating, plus a specific completed project. Show that we’ve done our research without inflating anything.</li><li>Say that we’re not trying to sell them anything at this time. Start a conversation about bringing in more of their ideal projects and whether we can help.</li><li>Ask for a quick phone call within the next week. The goal of the DM is to get agreement to that call.</li></ol>
+   <h3>DM template</h3>
+   <p class="booking-hint">Replace the brackets with verified company details. A Google rating and total review count are different from the number of five-star reviews.</p>
+   <div class="outreach-playbook-dm">Hey [Name], I saw that you have [number] Google reviews and a [rating]-star rating, and you’ve done some great work on [specific project]. Great companies deserve great advertising.
+
+I’m not trying to sell you anything at this time. I simply want to have a conversation about how we can get you more of your ideal projects, if that’s possible. We’d talk about the types of projects you want more of and whether we can help you bring them in.
+
+Would it be okay if I gave you a quick phone call sometime in the next week to see if this is something we can help you with?
+
+We generated almost a million dollars in quoted jobs in just the last year for a contracting company using only targeted Meta ads. We have the playbook, and if necessary, we can deploy it for your company.
+
+Can we give you a call this week?
+
+Michael
+Black Mountain Technologies</div>
+  </div>
+ </details>
  <div class="list-toolbar"><div id="lead-filters" class="tabs" role="group" aria-label="Filter leads"><button class="selected" data-view="open">Open</button><button data-view="new">New <span id="new-count"></span></button><button data-view="due">Follow-ups</button><button data-view="closed">Closed</button></div><input id="search" type="search" placeholder="Search leads" aria-label="Search leads"></div>
  <div id="outreach-inbox-tabs" class="tabs inbox-tabs" hidden><button data-inbox="replies" class="selected">Replies</button><button data-inbox="Needs reply">Needs reply</button><button data-inbox="Waiting on them">Waiting</button><button data-inbox="old">Old outreach</button><button data-inbox="dm">DM leads</button><button data-inbox="Meeting booked">Booked</button><button data-inbox="all">All</button><button data-inbox="Closed">Closed</button></div>
  <button id="outreach-check-now" type="button" hidden>Check DMs</button>
@@ -218,7 +238,7 @@
 <dialog id="dm-handoff" aria-labelledby="dm-handoff-title"><div class="dialog-heading"><h2 id="dm-handoff-title">Push to DM leads</h2><button id="dm-handoff-close" class="close" type="button" aria-label="Close call list handoff">×</button></div><p id="dm-handoff-company"></p><form id="dm-handoff-form"><label>Phone number<input id="dm-handoff-phone" type="tel" required maxlength="80"></label><label>Call context<textarea id="dm-handoff-summary" rows="4" required maxlength="4000" placeholder="What did you discuss, what did they agree to, and when should you call?"></textarea></label><label class="sale-check"><input id="dm-handoff-agreed" type="checkbox" required> They agreed to a phone call.</label><p id="dm-handoff-error" role="alert"></p><button id="dm-handoff-submit" class="primary" type="submit">Push to call list</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=outreach-table-1"></script>
 <script src="/crm-assets/outreach_table.js?v=layout-2"></script>
-<script src="/crm-assets/crm.js?v=outreach-layout-2"></script>
+<script src="/crm-assets/crm.js?v=outreach-playbook-1"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
