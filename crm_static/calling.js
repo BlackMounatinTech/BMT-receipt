@@ -344,7 +344,7 @@
       if(c.hosts.length===1)bf('host_id').value=c.hosts[0].id;
       $('#booking-connections').textContent=c.ready?'Confirmation from '+c.sender:'Booking needs Zoom, Google Calendar, email and a meeting host connected. You can keep calling while these are set up.';
       $('#create-booking').disabled=!c.ready;location.hash='booking';page('booking');previewTime();
-    }catch(e){error('call-error',e.message);}
+    }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
   window.BMTBooking={open:openBooking};
   $('#call-book').onclick=async()=>{if(!callBusy&&await canLeave())await openBooking(current(),$('#call-note').value);};
