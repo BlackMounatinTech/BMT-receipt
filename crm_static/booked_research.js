@@ -18,7 +18,7 @@
  function render(entry,data){
   const {button,state,body}=entry,j=data.job,active=j&&['queued','running'].includes(j.state);button.disabled=!!active;
   button.textContent=active?j.state==='queued'?'Research queued…':'Gathering information…':data.report?'Refresh research':'Gather more information';
-  state.textContent=active?(j.state==='queued'?'Queued — waiting for the Mac worker.':j.phase||'Researching company.')+(data.worker_online?'':' Mac worker is offline; keep the Mac awake and connected.'):'Checks location, service area, services, Facebook project photos, Google rating and reviews, and Meta ads. No messages are sent.';
+  state.textContent=active?(j.state==='queued'?'Queued — waiting for the Mac worker.':j.phase||'Researching company.')+(data.worker_online?'':' Mac worker is offline; keep the Mac awake and connected.'):'Checks location, service area, services, Facebook project photos, Google rating and reviews, and Meta ads. Also saves one high-resolution project photo for the presentation. No messages are sent.';
   if(!active&&j?.error)state.textContent=j.error;
   else if(!active&&data.report)state.textContent=j?.state==='partial'?'Research saved. Some sources could not be verified.':'Research saved.';
   brief(body,data.report,data.checked_at);entry.active=active;

@@ -115,6 +115,7 @@ def worker(p):
  if op=='photo':
   from crm_presentation_data import prepare_photo
   prepared=prepare_photo(p)
+  if not prepared['service']:raise ValueError('Describe the service shown in the selected project photo.')
  with store.connect() as con:
   schema(con);con.execute('BEGIN IMMEDIATE')
   con.execute('INSERT OR REPLACE INTO crm_booked_research_worker VALUES(1,?)',(stamp,))
@@ -139,7 +140,7 @@ def worker(p):
   if op=='photo':
    company(con,row['lead_id'],booked_only=True)
    from crm_presentation_data import insert_photo
-   return dict(ok=True,photo_id=insert_photo(con,row['lead_id'],prepared))
+   return dict(ok=True,photo_id=insert_photo(con,row['lead_id'],prepared,replace=True))
   if op!='finish':raise ValueError('Choose a valid research action.')
   report=validate(p.get('report'),row['started_at'])
   partial=any(report[k]['status'] in ('unavailable','unverified') for k in ('facebook','ads','google'))

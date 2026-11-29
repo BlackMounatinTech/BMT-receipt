@@ -15,13 +15,21 @@ def schema(c):
  c.execute('CREATE TABLE IF NOT EXISTS crm_presentation_settings(lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id),settings TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0)')
  c.execute('CREATE TABLE IF NOT EXISTS crm_presentation_photos(id TEXT PRIMARY KEY,lead_id INTEGER NOT NULL REFERENCES crm_leads(id),image BLOB NOT NULL,source_url TEXT NOT NULL,caption TEXT NOT NULL,created_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1)')
  c.execute('CREATE TABLE IF NOT EXISTS crm_presentation_hero(lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id),photo_id TEXT NOT NULL)')
+ if 'service' not in {r[1] for r in c.execute('PRAGMA table_info(crm_presentation_photos)')}:
+  c.execute("ALTER TABLE crm_presentation_photos ADD COLUMN service TEXT NOT NULL DEFAULT ''")
+
+def dimensions(raw):
+ with Image.open(BytesIO(raw)) as im:return im.size
+
+def high_resolution(width,height):return min(width,height)>=800 and max(width,height)>=1200
 
 def read(lid):
  eligible(lid)
  with store.connect() as c:
   schema(c);r=c.execute('SELECT * FROM crm_presentation_settings WHERE lead_id=?',(lid,)).fetchone()
-  photos=[dict(x) for x in c.execute('SELECT id,source_url,caption,created_at FROM crm_presentation_photos WHERE lead_id=? AND active=1 ORDER BY CASE WHEN id=(SELECT photo_id FROM crm_presentation_hero WHERE lead_id=?) THEN 0 ELSE 1 END,created_at,id',(lid,lid))]
-  for p in photos:p['url']=f'/api/leads/{lid}/presentation-photos/{p["id"]}'
+  photos=[]
+  for row in c.execute('SELECT id,source_url,caption,created_at,service,image FROM crm_presentation_photos WHERE lead_id=? AND active=1 ORDER BY CASE WHEN id=(SELECT photo_id FROM crm_presentation_hero WHERE lead_id=?) THEN 0 ELSE 1 END,created_at,id',(lid,lid)):
+   p=dict(row);p['width'],p['height']=dimensions(p.pop('image'));p['creative_ready']=high_resolution(p['width'],p['height']);p['url']=f'/api/leads/{lid}/presentation-photos/{p["id"]}';photos.append(p)
   return dict(settings=json.loads(r['settings']) if r else DEFAULTS.copy(),revision=r['revision'] if r else 0,photos=photos)
 
 def save(lid,p):
@@ -43,7 +51,7 @@ def save(lid,p):
 def prepare_photo(p):
  from crm_booked_research import url,text
  if not isinstance(p,dict):raise ValueError('Provide a project photo.')
- source=url(p.get('source_url',''));caption=text(p.get('caption',''),180)
+ source=url(p.get('source_url',''));caption=text(p.get('caption',''),180);service=text(p.get('service',''),80)
  if not source or not caption:raise ValueError('Add the company photo source and a short project description.')
  try:
   raw=base64.b64decode(p.get('image_base64',''),validate=True)
@@ -51,18 +59,25 @@ def prepare_photo(p):
   with warnings.catch_warnings():
    warnings.simplefilter('error',Image.DecompressionBombWarning)
    im=Image.open(BytesIO(raw))
-   if im.format not in ('JPEG','PNG','WEBP') or im.width*im.height>30000000 or min(im.size)<300:raise ValueError('Use a clear JPG, PNG or WebP project photo, at least 300 pixels wide and high.')
+   if im.format not in ('JPEG','PNG','WEBP') or im.width*im.height>30000000 or not high_resolution(im.width,im.height):raise ValueError('Use a high-resolution project photo: at least 800 pixels on the short side and 1,200 on the long side. Do not enlarge a thumbnail.')
    im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((1600,1600));out=BytesIO();im.save(out,'JPEG',quality=88)
  except (binascii.Error,UnidentifiedImageError,OSError,Image.DecompressionBombError,Image.DecompressionBombWarning,TypeError):raise ValueError('Use a valid JPG, PNG or WebP project photo.') from None
- return dict(image=out.getvalue(),source_url=source,caption=caption)
+ return dict(image=out.getvalue(),source_url=source,caption=caption,service=service)
 
-def insert_photo(c,lid,p):
+def insert_photo(c,lid,p,replace=False):
  schema(c)
  # Identical repeated worker submissions do not create duplicate assets.
  old=c.execute('SELECT id FROM crm_presentation_photos WHERE lead_id=? AND image=? AND active=1',(lid,p['image'])).fetchone()
- if old:return old['id']
+ if old:
+  if replace:
+   c.execute('UPDATE crm_presentation_photos SET active=0 WHERE lead_id=? AND id<>?',(lid,old['id']))
+   c.execute('UPDATE crm_presentation_photos SET service=? WHERE id=?',(p.get('service',''),old['id']))
+   c.execute('INSERT OR REPLACE INTO crm_presentation_hero VALUES(?,?)',(lid,old['id']))
+  return old['id']
+ if replace:c.execute('UPDATE crm_presentation_photos SET active=0 WHERE lead_id=?',(lid,))
  if c.execute('SELECT count(*) FROM crm_presentation_photos WHERE lead_id=? AND active=1',(lid,)).fetchone()[0]>=3:raise ValueError('Keep up to three project photos. Remove one before adding another.')
- pid=uuid.uuid4().hex;c.execute('INSERT INTO crm_presentation_photos VALUES(?,?,?,?,?,?,1)',(pid,lid,p['image'],p['source_url'],p['caption'],store.now()));c.execute('INSERT OR IGNORE INTO crm_presentation_hero VALUES(?,?)',(lid,pid));return pid
+ pid=uuid.uuid4().hex;c.execute('INSERT INTO crm_presentation_photos(id,lead_id,image,source_url,caption,created_at,active,service) VALUES(?,?,?,?,?,?,1,?)',(pid,lid,p['image'],p['source_url'],p['caption'],store.now(),p.get('service','')))
+ c.execute('INSERT OR REPLACE INTO crm_presentation_hero VALUES(?,?)' if replace else 'INSERT OR IGNORE INTO crm_presentation_hero VALUES(?,?)',(lid,pid));return pid
 
 def add_photo(lid,p):
  eligible(lid);clean=prepare_photo(p)
