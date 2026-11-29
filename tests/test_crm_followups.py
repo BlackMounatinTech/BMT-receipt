@@ -1,0 +1,36 @@
+import os,tempfile,unittest
+from unittest.mock import patch
+import crm_store as store,crm_web,crm_calling,crm_followups as fu
+
+class FollowupTests(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'BMT_DATA_DIR':self.tmp.name});self.env.start()
+  self.client=crm_web.app.test_client();self.client.get('/')
+  with self.client.session_transaction() as s:self.headers={'X-CSRF-Token':s['csrf']}
+  self.id=store.add_lead('Good Concrete',phone='9165550100',email='owner@example.com',location='Sacramento, CA',follow_up='2030-01-02')
+ def tearDown(self):self.env.stop();self.tmp.cleanup()
+ def lead(self):return next(x for x in fu.rows() if x['id']==self.id)
+ def action(self,action,**kw):
+  l=self.lead();return self.client.post(f'/api/followups/{self.id}',json=dict(action=action,revision=l['revision'],note_version=l['note_version'],notes='Call back about stamped patios',follow_up=l['follow_up'],**kw),headers=self.headers)
+ def test_save_and_repeated_calls_preserve_callback_and_count_each_attempt(self):
+  self.assertEqual(self.action('save').status_code,200);self.assertEqual(self.lead()['call_count'],0)
+  self.assertEqual(self.action('No answer').status_code,200)
+  self.assertEqual(self.action('Follow up').status_code,200)
+  l=self.lead();self.assertEqual(l['call_count'],2);self.assertEqual(l['call_notes'],'Call back about stamped patios')
+  self.assertEqual(l['status'],'Follow-up');self.assertEqual(len(l['call_history']),2)
+  self.assertEqual(crm_calling.call_counts()['total'],2)
+ def test_remove_is_recoverable_and_does_not_erase_call_history(self):
+  self.action('Follow up');before=crm_calling.call_counts();r=self.action('remove');self.assertEqual(r.status_code,200)
+  self.assertFalse(fu.rows());self.assertFalse(store.list_leads());self.assertEqual(crm_calling.call_counts(),before)
+  restored=self.client.post(f'/api/followups/{self.id}',json={'action':'restore','revision':r.json['revision']},headers=self.headers)
+  self.assertEqual(restored.status_code,200);self.assertEqual(self.lead()['call_count'],1)
+ def test_validation_conflicts_and_pipeline_exclusions(self):
+  l=self.lead();p=dict(action='save',revision=l['revision'],note_version=0,notes='',follow_up='')
+  self.assertEqual(self.client.post(f'/api/followups/{self.id}',json=p).status_code,403)
+  self.assertEqual(self.action('save').status_code,200)
+  self.assertEqual(self.client.post(f'/api/followups/{self.id}',json=p,headers=self.headers).status_code,409)
+  for status,stage,test in [('Call booked','Prospect',0),('Won','Prospect',0),('Follow-up','Outreach',0),('Follow-up','Prospect',1)]:
+   with store.connect() as c:c.execute('UPDATE crm_leads SET status=?,stage=?,is_test=? WHERE id=?',(status,stage,test,self.id))
+   self.assertFalse(fu.rows())
+ def test_not_interested_leaves_callback_queue(self):
+  self.assertEqual(self.action('Not interested').status_code,200);self.assertFalse(fu.rows())

@@ -215,7 +215,7 @@ def items(list_id):
             COALESCE(n.version,0) AS note_version
             FROM crm_call_items i JOIN crm_leads l ON l.id=i.lead_id
             LEFT JOIN crm_call_notes n ON n.lead_id=l.id
-            WHERE i.list_id=? ORDER BY i.position''', (list_id,))]
+            WHERE i.list_id=? AND l.stage!='Archived' ORDER BY i.position''', (list_id,))]
         rows=crm_schedules.history(con,rows)
         if list_id=='dm-leads':
             import crm_outreach_inbox

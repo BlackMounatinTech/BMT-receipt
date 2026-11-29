@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+class Element{
+ constructor(tag='div'){this.tag=tag;this.children=[];this.value='';this.hidden=false;this.attrs={};this.dataset={};}
+ append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=nodes;}setAttribute(k,v){this.attrs[k]=v;}add(o){this.children.push(o);}
+}
+const root=new Element(),search=new Element(),summary=new Element(),storage=new Map();
+const walk=n=>[n,...n.children.flatMap(walk)],text=n=>(n.textContent||'')+n.children.map(text).join(' ');
+const get=id=>({search,summary}[id]||walk(root).find(n=>n.id===id));
+const click=t=>{const e=walk(root).find(n=>n.tag==='button'&&text(n)===t);assert(e,'Button '+t);return e.onclick();};
+const row=(id,name,day)=>({id,company:name,phone:'916-555-0100',email:'owner@example.com',location:'Sacramento, CA',contact:'Ryan',need:'Patio ads',revision:1,note_version:0,follow_up:day,call_count:2,call_notes:'Call back',call_history:[],status:'Follow-up',stage:'Cold'});
+let rows=[row(1,'A Concrete','2000-01-01'),row(2,'B Excavation',null)],removed,booked,payloads=[];
+const context={console,Option:class extends Element{constructor(t,v){super('option');this.textContent=t;this.value=v;}},Intl,Date,confirm:()=>true,location:{hash:'#followups'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{getElementById:get,createElement:t=>new Element(t),dispatchEvent(){}},Event:class{},openLead(){},window:{BMTBooking:{open:async(...args)=>booked=args}},api:async(path,opts)=>{
+ if(!opts)return {leads:structuredClone(rows)};const p=JSON.parse(opts.body),id=Number(path.split('/').at(-1));payloads.push(p);
+ if(p.action==='restore'){rows.push(removed);return {ok:true};}
+ const l=rows.find(x=>x.id===id);if(p.action==='remove'){removed=l;rows=rows.filter(x=>x.id!==id);return {revision:2};}
+ l.call_notes=p.notes;l.follow_up=p.follow_up;l.revision++;l.note_version++;if(p.action!=='save')l.call_count++;return {ok:true};
+}};
+vm.createContext(context);vm.runInContext(fs.readFileSync('crm_static/followups.js','utf8'),context);
+const tick=()=>new Promise(r=>setImmediate(r));
+(async()=>{
+ context.window.BMTFollowups.open(root);await tick();assert(text(root).includes('A Concrete'));assert(text(root).includes('916-555-0100'));assert(text(root).includes('owner@example.com'));
+ get('fu-notes').value='Keep these notes';get('fu-notes').oninput();await click('No answer · next');assert.equal(payloads.at(-1).notes,'Keep these notes');assert.equal(get('fu-notes').value,'Call back');assert(text(root).includes('B Excavation'));
+ await click('Delete lead');assert.equal(rows.length,1);assert(text(root).includes('Undo'));await click('Undo');assert.equal(rows.length,2);
+ await click('Book sales call');assert.equal(booked[2],'followups');assert.equal(booked[0].company,'B Excavation');
+ click('Due / overdue');assert(!text(root).includes('B Excavation'));click('No date');assert(!text(root).includes('A Concrete'));
+ console.log('Follow-up UI: contact card, draft preservation, next lead, delete/undo, booking handoff and filters passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
