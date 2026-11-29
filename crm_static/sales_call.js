@@ -62,11 +62,11 @@
   clearTimeout(timer);
   if(!reload&&record&&dirty&&!(await save())){picker.value=String(record.lead_id);return;}
   const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
-  $('#sales-ryan-launch').hidden=true;
+  $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return;}
   try{
    const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return;
-   definition=defs;record=data;let d=data.data;answerData={...(data.answers||{})};
+   definition=defs;record=data;$('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';let d=data.data;answerData={...(data.answers||{})};
    try{const saved=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(saved&&!reload){d=saved.data;answerData=saved.answers||answerData;dirty=true;stale=saved.revision!==data.revision;}}catch(_){}
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
    if(!answerData.trade){const text=[data.company,d.services,data.research].join(' ');answerData.trade=/excavat|grading/i.test(text)?'Excavation':/concrete/i.test(text)?'Concrete':/deck|fenc|gazebo|pergola|carpentry/i.test(text)?'Carpentry':/landscap|hardscap|paver/i.test(text)?'Landscaping':'';}
@@ -88,6 +88,8 @@
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
   }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
+ $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
+ $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
  $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();window.open(e.currentTarget.href,'bmt-ryan-practice','popup,width=800,height=900');};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};

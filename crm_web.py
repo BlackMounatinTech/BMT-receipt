@@ -51,6 +51,18 @@ def closer_hiring():
 def closer_questionnaire():
     return render_template('hiring/questionnaire.html')
 
+@app.get('/api/sales-presentation')
+def sales_presentation():
+    from crm_sales_presentation import BASE
+    return send_file(BASE,mimetype='application/pdf',download_name='BMT Advertising Sales Presentation.pdf',as_attachment=request.args.get('download')=='1')
+
+@app.get('/api/leads/<int:lead_id>/sales-presentation')
+def company_sales_presentation(lead_id):
+    from crm_sales_presentation import personalized
+    try:return send_file(personalized(lead_id),mimetype='application/pdf',download_name='BMT Advertising Company Presentation.pdf',as_attachment=request.args.get('download')=='1')
+    except LookupError as e:return jsonify(error=str(e)),404
+    except ValueError as e:return jsonify(error=str(e)),400
+
 @app.get('/api/followups')
 def followup_queue():
     import crm_followups
