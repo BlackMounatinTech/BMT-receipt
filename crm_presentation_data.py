@@ -62,7 +62,17 @@ def prepare_photo(p):
    warnings.simplefilter('error',Image.DecompressionBombWarning)
    im=Image.open(BytesIO(raw))
    if im.format not in ('JPEG','PNG','WEBP') or im.width*im.height>30000000 or not high_resolution(im.width,im.height):raise ValueError('Use a high-resolution project photo: at least 800 pixels on the short side and 1,200 on the long side. Do not enlarge a thumbnail.')
-   im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((1600,1600));out=BytesIO();im.save(out,'JPEG',quality=88)
+   im=ImageOps.exif_transpose(im).convert('RGB')
+   # A long panorama must retain its short side: a blanket 1600px thumbnail
+   # could turn an accepted 3200x800 image into an unusable 1600x400 image.
+   short,long=min(im.size),max(im.size)
+   scale=max(min(1,1600/long),800/short,1200/long)
+   if scale<1:im=im.resize(tuple(min(n,math.ceil(n*scale)) for n in im.size),Image.Resampling.LANCZOS)
+   if not high_resolution(*im.size):raise ValueError('The processed photo must retain at least 800 by 1,200 pixels.')
+   for quality in (88,80,70,60):
+    out=BytesIO();im.save(out,'JPEG',quality=quality)
+    if out.tell()<=3000000:break
+   else:raise ValueError('The processed photo is too large. Use a cropped high-resolution project photo under 3 MB.')
  except (binascii.Error,UnidentifiedImageError,OSError,Image.DecompressionBombError,Image.DecompressionBombWarning,TypeError):raise ValueError('Use a valid JPG, PNG or WebP project photo.') from None
  return dict(image=out.getvalue(),source_url=source,caption=caption,service=service)
 

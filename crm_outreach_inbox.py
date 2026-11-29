@@ -29,6 +29,11 @@ def snapshot(operator=False,compact=False,lead_id=None,now=None):
         machine.schema(con);schema(con)
         prospects=[dict(r) for r in con.execute('SELECT * FROM crm_ai_prospects WHERE sent_at IS NOT NULL AND lead_id IS NOT NULL')]
         handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
+        from crm_calling import schema as calling_schema
+        calling_schema(con)
+        for lid,handoff in handoffs.items():
+            item=con.execute('SELECT outcome FROM crm_call_items WHERE lead_id=? AND list_id=?',(lid,handoff['list_id'])).fetchone()
+            handoff['completed']=bool((item and item['outcome']) or con.execute('SELECT 1 FROM crm_followup_removals WHERE lead_id=?',(lid,)).fetchone())
         by_lead={}
         for p in prospects:by_lead.setdefault(p['lead_id'],[]).append(p)
         seen={r['lead_id']:r['seen_through'] for r in con.execute('SELECT * FROM crm_outreach_read')}
@@ -98,7 +103,7 @@ def push_to_call_list(lead_id,payload):
     import re,json
     import crm_calling as calling
     from crm_appointments import ZONES
-    from crm_research import validate_hours
+    from crm_research import validate_hours,researched_hours
     if not isinstance(payload,dict) or not (payload.get('agreed') is True or payload.get('manually_selected') is True):raise ValueError('Confirm they agreed to a phone call or explicitly select a manual handoff.')
     manual=payload.get('agreed') is not True
     list_id=payload.get('list_id','warm-leads' if payload.get('manually_selected') is True else 'dm-leads')
@@ -121,16 +126,18 @@ def push_to_call_list(lead_id,payload):
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if lead['status'] in ('Won','Lost','Call booked'):raise ValueError('This company is already booked or closed.')
         handoff=con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead_id,)).fetchone()
-        if handoff and handoff['list_id']==list_id:return dict(ok=True,duplicate=True,list_id=list_id,lead_id=lead_id)
-        if handoff and handoff['list_id']!='warm-leads':raise ValueError('This company is already in DM leads.')
+        item=con.execute('SELECT outcome FROM crm_call_items WHERE lead_id=? AND list_id=?',(lead_id,list_id)).fetchone()
+        removed=con.execute('SELECT 1 FROM crm_followup_removals WHERE lead_id=?',(lead_id,)).fetchone()
+        completed=bool((item and item['outcome']) or removed)
+        if handoff and handoff['list_id']==list_id and not completed:return dict(ok=True,duplicate=True,list_id=list_id,lead_id=lead_id)
+        if handoff and handoff['list_id']==list_id and payload.get('new_call_cycle') is not True:raise ValueError('This calling cycle is finished. Explicitly reopen it to add another call, keeping the history.')
+        if handoff and handoff['list_id']!='warm-leads' and handoff['list_id']!=list_id:raise ValueError('This company is already in DM leads.')
         if lead['revision']!=payload['revision']:raise store.Conflict('This company changed. Refresh before pushing it to calling.')
         zone=payload.get('zone') or lead['lead_timezone']
         if zone not in set(ZONES.values()):raise ValueError('Verify and save the company time zone before moving it to '+list_name+'.')
         try:
             hours=validate_hours(json.loads(lead['business_hours'] or '{}'))
-            checked=datetime.fromisoformat(hours.get('checked_at','').replace('Z','+00:00'))
-            if not all(hours.get(k) for k in ('source','source_url')) or checked.tzinfo is None:raise ValueError()
-            if not hours.get('weekly') and not any(word in hours['source'].lower() for word in ('unverified','not published','unknown','unavailable')):raise ValueError()
+            if not researched_hours(hours):raise ValueError()
         except (ValueError,TypeError,AttributeError):
             raise ValueError('Research and save business hours with a source and check date before moving this company to '+list_name+'. If hours are not published, record that explicitly instead of guessing.') from None
         # Recheck opt-out evidence inside the write transaction.
@@ -140,6 +147,7 @@ def push_to_call_list(lead_id,payload):
         position=con.execute('SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id=?',(list_id,)).fetchone()[0]
         con.execute("DELETE FROM crm_call_items WHERE lead_id=? AND list_id IN ('warm-leads','dm-leads')",(lead_id,))
         con.execute('INSERT INTO crm_call_items(list_id,lead_id,position) VALUES(?,?,?)',(list_id,lead_id,position))
+        con.execute('DELETE FROM crm_followup_removals WHERE lead_id=?',(lead_id,))
         context=summary.strip()
         note='DM call agreed — added to '+list_name+'.\n'+context
         if manual:

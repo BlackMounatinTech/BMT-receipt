@@ -4,8 +4,10 @@
  const input=k=>details.elements.namedItem(k)||schedule.elements.namedItem(k);
  let record=null,selected='',busy=false,ticket=0,preview=null,previewKind='',baseDate='';
  const daySlider=$('#sales-onboarding-day'),timeSlider=$('#sales-onboarding-time');
+ const abandon=document.createElement('button');abandon.id='sales-abandon-onboarding';abandon.type='button';abandon.textContent='Release unused draft / choose another time';abandon.hidden=true;schedule.append(abandon);
  const error=m=>{$('#sales-close-error').textContent=m||'';$('#sales-close-error').hidden=!m;};
  const state=m=>$('#sales-close-state').textContent=m;
+ const contractState=()=>record?.contract_status==='Signed'?'Contract signed.':'Contract awaiting signature.';
  const key=id=>'bmt-close-draft:'+id;
  function values(){return Object.fromEntries(fields.map(k=>[k,input(k).value]));}
  function draft(){if(record)try{localStorage.setItem(key(record.lead_id),JSON.stringify({data:values(),revision:record.revision}));}catch(_){}}
@@ -34,13 +36,13 @@
  function apply(data){
   record=data;selected=String(data.lead_id);const host=input('host_id');host.replaceChildren();for(const h of data.hosts)host.add(new Option(h.name,h.id));
   for(const k of fields)input(k).value=data.data[k]||'';
-  const paid=!!data.data.payment_confirmed;input('email').readOnly=!!data.is_test;$('#sales-close-test-mode').hidden=!data.is_test;$('#sales-preview-package').textContent=data.is_test?'Preview test package email':'Preview receipt, contract & onboarding email';$('#sales-payment-checked').disabled=!!data.is_test;$('#sales-payment-status').textContent=paid?'Payment confirmed. Customer profile created; contract awaiting signature.':'Not confirmed yet.';
+  const paid=!!data.data.payment_confirmed;input('email').readOnly=!!data.is_test;$('#sales-close-test-mode').hidden=!data.is_test;$('#sales-preview-package').textContent=data.is_test?'Preview test package email':'Preview receipt, contract & onboarding email';$('#sales-payment-checked').disabled=!!data.is_test;$('#sales-payment-status').textContent=paid?'Payment confirmed. Customer profile created. '+contractState():'Not confirmed yet. '+contractState();
   $('#sales-confirm-payment').disabled=paid||!!data.is_test;input('payment_plan').disabled=paid;$('#sales-book-onboarding').disabled=!!data.is_test||!paid||data.meeting?.state==='complete';
-  const meeting=data.meeting;$('#sales-onboarding-status').textContent=meeting?meeting.state==='complete'?'Onboarding booked: '+new Intl.DateTimeFormat('en-US',{timeZone:meeting.timezone,dateStyle:'full',timeStyle:'short'}).format(new Date(meeting.start))+' · '+meeting.zone+' · 20 minutes':meeting.error||'Booking in progress. Check Zoom and Calendar.':'Not booked yet.';
+  const meeting=data.meeting;abandon.hidden=!meeting?.can_abandon;$('#sales-onboarding-status').textContent=meeting?meeting.state==='complete'?'Onboarding booked: '+new Intl.DateTimeFormat('en-US',{timeZone:meeting.timezone,dateStyle:'full',timeStyle:'short'}).format(new Date(meeting.start))+' · '+meeting.zone+' · 20 minutes':meeting.state==='abandoned'?'Unused draft released. Choose another onboarding time.':meeting.error||'Booking in progress. Check Zoom and Calendar.':'Not booked yet.';
   for(const k of ['date','time','zone','host_id'])input(k).disabled=meeting?.state==='complete';
   initializeTime();
   for(const e of $('#sales-receipt-upload').elements)e.disabled=!paid;
-  const docs=$('#sales-close-documents');docs.replaceChildren();for(const d of data.documents){const a=document.createElement('a');a.textContent=d.kind==='Contract'?'Contract: BMT Marketing Services Agreement'+(d.default?' · included':''):d.kind+': '+d.filename;a.href='/api/leads/'+data.lead_id+'/sales-close/document/'+d.kind;a.target='_blank';a.rel='noopener';const p=document.createElement('p');p.append(a);docs.append(p);}
+  const docs=$('#sales-close-documents');docs.replaceChildren();for(const d of data.documents){const a=document.createElement('a');a.textContent=d.kind==='Contract'?(d.signed?'Signed contract: '+d.filename:'Contract: BMT Marketing Services Agreement'+(d.default?' · included':'')):d.kind+': '+d.filename;a.href='/api/leads/'+data.lead_id+'/sales-close/document/'+d.kind;a.target='_blank';a.rel='noopener';const p=document.createElement('p');p.append(a);docs.append(p);}
   const sent=data.messages.filter(m=>m.state==='sent');state(sent.length?sent.map(m=>(m.kind==='payment'?'Payment email':'Package email')+' sent.').join(' '):'Send each email when you are ready.');
  }
  async function choose(id){
@@ -69,9 +71,10 @@
  $('#sales-confirm-payment').onclick=()=>action(async()=>{
   if(!$('#sales-payment-checked').checked)throw Error('Check Stripe and tick the payment confirmation first.');
   await saveDetails();apply(await api('/api/leads/'+record.lead_id+'/sales-close/payment',{method:'POST',body:JSON.stringify({revision:record.revision,payment_received:true})}));
-  await load();state('Payment confirmed. This company is now in Customers; contract awaiting signature.');
+  await load();state('Payment confirmed. This company is now in Customers. '+contractState());
  });
  $('#sales-book-onboarding').onclick=()=>action(async()=>{await saveDetails();const data=await api('/api/leads/'+record.lead_id+'/sales-close/book',{method:'POST',body:JSON.stringify({revision:record.revision})});apply(data);if(data.meeting?.state!=='complete')throw Error(data.meeting?.error||'Booking is incomplete. Check the meeting status.');await load();state('20-minute onboarding meeting created. Add the Stripe receipt, then preview the package email. The contract is already included.');});
+ abandon.onclick=()=>action(async()=>{const pending=values();const result=await api('/api/leads/'+record.lead_id+'/sales-close/abandon-booking',{method:'POST',body:JSON.stringify({revision:record.revision,job_id:record.meeting?.id})});apply(result);for(const k of fields)input(k).value=pending[k];initializeTime();draft();state('Unused booking draft released. Choose and save another time.');});
  for(const [id,kind] of [['sales-receipt-upload','Receipt']]){
   const form=$('#'+id);form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;action(async()=>{const response=await fetch('/api/leads/'+record.lead_id+'/sales-close/document/'+kind,{method:'POST',headers:{'X-CSRF-Token':$('meta[name="csrf"]').content},body:new FormData(form)});const data=await response.json();if(!response.ok)throw Error(data.error||'Upload failed.');apply(data);invalidate();form.reset();state(kind+' attached.');});};
  }

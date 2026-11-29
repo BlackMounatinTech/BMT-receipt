@@ -34,21 +34,24 @@
    if(!data){state.textContent='Wait for the presentation inputs to load.';return false;}
    if(!examples||!dirty)return true;
    if(busy){state.textContent='Wait for the current save to finish.';return false;}
-   busy=true;
-   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=false;state.textContent='Presentation example saved.';return true;}catch(e){state.textContent=e.message;return false;}finally{busy=false;}
+   busy=true;form.inert=true;
+   const submitted=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
+   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])))!==submitted;state.textContent=dirty?'The submitted example was saved. Your newer changes still need saving.':'Presentation example saved.';return !dirty;}catch(e){state.textContent=e.message;return false;}finally{busy=false;form.inert=false;}
   }
   form.onsubmit=e=>{e.preventDefault();save();};
   add.onclick=async()=>{
    if(!file.files[0]||!source.value||!caption.value){state.textContent='Choose a project photo and fill in its source and description.';return;}
    if(file.files[0].size>3000000){state.textContent='Choose a photo under 3 MB.';return;}
-   add.disabled=true;uploading=true;state.textContent='Saving project photo…';
+   if(uploading||busy)return;
+   const selected=file.files[0],metadata={source_url:source.value,caption:caption.value,service:service.value};
+   add.disabled=true;uploading=true;upload.inert=true;state.textContent='Saving project photo…';
    try{
-    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file.files[0]);});
-    const result=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({image_base64:encoded,source_url:source.value,caption:caption.value,service:service.value})});
+    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(selected);});
+    const result=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({image_base64:encoded,...metadata})});
     // Preserve unsaved numerical inputs when adding a photo.
     const values=Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value]));data=result;draw();if(dirty)for(const [k,v] of Object.entries(values))inputs[k].value=v;
     file.value='';source.value='';caption.value='';service.value='';upload.open=false;state.textContent='Photo saved. Open the presentation to see the ad concept.';
-   }catch(e){state.textContent=e.message;}finally{add.disabled=false;uploading=false;}
+   }catch(e){state.textContent=e.message;}finally{add.disabled=false;uploading=false;upload.inert=false;}
   };
   api(`/api/leads/${id}/presentation-data`).then(d=>{if(!root.isConnected)return;data=d;draw();state.textContent='Photos and example saved separately for this prospect.';}).catch(e=>state.textContent=e.message);
   return {save};

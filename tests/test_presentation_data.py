@@ -47,6 +47,13 @@ class PresentationDataTests(unittest.TestCase):
   b=io.BytesIO();Image.new('RGB',(600,400),'white').save(b,'JPEG');p=dict(image_payload(),image_base64=base64.b64encode(b.getvalue()).decode())
   with self.assertRaisesRegex(ValueError,'high-resolution'):data.add_photo(self.lid,p)
   self.assertEqual(data.read(self.lid)['photos'][0]['id'],before)
+ def test_panorama_retains_usable_resolution_after_processing(self):
+  for size in ((3200,800),(800,3200),(2400,1600)):
+   with self.subTest(size=size):
+    raw=io.BytesIO();Image.new('RGB',size,'blue').save(raw,'JPEG')
+    prepared=data.prepare_photo(dict(image_payload(),image_base64=base64.b64encode(raw.getvalue()).decode()))
+    width,height=data.dimensions(prepared['image'])
+    self.assertTrue(data.high_resolution(width,height));self.assertLessEqual(width*height,30000000);self.assertLessEqual(len(prepared['image']),3000000)
  def test_slide_three_overlays_the_company_service_location_and_phone(self):
   with store.connect() as c:c.execute("UPDATE crm_leads SET phone='6025550100' WHERE id=?",(self.lid,))
   data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));text=pdf.pages[5].extract_text()

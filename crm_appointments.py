@@ -63,7 +63,7 @@ def messages_table(con):
         state TEXT NOT NULL, error TEXT, updated_at TEXT NOT NULL,
         PRIMARY KEY(lead_id,booking_version,kind))''')
 
-def send(lead_id, version, kind='confirmation', sender=None, retry=False):
+def send(lead_id, version, kind='confirmation', sender=None, retry=False, reviewed_sent_mail=False):
     # Claim once before contacting SMTP. An interrupted send is never automatically retried.
     with store.connect() as con:
         messages_table(con)
@@ -80,8 +80,8 @@ def send(lead_id, version, kind='confirmation', sender=None, retry=False):
             raise ValueError('Finish updating the calendar invitation before sending this email.')
         message = preview(dict(lead),kind)
         existing = con.execute('SELECT state FROM crm_appointment_messages WHERE lead_id=? AND booking_version=? AND kind=?',(lead_id,version,kind)).fetchone()
-        if existing and not (existing['state'] == 'failed' and retry):
-            raise ValueError('This email was already sent or attempted. Check its status before trying again.')
+        if existing and not (existing['state'] == 'failed' and retry and reviewed_sent_mail is True):
+            raise ValueError('This email was already sent or attempted. Check Sent mail and confirm it was not delivered before retrying.')
         if existing:
             claim = con.execute("UPDATE crm_appointment_messages SET state='sending',error=NULL,updated_at=? WHERE lead_id=? AND booking_version=? AND kind=? AND state='failed'",(store.now(),lead_id,version,kind))
         else:
@@ -102,9 +102,44 @@ def send(lead_id, version, kind='confirmation', sender=None, retry=False):
         if result.get('ok'):
             column = 'confirmation_sent_at' if kind == 'confirmation' else 'reminder_sent_at'
             con.execute(f'UPDATE crm_leads SET {column}=? WHERE id=? AND booking_version=?',(store.now(),lead_id,version))
+            if kind=='confirmation':
+                con.execute("UPDATE crm_booking_corrections SET state='complete',busy=0 WHERE lead_id=? AND version=? AND calendar_done=1",(lead_id,version))
     if not result.get('ok'):
         raise ValueError('Email delivery failed. Your appointment is saved. Check the sender settings before retrying.')
     return {'ok':True}
+
+
+def review_delivery(lead_id, version, kind, delivered, proof, *, _con=None):
+    """Record an operator's delivery check without sending another email."""
+    if kind not in ('confirmation','reminder') or type(delivered) is not bool:
+        raise ValueError('Choose the email and its verified delivery result.')
+    if not isinstance(proof,str) or not 10 <= len(proof.strip()) <= 2000:
+        raise ValueError('Describe what you checked in Sent mail (10–2,000 characters).')
+    if _con is None:
+        with store.connect() as con:
+            messages_table(con);con.execute('BEGIN IMMEDIATE')
+            return review_delivery(lead_id,version,kind,delivered,proof,_con=con)
+    con=_con
+    messages_table(con)
+    lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+    if not lead or lead['booking_version']!=version:
+        raise store.Conflict('This appointment changed. Reopen it before reviewing delivery.')
+    message=con.execute('SELECT * FROM crm_appointment_messages WHERE lead_id=? AND booking_version=? AND kind=?',(lead_id,version,kind)).fetchone()
+    if not message or message['state'] not in ('failed','sending'):
+        raise ValueError('Choose an unresolved email attempt.')
+    if message['state']=='sending' and datetime.fromisoformat(message['updated_at'])>datetime.now(timezone.utc)-timedelta(minutes=5):
+        raise ValueError('This email may still be sending. Wait five minutes before reviewing an interrupted attempt.')
+    stamp=store.now();state='sent' if delivered else 'failed'
+    con.execute('UPDATE crm_appointment_messages SET state=?,error=?,updated_at=? WHERE lead_id=? AND booking_version=? AND kind=?',
+                (state,None if delivered else 'Operator checked Sent mail: not delivered.',stamp,lead_id,version,kind))
+    column='confirmation_sent_at' if kind=='confirmation' else 'reminder_sent_at'
+    con.execute(f'UPDATE crm_leads SET {column}=? WHERE id=? AND booking_version=?',
+                (message['updated_at'] if delivered else None,lead_id,version))
+    con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
+                (lead_id,'Michael',kind.capitalize()+' delivery reviewed: '+('delivered. ' if delivered else 'not delivered. ')+proof.strip(),stamp))
+    if delivered and kind=='confirmation' and con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_booking_corrections'").fetchone():
+        con.execute("UPDATE crm_booking_corrections SET state='complete',busy=0 WHERE lead_id=? AND version=? AND calendar_done=1",(lead_id,version))
+    return {'ok':True,'delivered':delivered}
 
 def run_reminders(sender=None, now=None):
     now = now or datetime.now(timezone.utc)

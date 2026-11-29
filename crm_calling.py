@@ -29,6 +29,20 @@ def schema(con):
     con.execute('''CREATE TABLE IF NOT EXISTS crm_call_notes (
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id), text TEXT NOT NULL,
         version INTEGER NOT NULL, updated_at TEXT NOT NULL)''')
+    con.execute('CREATE INDEX IF NOT EXISTS crm_call_items_lead ON crm_call_items(lead_id)')
+    con.execute('CREATE INDEX IF NOT EXISTS crm_call_events_lead ON crm_call_events(lead_id,created_at)')
+
+
+def ensure_manual_membership(con, lead_id):
+    """Give an explicitly saved manual calling lead a real queue membership."""
+    schema(con)
+    existing = con.execute('SELECT list_id FROM crm_call_items WHERE lead_id=? LIMIT 1',(lead_id,)).fetchone()
+    if existing:return existing['list_id']
+    con.execute('INSERT OR IGNORE INTO crm_call_lists(id,name,created_at) VALUES(?,?,?)',
+                ('manual-leads','Manual calling leads',store.now()))
+    position=con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM crm_call_items WHERE list_id='manual-leads'").fetchone()[0]
+    con.execute("INSERT INTO crm_call_items(list_id,lead_id,position) VALUES('manual-leads',?,?)",(lead_id,position))
+    return 'manual-leads'
 
 
 def record_event(con, key, lead_id, result, stamp):
@@ -205,7 +219,10 @@ def lists():
         ('warm-leads','Warm Leads','Companies Michael selected from outreach for a phone call. Newest handoffs first.')):
         saved=next((l for l in imported_lists if l['id']==list_id),dict(id=list_id,completed=0))
         queues.append(dict(saved,name=name,total=len(items(list_id)),scheduled=True,description=description))
-    return crm_schedules.lists() + queues + [l for l in imported_lists if l['id'] not in ('dm-leads','warm-leads')]
+    research=dict(id='schedule:research',name='Needs research',scheduled=True,kind='research',
+                  total=len(crm_schedules.research_items()),completed=0,
+                  description='Calling leads with missing hours, sources or time zones. Edit hours to finish their research. No hours are guessed.')
+    return crm_schedules.lists() + queues + [research] + [l for l in imported_lists if l['id'] not in ('dm-leads','warm-leads','manual-leads')]
 
 
 def items(list_id):

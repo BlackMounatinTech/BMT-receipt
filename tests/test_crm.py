@@ -50,6 +50,38 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):store.add_lead('No contact')
         with self.assertRaises(ValueError):store.add_lead('',phone='555-0100')
 
+    def test_closing_and_customer_edits_preserve_original_appointment(self):
+        n=store.add_lead('Contractor',phone='5550100',email='pat@example.com')
+        def save(row,status,**extra):
+            store.update_lead(n,row['revision'],company=row['company'],contact='',phone=row['phone'],email=row['email'],need='Updated notes',status=status,**extra)
+        row=store.list_leads()[0]
+        save(row,'Call booked',call_date='2030-01-02',call_time='09:00',call_zone='Eastern',zoom_url='https://example.zoom.us/j/123')
+        with store.connect() as con:
+            con.execute('UPDATE crm_leads SET confirmation_sent_at=?,confirmed_at=?,reminder_sent_at=? WHERE id=?',('2029-12-01T10:00:00+00:00',)*3+(n,))
+        original=store.list_leads()[0]
+        fields=('call_start_utc','call_date','call_time','call_zone','zoom_url','booked_at','booking_version','confirmation_sent_at','confirmed_at','reminder_sent_at')
+        for status in ('Won','Won','Lost'):
+            save(store.list_leads()[0],status)
+            changed=store.list_leads()[0]
+            self.assertEqual({k:changed[k] for k in fields},{k:original[k] for k in fields})
+
+    def test_unbooked_edit_does_not_invent_hidden_timezone(self):
+        n=store.add_lead('Seattle builder',phone='5550100')
+        store.update_lead(n,0,company='Seattle builder',contact='',phone='5550100',email='',need='Notes changed',status='New',call_zone='Eastern')
+        self.assertIsNone(store.list_leads()[0]['call_zone'])
+
+    def test_legacy_appointment_recovery_is_read_only_and_requires_known_fields(self):
+        n=store.add_lead('Legacy customer',phone='5550100')
+        with store.connect() as con:
+            con.execute("UPDATE crm_leads SET status='Won',call_date='2030-01-02',call_time='09:00',call_zone='Eastern' WHERE id=?",(n,))
+        lead=store.list_leads()[0]
+        self.assertEqual(lead['call_start_utc'],'2030-01-02T14:00:00+00:00')
+        self.assertTrue(lead['appointment_time_recovered'])
+        with store.connect() as con:
+            self.assertIsNone(con.execute('SELECT call_start_utc FROM crm_leads WHERE id=?',(n,)).fetchone()[0])
+        for data in ({},{'call_date':'bad','call_time':'09:00','call_zone':'Eastern'},{'call_start_utc':'2030-01-02T09:00:00'}):
+            self.assertIsNone(store.appointment_start(data))
+
 
 class UIFlowTests(unittest.TestCase):
     setUp = StoreTests.setUp

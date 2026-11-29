@@ -1,5 +1,6 @@
 """Apply researched calling cues and published hours without touching call notes."""
 import json
+from datetime import date,datetime
 from urllib.parse import urlparse
 import crm_store as store
 
@@ -33,6 +34,43 @@ def validate_hours(value):
     return value
 
 
+def researched_hours(value,require_weekly=False):
+    """Respect date-only legacy evidence without inventing a check time."""
+    try:
+        hours=validate_hours(value)
+        if not all(hours.get(key) for key in ('source','source_url','checked_at')):return False
+        checked=hours['checked_at']
+        if len(checked)==10:date.fromisoformat(checked)
+        elif datetime.fromisoformat(checked.replace('Z','+00:00')).tzinfo is None:return False
+        if not hours.get('weekly'):
+            return not require_weekly and any(word in hours['source'].lower() for word in ('unverified','not published','unknown','unavailable'))
+        return True
+    except (ValueError,TypeError,AttributeError):return False
+
+
+def save_hours(lead_id,p):
+    """Update only hours and company zone, never overwrite notes or sales facts."""
+    from crm_appointments import ZONES
+    if not isinstance(p,dict) or type(p.get('revision')) is not int:raise ValueError('Reload the company before saving hours.')
+    zone=p.get('zone')
+    if zone not in (*ZONES.values(),'Etc/GMT+7'):raise ValueError('Choose the company time zone.')
+    hours=dict(validate_hours(p.get('business_hours')))
+    if p.get('checked_now') is not True:raise ValueError('Confirm that you checked the linked source before saving.')
+    hours['checked_at']=store.now()
+    if not researched_hours(hours):raise ValueError('Add the hours source and link. If hours are unavailable, say so explicitly.')
+    with store.connect() as con:
+        con.execute('BEGIN IMMEDIATE')
+        lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if not lead:raise LookupError('Company not found.')
+        if lead['revision']!=p['revision']:raise store.Conflict('This company changed elsewhere. Reopen its hours before saving.')
+        con.execute('UPDATE crm_leads SET business_hours=?,lead_timezone=?,updated_at=?,revision=revision+1 WHERE id=?',
+                    (json.dumps(hours,separators=(',',':')),zone,store.now(),lead_id))
+        if lead['stage']=='Cold':
+            from crm_calling import ensure_manual_membership
+            ensure_manual_membership(con,lead_id)
+        return dict(lead=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()))
+
+
 def save(lead_id, revision, need, website, hours):
     if type(revision) is not int or not isinstance(need, str) or len(need) > 10000:
         raise ValueError('Refresh the lead and check its research notes.')
@@ -44,4 +82,8 @@ def save(lead_id, revision, need, website, hours):
             (need, website, hours, store.now(), lead_id, revision))
         if result.rowcount != 1:
             raise store.Conflict('This lead changed. Refresh before updating its research.')
+        lead=con.execute('SELECT stage FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if lead and lead['stage']=='Cold':
+            from crm_calling import ensure_manual_membership
+            ensure_manual_membership(con,lead_id)
     return {'ok': True, 'revision': revision + 1}

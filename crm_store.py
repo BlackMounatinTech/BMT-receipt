@@ -81,7 +81,13 @@ def connect():
 
 def list_leads():
     with connect() as con:
-        return [dict(r) for r in con.execute("SELECT * FROM crm_leads WHERE stage!='Archived' ORDER BY created_at DESC, id DESC")]
+        rows=[dict(r) for r in con.execute("SELECT * FROM crm_leads WHERE stage!='Archived' ORDER BY created_at DESC, id DESC")]
+    for lead in rows:
+        if lead['status']=='Won' and not lead['call_start_utc']:
+            recovered=appointment_start(lead)
+            if recovered:
+                lead.update(call_start_utc=recovered,appointment_time_recovered=True)
+    return rows
 
 
 def instagram_url(value):
@@ -133,6 +139,9 @@ def add_lead(company, contact='', phone='', email='', need='', follow_up=None, *
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (company.strip(), contact.strip(), phone.strip(), email.strip(), need.strip(), follow_up, stamp, stamp,
              instagram,location.strip(),stage,contact_method.strip(),contact_account.strip(),last_contacted_at,int(is_test)))
+        if stage == 'Cold':
+            from crm_calling import ensure_manual_membership
+            ensure_manual_membership(con, cursor.lastrowid)
         return cursor.lastrowid
 
 
@@ -148,6 +157,23 @@ def notes_for(lead_id):
         return [dict(r) for r in con.execute('SELECT * FROM crm_notes WHERE lead_id=? ORDER BY id DESC', (lead_id,))]
 
 
+def appointment_start(lead):
+    """Read a known appointment instant, including recoverable legacy records."""
+    value=lead.get('call_start_utc')
+    if value:
+        try:
+            instant=datetime.fromisoformat(value.replace('Z','+00:00'))
+            if instant.tzinfo is not None:
+                return instant.astimezone(timezone.utc).isoformat(timespec='seconds')
+        except (ValueError,TypeError,AttributeError):
+            pass
+    if all(lead.get(k) for k in ('call_date','call_time','call_zone')):
+        from crm_appointments import start_time
+        try:return start_time(lead['call_date'],lead['call_time'],lead['call_zone'])
+        except (ValueError,TypeError,AttributeError):pass
+    return None
+
+
 def update_lead(lead_id, revision, *, company, contact, phone, email, need, status,
                 follow_up=None, call_date=None, call_time=None, call_zone=None, note='', author='Closer', zoom_url=None,
                 instagram=None, location=None, stage=None, contact_method=None, contact_account=None, last_contacted_at=None):
@@ -155,13 +181,25 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         raise ValueError('Company name is required.')
     if status not in STATUSES:
         raise ValueError('Choose a valid status.')
-    if status == 'Call booked' and not call_date:
-        raise ValueError('Add the date for the booked call.')
     with connect() as con:
         con.execute('BEGIN IMMEDIATE')
         previous = con.execute('SELECT * FROM crm_leads WHERE id=?', (lead_id,)).fetchone()
         if not previous or previous['revision'] != revision:
             raise Conflict('This lead changed in another session. Refresh the list before saving again.')
+        # Generic edits must retain an existing appointment and its delivery history.
+        # Closing a sale changes pipeline state, not the appointment that happened.
+        if status != 'Call booked' and previous['call_start_utc']:
+            call_date, call_time, call_zone = (previous[k] for k in ('call_date','call_time','call_zone'))
+            zoom_url = previous['zoom_url']
+        else:
+            call_date = previous['call_date'] if call_date is None else call_date
+            call_time = previous['call_time'] if call_time is None else call_time
+            call_zone = previous['call_zone'] if call_zone is None else call_zone
+            if not call_date and not call_time:
+                # Appointment-only controls must not invent a company time zone.
+                call_zone = previous['call_zone']
+        if status == 'Call booked' and not call_date:
+            raise ValueError('Add the date for the booked call.')
         from crm_booking import schema as booking_schema, correction_schema
         booking_schema(con); correction_schema(con)
         if con.execute("SELECT 1 FROM crm_booking_corrections WHERE lead_id=? AND state!='complete'",(lead_id,)).fetchone():
@@ -183,15 +221,15 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         zoom_url = previous['zoom_url'] if zoom_url is None else zoom_url.strip()
         from crm_appointments import start_time, valid_zoom
         valid_zoom(zoom_url)
-        start = start_time(call_date, call_time, call_zone) if status == 'Call booked' and call_time else None
-        if start:
+        start = start_time(call_date, call_time, call_zone) if status == 'Call booked' and call_time else previous['call_start_utc']
+        if start and status == 'Call booked':
             instant = datetime.fromisoformat(start)
             for other in con.execute("SELECT call_start_utc FROM crm_leads WHERE id != ? AND status='Call booked' AND call_start_utc IS NOT NULL",(lead_id,)):
                 if abs((datetime.fromisoformat(other['call_start_utc'])-instant).total_seconds()) < 1800:
                     raise ValueError('Another appointment already occupies that 30-minute slot. Choose a different time.')
-        booking_changed = any(previous[k] != v for k, v in [
+        booking_changed = status == 'Call booked' and (any(previous[k] != v for k, v in [
             ('call_date',call_date),('call_time',call_time),('call_zone',call_zone),('zoom_url',zoom_url),('email',email.strip())
-        ]) or ((previous['status'] == 'Call booked') != (status == 'Call booked'))
+        ]) or previous['status'] != 'Call booked')
         result = con.execute('''UPDATE crm_leads SET company=?,contact=?,phone=?,email=?,need=?,status=?,
             follow_up=?,call_date=?,call_time=?,call_zone=?,updated_at=?,revision=revision+1
             WHERE id=? AND revision=?''',
@@ -204,12 +242,15 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
                     (instagram,previous['location'] if location is None else location.strip(),stage,
                      previous['contact_method'] if contact_method is None else contact_method.strip(),
                      previous['contact_account'] if contact_account is None else contact_account.strip(),lead_id))
+        if stage == 'Cold':
+            from crm_calling import ensure_manual_membership
+            ensure_manual_membership(con, lead_id)
         if last_contacted_at is not None:
             con.execute('UPDATE crm_leads SET last_contacted_at=? WHERE id=?',
                         (contact_timestamp(last_contacted_at), lead_id))
         if booking_changed:
             con.execute('''UPDATE crm_leads SET booking_version=booking_version+1,
-                confirmation_sent_at=NULL,confirmed_at=NULL,reminder_sent_at=NULL,booked_at=? WHERE id=?''', (now() if start else None,lead_id))
+                confirmation_sent_at=NULL,confirmed_at=NULL,reminder_sent_at=NULL,booked_at=COALESCE(booked_at,?) WHERE id=?''', (now() if start else None,lead_id))
         if status == 'Call booked' and start:
             from crm_stats import record_booking
             record_booking(con, lead_id, previous['booked_at'] or now())

@@ -1,6 +1,7 @@
 """Per-customer onboarding worksheets on the CRM's existing persistent disk."""
 import json
-from datetime import date
+from datetime import date,datetime
+from zoneinfo import ZoneInfo
 import crm_store as store
 
 
@@ -56,7 +57,7 @@ FIELDS = [
     field('payment', 'Initial payment received', 'Confirm payment in Stripe before marking this as paid.', 'Customer & call record', ['$1,500 USD deposit received', '$3,000 USD upfront received', 'Not received', 'Other / verify']),
     field('onboarding_date', 'Onboarding call date', 'Record the booked onboarding date.', 'Customer & call record', kind='date'),
     field('onboarding_time', 'Onboarding call time', 'Record the booked time.', 'Customer & call record', kind='time'),
-    field('onboarding_zone', 'Call time zone', 'Which time zone is that time in?', 'Customer & call record', ['Pacific', 'Mountain', 'Central', 'Eastern', 'Arizona', 'Other']),
+    field('onboarding_zone', 'Call time zone', 'Which time zone is that time in?', 'Customer & call record', ['Pacific', 'Mountain', 'Central', 'Eastern', 'Arizona', 'Vancouver', 'Other']),
     field('onboarding_zoom', 'Onboarding Zoom link', 'Record the existing meeting link.', 'Customer & call record', kind='url'),
     field('progress', 'Onboarding status', 'Where did we leave the setup?', 'Customer & call record', ['Booked', 'In progress', 'Waiting on client', 'Ready for ad build', 'Complete']),
 ]
@@ -66,6 +67,31 @@ def schema(con):
     con.execute('''CREATE TABLE IF NOT EXISTS crm_onboarding (
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id),
         data TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL)''')
+
+
+def system_fields(con,lead_id):
+    """Project confirmed records without copying them over worksheet answers."""
+    import crm_customers as customers
+    customers.schema(con)
+    status=customers.contract_status(con,lead_id)
+    fields={'contract':'Yes' if status=='Signed' else 'Pending'}
+    profile=con.execute('SELECT data FROM crm_customer_profiles WHERE lead_id=?',(lead_id,)).fetchone()
+    profile=json.loads(profile['data']) if profile else {}
+    close={}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_sales_close'").fetchone():
+        row=con.execute('SELECT data FROM crm_sales_close WHERE lead_id=?',(lead_id,)).fetchone()
+        if row:close=json.loads(row['data'])
+    plan=close.get('payment_plan') if close.get('payment_confirmed') else profile.get('payment_plan') if profile.get('paid_at') else None
+    if plan in customers.PAYMENT_LINKS:
+        fields['payment']='$1,500 USD deposit received' if plan=='50% deposit' else '$3,000 USD upfront received'
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_sales_onboarding_jobs'").fetchone():
+        row=con.execute("SELECT payload,zoom_url FROM crm_sales_onboarding_jobs WHERE lead_id=? AND state='complete'",(lead_id,)).fetchone()
+        if row:
+            meeting=json.loads(row['payload'])
+            when=datetime.fromisoformat(meeting['start']).astimezone(ZoneInfo(meeting['timezone']))
+            fields.update(onboarding_date=when.date().isoformat(),onboarding_time=when.strftime('%H:%M'),
+                onboarding_zone={'Pacific (US)':'Pacific'}.get(meeting['zone'],meeting['zone']),onboarding_zoom=row['zoom_url'])
+    return fields,status
 
 
 def read(lead_id):
@@ -88,7 +114,10 @@ def read(lead_id):
                     if answers.get(source):defaults[target]=answers[source]
         if row:
             defaults.update(json.loads(row['data']))
+        authoritative,contract=system_fields(con,lead_id)
+        defaults.update(authoritative)
         return dict(lead_id=lead_id, company=lead['company'], customer=lead['status']=='Won',
+                    system_fields=authoritative,contract_status=contract,
                     lead_revision=lead['revision'], data=defaults, revision=row['revision'] if row else 0,
                     updated_at=row['updated_at'] if row else None)
 
@@ -128,9 +157,12 @@ def save(lead_id, payload):
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead: raise LookupError('Customer not found.')
         if lead['status']!='Won': raise ValueError('Only customers can have an onboarding worksheet.')
-        row=con.execute('SELECT revision FROM crm_onboarding WHERE lead_id=?',(lead_id,)).fetchone()
+        row=con.execute('SELECT * FROM crm_onboarding WHERE lead_id=?',(lead_id,)).fetchone()
         revision=row['revision'] if row else 0
         if payload['revision']!=revision: raise store.Conflict('This worksheet changed elsewhere. Reload it before saving; your draft is still available.')
+        authoritative,_=system_fields(con,lead_id)
+        previous=json.loads(row['data']) if row else {}
+        data={**previous,**{k:v for k,v in data.items() if k not in authoritative}}
         stamp=store.now()
         con.execute('''INSERT INTO crm_onboarding VALUES (?,?,?,?) ON CONFLICT(lead_id)
             DO UPDATE SET data=excluded.data, revision=excluded.revision, updated_at=excluded.updated_at''',

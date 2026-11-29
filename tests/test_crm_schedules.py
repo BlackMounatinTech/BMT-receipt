@@ -118,9 +118,10 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(len(store.list_leads()),1)
             lists=calling.lists()
             self.assertEqual([l['kind'] for l in lists[:5]],list(schedule.NAMES))
-            self.assertEqual(len(lists),8)
+            self.assertEqual(len(lists),9)
             self.assertEqual(lists[5]['id'],'dm-leads')
             self.assertEqual(lists[6]['id'],'warm-leads')
+            self.assertEqual(lists[7]['id'],'schedule:research')
             self.assertEqual(calling.items(result['list_id'])[0]['last_call_outcome'],'Follow up')
 
     def test_dedicated_outreach_queues_do_not_seed_automatic_schedules(self):

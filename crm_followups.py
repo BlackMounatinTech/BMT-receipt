@@ -17,12 +17,18 @@ def eligible(lead):
 def rows():
     with store.connect() as con:
         schema(con)
+        from crm_booking import schema as booking_schema,public_job
+        booking_schema(con)
+        pending={}
+        for job in con.execute("SELECT * FROM crm_booking_jobs WHERE state!='abandoned' ORDER BY updated_at"):
+            pending[job['lead_id']]=public_job(dict(job))
         result=[]
         for row in con.execute("SELECT l.*,COALESCE(n.text,'') AS call_notes,COALESCE(n.version,0) AS note_version FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id"):
             lead=dict(row)
             if not eligible(lead):continue
             events=[dict(e) for e in con.execute('SELECT outcome,created_at FROM crm_call_events WHERE lead_id=? ORDER BY created_at DESC,id DESC',(lead['id'],))]
             lead.update(call_count=len(events),last_called_at=events[0]['created_at'] if events else None,last_call_outcome=events[0]['outcome'] if events else None,call_history=events[:10])
+            lead['booking_job']=pending.get(lead['id'])
             if not lead['call_notes']:
                 note=con.execute("SELECT text FROM crm_notes WHERE lead_id=? AND text LIKE 'Phone: %' ORDER BY id DESC LIMIT 1",(lead['id'],)).fetchone()
                 if note and '\n' in note['text']:lead['call_notes']=note['text'].split('\n',1)[1]

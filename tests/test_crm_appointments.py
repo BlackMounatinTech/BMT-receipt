@@ -55,8 +55,37 @@ class AppointmentTests(unittest.TestCase):
         self.assertIsNone(self.row()['confirmation_sent_at'])
         with self.assertRaises(ValueError):appointments.send(self.n,version,sender=self.sender)
         self.assertEqual(self.sent,[])
-        appointments.send(self.n,version,sender=self.sender,retry=True)
+        with self.assertRaises(ValueError):appointments.send(self.n,version,sender=self.sender,retry=True)
+        appointments.send(self.n,version,sender=self.sender,retry=True,reviewed_sent_mail=True)
         self.assertTrue(self.row()['confirmation_sent_at'])
+
+    def test_delivery_review_never_sends_and_rejects_active_or_stale_versions(self):
+        version=self.row()['booking_version']
+        with self.assertRaises(ValueError):appointments.send(self.n,version,sender=lambda *a:{'ok':False})
+        with self.assertRaises(store.Conflict):appointments.review_delivery(self.n,version-1,'confirmation',True,'Checked exact recipient and meeting in Sent mail.')
+        appointments.review_delivery(self.n,version,'confirmation',True,'Checked exact recipient and meeting in Sent mail.')
+        self.assertTrue(self.row()['confirmation_sent_at'])
+        self.assertEqual(self.sent,[])
+        with store.connect() as con:
+            con.execute("UPDATE crm_appointment_messages SET state='sending',updated_at=? WHERE lead_id=?",(store.now(),self.n))
+        with self.assertRaisesRegex(ValueError,'five minutes'):
+            appointments.review_delivery(self.n,version,'confirmation',False,'Checked Sent mail and confirmed it was not delivered.')
+
+    def test_successful_ordinary_retry_finishes_calendar_synced_email_correction(self):
+        import crm_booking as booking
+        version=self.row()['booking_version']
+        with store.connect() as con:
+            booking.correction_schema(con)
+            con.execute("INSERT INTO crm_booking_corrections VALUES(?,?,?,?,1,'pending',0)",
+                        (self.n,version,'old@example.com',self.row()['email']))
+        with self.assertRaises(ValueError):appointments.send(self.n,version,sender=lambda *a:{'ok':False})
+        with store.connect() as con:
+            self.assertEqual(con.execute('SELECT state FROM crm_booking_corrections WHERE lead_id=?',(self.n,)).fetchone()[0],'pending')
+        appointments.send(self.n,version,sender=self.sender,retry=True,reviewed_sent_mail=True)
+        with store.connect() as con:
+            correction=con.execute('SELECT state,busy FROM crm_booking_corrections WHERE lead_id=?',(self.n,)).fetchone()
+            self.assertEqual((correction['state'],correction['busy']),('complete',0))
+        self.assertEqual(len(self.sent),1)
 
     def test_overlap_rejected_and_adjacent_calls_allowed(self):
         n=store.add_lead('Second lead',phone='2505550101')

@@ -1,0 +1,129 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
+function dom(){
+ const all=new Set(),ids=new Map();
+ class Element{
+  constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.style={};this.hidden=false;this.disabled=false;this.inert=false;this.open=false;this.isConnected=true;this.scrollTop=0;this.scrollLeft=0;this.classList={toggle(){},remove(){}};all.add(this);}
+  get value(){if(this.tag==='select'){const option=this.options.find(o=>o.value===this._value);return option?.value??(this._value===undefined?this.options[0]?.value||'':'');}return this._value||'';}
+  set value(v){this._value=String(v??'');}
+  get options(){return walk(this).filter(n=>n.tag==='option');}
+  get selectedIndex(){return this._value===undefined?(this.options.length?0:-1):this.options.findIndex(o=>o.value===this._value);}
+  append(...nodes){for(const node of nodes){node.parentElement=this;this.children.push(node);}}
+  prepend(...nodes){for(const node of nodes)node.parentElement=this;this.children.unshift(...nodes);}
+  replaceChildren(...nodes){this.children=[];if(this.tag==='select')this._value=undefined;this.append(...nodes);}
+  after(...nodes){if(this.parentElement){const i=this.parentElement.children.indexOf(this);for(const n of nodes)n.parentElement=this.parentElement;this.parentElement.children.splice(i+1,0,...nodes);}}
+  add(node){this.append(node);}
+  setAttribute(k,v){this[k]=v;}
+  getAttribute(k){return this[k]??null;}
+  addEventListener(){}
+  focus(){document.activeElement=this;}
+  setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b;}
+  showModal(){this.open=true;}
+  close(){this.open=false;}
+  reset(){for(const node of walk(this)){if(node.tag==='input'||node.tag==='textarea'||node.tag==='select')node._value=undefined;}}
+  querySelectorAll(selector){return walk(this).slice(1).filter(node=>matches(node,selector));}
+  querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
+  closest(selector){let n=this.parentElement;while(n){if(matches(n,selector))return n;n=n.parentElement;}return null;}
+  scrollIntoView(){}
+  reportValidity(){return true;}
+ }
+ const walk=node=>[node,...(node.children||[]).flatMap(walk)];
+ const matches=(n,selector)=>selector.split(',').some(raw=>{const s=raw.trim();if(s.startsWith('.'))return (n.className||'').split(' ').includes(s.slice(1));if(s.startsWith('#'))return n.id===s.slice(1);const data=s.match(/^\[data-(\w+)\]$/);if(data)return n.dataset[data[1]]!==undefined;const m=s.match(/^(\w+)(?:\[(\w+(?:-\w+)*)(?:=['"]?([^'"\]]+)['"]?)?\])?$/);if(!m||n.tag!==m[1])return false;if(!m[2])return true;const value=m[2]==='data-draft-key'?n.dataset.draftKey:n[m[2]];return m[3]===undefined?value!==undefined:String(value)===m[3];});
+ const get=selector=>{if(selector.startsWith('#')){const id=selector.slice(1);for(const e of all)if(e.id===id)return e;if(!ids.has(id)){const e=new Element();e.id=id;ids.set(id,e);}return ids.get(id);}if(!ids.has(selector))ids.set(selector,new Element());return ids.get(selector);};
+ const document={activeElement:null,hidden:false,querySelector:get,querySelectorAll:selector=>[...all].filter(n=>matches(n,selector)),getElementById:id=>get('#'+id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text}),addEventListener(){},dispatchEvent(){}};
+ class Option extends Element{constructor(text,value){super('option');this.textContent=text;this.value=value;}}
+ // Model successful controls: an unmatched select has no selected option and is omitted.
+ // Inert controls remain successful controls, unlike disabled controls.
+ class FormData{
+  constructor(form){this.items=walk(form).filter(n=>n.name&&!n.disabled&&['input','select','textarea'].includes(n.tag)&&!(n.type==='checkbox'&&!n.checked)&&!(n.tag==='select'&&n.selectedIndex<0)).map(n=>[n.name,n.value]);}
+  *[Symbol.iterator](){yield* this.items;}
+ }
+ function makeForm(selector,definitions){const form=get(selector);form.tag='form';const fields={};for(const [name,options]of Object.entries(definitions)){const e=new Element(options?'select':'input');e.name=name;if(options)for(const value of options)e.append(new Option(value,value));fields[name]=e;form.append(e);}form.elements=new Proxy({namedItem:name=>fields[name]||walk(form).find(n=>n.name===name)||null},{get:(o,k)=>k in o?o[k]:fields[k]||walk(form).find(n=>n.name===k)});return {form,fields};}
+ return {Element,Option,FormData,document,get,walk,makeForm};
+}
+function crmHarness({hash='#prospects',leads=[]}={}){
+ const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','follow_up','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
+ Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
+ const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
+ const response=(data,ok=true)=>({ok,json:async()=>data});
+ const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[]};
+ const ctx={console,Intl,Date,URLSearchParams,Event:class{constructor(type){this.type=type;}},Option:d.Option,FormData:d.FormData,document:d.document,location,localStorage:{getItem:()=>null,setItem(){},removeItem(){}},setInterval(){},setTimeout:()=>1,clearTimeout(){},confirm:text=>{state.confirmations.push(text);return true;},addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn),OutreachList:require('../crm_static/outreach_list.js'),fetch:async(path,options={})=>{
+ state.requests.push([path,options]);if(state.fetch){const handled=state.fetch(path,options);if(handled!==undefined)return await handled;}
+ if(path==='/api/leads')return response({leads:structuredClone(state.leads)});
+ if(path==='/api/sales-close/appointments')return response({appointments:[]});
+ if(path==='/api/outreach-inbox?compact=1')return response({conversations:structuredClone(state.conversations)});
+ if(path.endsWith('/notes'))return response({notes:[]});
+ throw Error('Unexpected request '+path);
+ }};ctx.window=ctx;d.document.dispatchEvent=event=>events.push(event.type);vm.createContext(ctx);for(const file of ['lead_time.js','outreach_table.js','crm.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),ctx);return {...d,ctx,fields,form,state,events,handlers,response,viewButtons};
+}
+const lead={id:1,revision:1,company:'California fixture',location:'Sacramento, CA',phone:'916-555-0100',email:'owner@example.test',status:'New',stage:'Prospect',need:'Initial notes',lead_timezone:'',call_zone:null};
+test('ordinary lead save preserves absent zone, omits unmatched legacy select, and locks inputs while pending',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();await h.ctx.openLead({...lead,contact_method:'Website contact form'});assert.equal(h.fields.call_zone.value,'');assert.equal(h.fields.contact_method.value,'');h.fields.need.value='New research';const pending=deferred();let posted;
+ h.state.fetch=(p,o)=>{if(o.method==='PATCH'){posted=JSON.parse(o.body);return pending.promise;}};
+ const save=h.form.onsubmit({preventDefault(){}});await tick();assert.equal(h.form.inert,true);assert(!('call_zone'in posted));assert(!('contact_method'in posted));assert.equal(h.ctx.BMTLeadTime.zoneFor(lead),'America/Los_Angeles');
+ pending.resolve(h.response({ok:true}));await save;assert.equal(h.form.inert,false);assert.equal(h.get('#editor').open,false);
+});
+test('outreach parent render preserves the helper scroll wrapper state',async()=>{
+ const h=crmHarness();await tick();h.state.conversations=[{...lead,stage:'Outreach',new_reply:true,has_human_reply:true,conversation_state:'Needs reply'}];h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();const root=h.get('#lead-list'),old=root.querySelector('.outreach-table-wrap');assert(old);old.scrollTop=220;old.scrollLeft=180;h.ctx.render();const next=root.querySelector('.outreach-table-wrap');assert.equal(next.scrollTop,220);assert.equal(next.scrollLeft,180);
+});
+test('main refresh discards an older response and normal nav emits one open event',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();const pending=[];h.state.fetch=p=>p==='/api/leads'?new Promise(resolve=>pending.push(resolve)):undefined;
+ const a=h.ctx.load(),b=h.ctx.load();pending[1](h.response({leads:[{...lead,company:'Newest company',revision:2}]}));await b;pending[0](h.response({leads:[lead]}));await a;const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/Newest company/);
+ h.events.length=0;h.get('#nav-stats').onclick();assert.equal(h.events.length,0);for(const fn of h.handlers.hashchange)await fn();assert.equal(h.events.filter(x=>x==='crm-stats-open').length,1);
+});
+test('reading a compact conversation updates its cached unread badge immediately',async()=>{
+ const h=crmHarness();await tick();const row={...lead,stage:'Outreach',new_reply:true,has_human_reply:true,conversation_state:'Needs reply',inbound_sequence:3};h.state.conversations=[row];h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.state.fetch=(p,o)=>p==='/api/outreach-inbox/1'?h.response({conversation:{...row,conversation:[]}}):p.endsWith('/read')?h.response({ok:true}):undefined;await h.ctx.openLead(row);assert.equal(h.get('#summary').textContent.startsWith('0 new replies'),true);
+});
+test('Active prospects count undated follow-ups and link to the unified callback queue',async()=>{
+ const h=crmHarness({leads:[{...lead,status:'Follow-up'},{...lead,id:2,follow_up:'2000-01-01'},{...lead,id:3,follow_up:'2099-01-01'},{...lead,id:4,stage:'Cold',status:'Follow-up'},{...lead,id:5,is_test:1,status:'Follow-up'},{...lead,id:6,status:'Call booked',follow_up:'2000-01-01'}]});await tick();assert.match(h.get('#summary').textContent,/2 to follow up/);h.viewButtons.find(b=>b.dataset.view==='due').onclick();assert.equal(h.ctx.location.hash,'#followups');
+});
+test('a newly saved email prospect is revealed in All with incompatible filters cleared',async()=>{
+ const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.get('#search').value='Old search';h.get('#outreach-platform').value='Facebook DM';h.get('#outreach-status').value='Contacted';
+ h.state.fetch=(p,o)=>{if(p==='/api/leads'&&o.method==='POST'){const data=JSON.parse(o.body),created={...lead,...data,id:2,stage:'Outreach'};h.state.leads.push(created);h.state.conversations.push({...created,conversation_state:'Date not recorded',new_reply:false});return h.response({id:2});}};
+ await h.ctx.openLead();h.fields.company.value='New email prospect';h.fields.phone.value='916-555-0101';h.fields.email.value='new@example.test';await h.form.onsubmit({preventDefault(){}});assert.equal(h.get('#search').value,'');assert.equal(h.get('#outreach-platform').value,'');assert.equal(h.get('#outreach-status').value,'');const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/New email prospect/);assert.equal(h.get('#outreach-freshness').textContent,'Added New email prospect to Outreach.');
+});
+test('saving during an older inbox request awaits a queued fresh read before completing',async()=>{
+ const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();const reads=[];let created;
+ h.state.fetch=(p,o)=>{if(p==='/api/outreach-inbox?compact=1'){const next=deferred();reads.push(next);return next.promise;}if(p==='/api/leads'&&o.method==='POST'){created={...lead,...JSON.parse(o.body),id:2,stage:'Outreach',conversation_state:'Date not recorded',new_reply:false};h.state.leads.push(created);return h.response({id:2});}};
+ const old=h.ctx.refreshInbox();await h.ctx.openLead();h.fields.company.value='Saved after old request';h.fields.phone.value='916-555-0101';h.fields.email.value='new@example.test';let finished=false;const save=h.form.onsubmit({preventDefault(){}}).then(()=>{finished=true;});await tick();assert.equal(reads.length,1);assert.equal(finished,false);reads[0].resolve(h.response({conversations:[]}));await tick();assert.equal(reads.length,2);assert.equal(finished,false);assert.equal(h.form.inert,true);h.ctx.refreshInbox();await tick();assert.equal(reads.length,2,'ordinary polling shares the in-flight read without queuing more work');reads[1].resolve(h.response({conversations:[created]}));await save;await old;assert.equal(finished,true);assert.equal(h.form.inert,false);const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/Saved after old request/);
+});
+test('email retry sends review evidence only after the operator confirms Sent mail',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let posted=null;h.state.fetch=(p,o)=>{if(p.endsWith('/appointment-email')){if(o.method==='POST'){posted=JSON.parse(o.body);return h.response({ok:true});}return h.response({to:lead.email,subject:'Fixture',body:'Fixture',version:1,send_states:{confirmation:'failed'}});}};await h.ctx.openEmail(lead);h.ctx.confirm=()=>false;await h.get('#send-email').onclick();assert.equal(posted,null);h.ctx.confirm=()=>true;await h.get('#send-email').onclick();assert.equal(posted.reviewed_sent_mail,true);assert.equal(posted.retry,true);
+});
+test('sending email attempts cannot be retried or corrected from the dialog',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let mutations=0;h.state.fetch=(p,o)=>{if(o.method==='POST'){mutations++;return h.response({ok:true});}if(p.endsWith('/appointment-email'))return h.response({to:lead.email,subject:'Fixture',body:'Fixture',version:1,send_states:{confirmation:'sending'}});};await h.ctx.openEmail(lead);assert.equal(h.get('#send-email').disabled,true);assert.equal(h.get('#correct-booking-email').disabled,true);await h.get('#send-email').onclick();await h.get('#correct-booking-email').onclick();assert.equal(mutations,0);
+});
+test('delivery review requires explicit proof and sends the selected version, kind and result',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let reviewed=null;h.ctx.prompt=()=>null;h.state.fetch=(p,o)=>{if(p.endsWith('/appointment-email/review')){reviewed=JSON.parse(o.body);return h.response({ok:true});}if(p.endsWith('/appointment-email'))return h.response({to:lead.email,subject:'Fixture',body:'Fixture',version:7,send_states:{reminder:'failed'},can_review_delivery:{reminder:true}});};await h.ctx.openEmail(lead);assert.equal(h.get('#email-delivery-review').hidden,false);await h.get('#review-email-sent').onclick();assert.equal(reviewed,null);h.ctx.prompt=()=> 'Checked recipient, matching subject and sent date';await h.get('#review-email-sent').onclick();assert.equal(reviewed.version,7);assert.equal(reviewed.kind,'reminder');assert.equal(reviewed.delivered,true);assert.match(reviewed.proof,/matching subject/);await h.get('#review-email-missing').onclick();assert.equal(reviewed.delivered,false);
+});
+test('a failed recipient correction reloads its version and requires explicit review before retry',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let version=1,failed=false;const posts=[];h.state.fetch=(p,o)=>{if(p.endsWith('/appointment-email')&&o.method!=='POST')return h.response({to:h.state.leads[0].email,subject:'Fixture',body:'Fixture',version,send_states:failed?{confirmation:'failed'}:{}});if(p.endsWith('/booking-email')){const payload=JSON.parse(o.body);posts.push(payload);if(!failed){h.state.leads[0].email=payload.email;version=2;failed=true;throw Error('Delivery failed');}return h.response({ok:true});}};await h.ctx.openEmail(lead);h.get('#booking-correct-email').value='corrected@example.test';await h.get('#correct-booking-email').onclick();assert.equal(posts[0].reviewed_sent_mail,false);h.ctx.confirm=()=>false;await h.get('#correct-booking-email').onclick();assert.equal(posts.length,1);h.ctx.confirm=()=>true;await h.get('#correct-booking-email').onclick();assert.equal(posts[1].reviewed_sent_mail,true);assert.equal(posts[1].version,2);
+});
+test('unfinished bookings have an explicit review action in the lead editor',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let reviewed;h.ctx.BMTBooking={pending:async()=>({id:'job',state:'failed'}),review:async(...args)=>{reviewed=args;}};await h.ctx.openLead(lead);await tick();assert.equal(h.get('#review-lead-booking').hidden,false);await h.get('#review-lead-booking').onclick();assert.equal(reviewed[0].id,lead.id);assert.equal(reviewed[1],'prospects');assert.equal(h.get('#editor').open,false);
+});
+test('presentation save retains later changes and saves them on a second request',async()=>{
+ const d=dom(),root=new d.Element(),posts=[],pending=[];const initial={revision:0,photos:[],settings:{job_low:1000,job_high:2000,basis:'illustrative'}};
+ const ctx={document:d.document,window:{},Option:d.Option,api:async(p,o)=>{if(!o)return structuredClone(initial);posts.push(JSON.parse(o.body));const next=deferred();pending.push(next);return next.promise;}};vm.runInNewContext(fs.readFileSync('crm_static/presentation.js','utf8'),ctx);const editor=ctx.window.BMTPresentation.attach(root,1,{examples:true});await tick();const inputs=d.walk(root).filter(n=>n.type==='number'),form=d.walk(root).find(n=>n.tag==='form');inputs[0].value='3000';inputs[0].oninput();const first=editor.save();await tick();assert.equal(form.inert,true);inputs[0].value='9000';inputs[0].oninput();pending[0].resolve({...initial,revision:1});assert.equal(await first,false);assert.equal(form.inert,false);const second=editor.save();await tick();assert.equal(posts[1].settings.job_low,9000);pending[1].resolve({...initial,revision:2});assert.equal(await second,true);
+});
+function customerHarness(){
+ const d=dom(),fieldNames=['contract_url','invoice_url','payment_url','payment_reference','payment_plan','paid_at','notes','results_from','results_to','ad_spend','qualified_leads','quotes_sent','jobs_won','job_revenue'];const defs=Object.fromEntries(fieldNames.map(k=>[k,null])),profile=d.makeForm('#customer-profile-form',defs),upload=d.makeForm('#customer-document-form',{kind:['Contract','Invoice','Other'],file:null});const actions=d.get('#customer-actions');actions.append(d.get('#customer-open-onboarding'));const fixtures={1:{lead:{id:1,company:'Company A'},revision:0,data:{notes:'A notes'},contract_status:'Awaiting signature',results_history:[{id:1,data:{results_from:'2030-01-01',results_to:'2030-01-31',qualified_leads:'0'},profile_revision:1,created_at:'2030-02-01T12:00:00Z'}],documents:[],calls:0},2:{lead:{id:2,company:'Company B'},revision:0,data:{notes:'B notes'},documents:[],calls:0}};const state={api:null,continued:null,fetch:null},ctx={document:d.document,window:{addEventListener(){},BMTSalesCall:{open:async id=>{state.continued=id;return true;}}},$:d.get,el:(tag,cls,text)=>{const e=new d.Element(tag);e.className=cls;e.textContent=text;return e;},confirm:()=>true,FormData:d.FormData,fetch:async(...args)=>state.fetch(...args),api:async(p,o)=>{if(state.api){const r=state.api(p,o);if(r!==undefined)return await r;}if(p==='/api/sales-call/questions')return {common:[],specific:{},follow_up:[]};if(p==='/api/onboarding/fields')return {fields:[]};return structuredClone(fixtures[Number(p.split('/').pop())]);}};vm.runInNewContext(fs.readFileSync('crm_static/customers.js','utf8'),ctx);return {...d,...profile,upload,ctx,state,fixtures};
+}
+test('customer write prevents close/reselection, then Continue close opens its customer',async()=>{
+ const h=customerHarness();await h.ctx.window.BMTCustomerProfile.open(1);const pending=deferred();h.state.api=(p,o)=>o?pending.promise:undefined;h.fields.notes.value='A edited';h.form.oninput();const save=h.form.onsubmit({preventDefault(){}});await tick();assert.equal(h.get('#customer-profile-close').disabled,true);h.get('#customer-profile-close').onclick();assert.equal(h.get('#customer-profile').open,true);assert.equal(await h.ctx.window.BMTCustomerProfile.open(2),false);pending.resolve({...h.fixtures[1],revision:1,data:{notes:'A edited'}});await save;h.get('#customer-profile-close').onclick();await h.ctx.window.BMTCustomerProfile.open(2);assert.equal(h.get('#customer-profile-title').textContent,'Company B');await h.get('#customer-continue-close').onclick();assert.equal(h.state.continued,2);assert.equal(h.get('#customer-profile').open,false);
+});
+test('signed document upload retains dirty profile fields and revision for reconciliation',async()=>{
+ const h=customerHarness();await h.ctx.window.BMTCustomerProfile.open(1);assert.match(h.get('#customer-results-history').children[0].children[0].textContent,/1/);assert(h.upload.fields.kind.options.some(o=>o.value==='Signed contract'));h.fields.notes.value='Unsaved A details';h.form.oninput();h.upload.fields.kind.value='Signed contract';h.state.fetch=async()=>({ok:true,json:async()=>({...h.fixtures[1],revision:1,contract_status:'Signed',documents:[{id:8,kind:'Signed contract',filename:'signed.pdf'}]})});await h.upload.form.onsubmit({preventDefault(){},currentTarget:h.upload.form});assert.equal(h.fields.notes.value,'Unsaved A details');assert.equal(h.form.elements.contract_status.value,'Signed');let posted;h.state.api=(p,o)=>{if(o){posted=JSON.parse(o.body);throw Error('Profile changed elsewhere.');}};await h.form.onsubmit({preventDefault(){}});assert.equal(posted.revision,0);assert.equal(posted.data.notes,'Unsaved A details');assert.equal(h.fields.notes.value,'Unsaved A details');
+});
+test('ordinary document upload preserves an unsaved contract-status choice',async()=>{
+ const h=customerHarness();await h.ctx.window.BMTCustomerProfile.open(1);h.form.elements.contract_status.value='Signed';h.fields.notes.value='Pending profile notes';h.form.oninput();h.upload.fields.kind.value='Invoice';h.state.fetch=async()=>({ok:true,json:async()=>({...h.fixtures[1],documents:[{id:9,kind:'Invoice',filename:'invoice.pdf'}]})});await h.upload.form.onsubmit({preventDefault(){},currentTarget:h.upload.form});assert.equal(h.form.elements.contract_status.value,'Signed');assert.equal(h.fields.notes.value,'Pending profile notes');let posted;h.state.api=(p,o)=>{if(o){posted=JSON.parse(o.body);return {...h.fixtures[1],revision:1,data:posted.data,contract_status:'Signed'};}};await h.form.onsubmit({preventDefault(){}});assert.equal(posted.data.contract_status,'Signed');assert.equal(posted.revision,0);
+});
+test('System refresh keeps newer draft text and maintains pending-form locks',()=>{
+ let forms=[];const document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,$:()=>({querySelectorAll:()=>[]}),api:()=>new Promise(()=>{}),setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={captureDrafts,restoreDrafts,clearedDrafts,submittedDrafts,pendingDrafts};})();');vm.runInNewContext(source,ctx);
+ const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(){return this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];ctx.audit.captureDrafts();ctx.audit.submittedDrafts.set('outcome:1',JSON.stringify(old.fields.map(f=>f.value)));ctx.audit.pendingDrafts.add('outcome:1');ctx.audit.clearedDrafts.add('outcome:1');old.fields[2].value='Later evidence';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Later evidence');assert.equal(next.inert,true);ctx.audit.pendingDrafts.delete('outcome:1');ctx.audit.restoreDrafts();assert.equal(next.inert,false);
+});
+test('System preserves later typing when a successful write cannot refresh its result',async()=>{
+ let forms=[];const element={querySelectorAll:()=>[]},document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,$:()=>element,api:async(p,o)=>{if(o)return {};throw Error('Offline refresh');},setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={write,captureDrafts,restoreDrafts};})();');vm.runInNewContext(source,ctx);
+ const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(selector){return selector==='button[type=submit]'?[]:this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];await ctx.audit.write({op:'outcome',id:1},old);assert.equal(old.inert,false);old.fields[2].value='Typed after failed refresh';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Typed after failed refresh');
+});
