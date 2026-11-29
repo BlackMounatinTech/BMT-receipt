@@ -25,7 +25,8 @@ app.config.update(MAX_CONTENT_LENGTH=5_000_000, SESSION_COOKIE_HTTPONLY=True,
 @app.before_request
 def protect():
     if request.method in ('POST', 'PATCH'):
-        if not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), session.get('csrf', '!')):
+        token=session.get('csrf')
+        if not token or not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), token):
             return jsonify(error='Refresh the page and try again.'), 403
 
 @app.after_request
@@ -155,10 +156,19 @@ def sales_close_document(n,kind):
         if request.method=='GET':
             import io
             doc=close.document(n,kind)
-            return send_file(io.BytesIO(doc['body']),mimetype='application/pdf',download_name=doc['filename'],as_attachment=True)
+            return send_file(io.BytesIO(doc['body']),mimetype=doc.get('mime','application/pdf'),download_name=doc['filename'],as_attachment=True)
         file=request.files.get('file')
         if not file:raise ValueError('Choose a PDF file.')
         return jsonify(close.upload(n,kind,file))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.post('/api/leads/<int:n>/sales-close/abandon-booking')
+def abandon_sales_onboarding(n):
+    import crm_sales_close as close
+    try:return jsonify(close.abandon_booking(n,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
     except LookupError as e:return jsonify(error=str(e)),404
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
@@ -375,8 +385,11 @@ def appointment_email(n):
     try:
         with store.connect() as con:
             messages_table(con)
-            states={row['kind']:row['state'] for row in con.execute('SELECT kind,state FROM crm_appointment_messages WHERE lead_id=? AND booking_version=?',(n,lead['booking_version']))}
-        return jsonify(**preview(lead),version=lead['booking_version'],sent_at=lead['confirmation_sent_at'],confirmed_at=lead['confirmed_at'],reminder_sent_at=lead['reminder_sent_at'],send_states=states)
+            messages=[dict(row) for row in con.execute('SELECT kind,state,updated_at FROM crm_appointment_messages WHERE lead_id=? AND booking_version=?',(n,lead['booking_version']))]
+            states={row['kind']:row['state'] for row in messages}
+        from datetime import datetime,timedelta,timezone
+        can_review={row['kind']:row['state']=='failed' or row['state']=='sending' and datetime.fromisoformat(row['updated_at'])<=datetime.now(timezone.utc)-timedelta(minutes=5) for row in messages}
+        return jsonify(**preview(lead),version=lead['booking_version'],sent_at=lead['confirmation_sent_at'],confirmed_at=lead['confirmed_at'],reminder_sent_at=lead['reminder_sent_at'],send_states=states,can_review_delivery=can_review)
     except ValueError as e:
         return jsonify(error=str(e)),400
 
@@ -386,7 +399,7 @@ def send_appointment_email(n):
     p = request.get_json(silent=True) or {}
     try:
         kind='reminder' if p.get('kind') == 'reminder' else 'confirmation'
-        return send(n,p.get('version'),kind=kind,retry=p.get('retry') is True)
+        return send(n,p.get('version'),kind=kind,retry=p.get('retry') is True,reviewed_sent_mail=p.get('reviewed_sent_mail') is True)
     except store.Conflict as e:
         return jsonify(error=str(e)),409
     except ValueError as e:
@@ -399,11 +412,30 @@ def correct_booking_email(n):
     try:
         if not isinstance(p,dict) or type(p.get('version')) is not int:
             raise ValueError('Reopen this appointment before correcting its email.')
-        return jsonify(crm_booking.correct_email(n,p['version'],p.get('email')))
+        return jsonify(crm_booking.correct_email(n,p['version'],p.get('email'),reviewed_sent_mail=p.get('reviewed_sent_mail') is True))
     except store.Conflict as e:
         return jsonify(error=str(e)),409
     except ValueError as e:
         return jsonify(error=str(e)),400
+
+
+@app.post('/api/leads/<int:n>/appointment-email/review')
+def review_appointment_delivery(n):
+    from crm_appointments import review_delivery
+    p=request.get_json(silent=True)
+    try:
+        if not isinstance(p,dict):raise ValueError('Review the existing email attempt first.')
+        if p.get('kind','confirmation')=='confirmation':
+            import crm_booking
+            with store.connect() as con:
+                crm_booking.schema(con)
+                job=con.execute("SELECT id FROM crm_booking_jobs WHERE lead_id=? AND state IN ('confirmation_failed','sending_confirmation') ORDER BY updated_at DESC LIMIT 1",(n,)).fetchone()
+            if job:
+                result=crm_booking.review_confirmation(job['id'],p)
+                return jsonify(**result,ok=True,delivered=p.get('delivered'))
+        return jsonify(review_delivery(n,p.get('version'),p.get('kind','confirmation'),p.get('delivered'),p.get('proof')))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 @app.post('/api/leads/<int:n>/confirm-appointment')
 def confirm_appointment(n):
@@ -516,6 +548,15 @@ def save_lead_research(lead_id):
         return jsonify(error=str(e)),400
 
 
+@app.post('/api/leads/<int:lead_id>/hours')
+def save_company_hours(lead_id):
+    import crm_research
+    try:return jsonify(crm_research.save_hours(lead_id,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
 @app.get('/api/booking/connections')
 def booking_connections():
     import crm_booking
@@ -547,9 +588,20 @@ def book_call(lead_id):
 def resume_booking(job_id):
     import crm_booking
     try:
-        return jsonify(crm_booking.resume(job_id))
+        p=request.get_json(silent=True) or {}
+        if not isinstance(p,dict):raise ValueError('Provide the booking review details.')
+        return jsonify(crm_booking.resume(job_id,reviewed_sent_mail=p.get('reviewed_sent_mail') is True))
+    except store.Conflict as e:return jsonify(error=str(e)),409
     except (ValueError,TypeError) as e:
         return jsonify(error=str(e)),400
+
+
+@app.post('/api/booking/jobs/<job_id>/review-confirmation')
+def review_booking_confirmation(job_id):
+    import crm_booking
+    try:return jsonify(crm_booking.review_confirmation(job_id,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 
 @app.post('/api/booking/jobs/<job_id>/abandon')

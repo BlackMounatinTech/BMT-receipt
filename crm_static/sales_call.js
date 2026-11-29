@@ -1,7 +1,7 @@
 (() => {
  const $=s=>document.querySelector(s),picker=$('#sales-prospect'),form=$('#sales-facts-form'),opening=$('#sales-opening'),questions=$('#sales-questions-form');
  const keys=['services','service_areas','google_reviews','project_photos','sources'];
- let record=null,ticket=0,saving=null,refreshTicket=0,definition=null,answerData={},dirty=false,stale=false,timer=null;
+ let record=null,ticket=0,saving=null,refreshTicket=0,definition=null,answerData={},dirty=false,stale=false,timer=null,skipOpenRefresh=false;
  const storageKey=id=>'bmt-sales-facts:'+id;
  const error=message=>{const e=$('#sales-prospect-error');e.textContent=message||'';e.hidden=!message;};
  const state=t=>{$('#sales-facts-state').textContent=t;$('#sales-answer-state').textContent=t;};
@@ -60,12 +60,12 @@
  }
  async function choose(id,{reload=false}={}){
   clearTimeout(timer);
-  if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){picker.value=String(record.lead_id);return;}
+  if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){picker.value=String(record.lead_id);return false;}
   const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
   $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
-  if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return;}
+  if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
-   const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return;
+   const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return false;
    definition=defs;record=data;$('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';let d=data.data;answerData={...(data.answers||{})};
    try{const saved=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(saved&&!reload){d=saved.data;answerData=saved.answers||answerData;dirty=true;stale=saved.revision!==data.revision;}}catch(_){}
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
@@ -73,20 +73,21 @@
    $('#sales-prospect-context').hidden=false;questions.hidden=false;$('#sales-questions-empty').hidden=true;$('#sales-prospect-summary').textContent=[data.company,data.contact,data.location].filter(Boolean).join(' · ');
    const launch=$('#sales-ryan-launch');launch.hidden=!data.practice_scenario;
    bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();state(stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
-   localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();
-  }catch(e){if(current===ticket)error(e.message);}
+   localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();return true;
+  }catch(e){if(current===ticket)error(e.message);return false;}
  }
- async function refresh(){
+ async function refresh({selectedId=''}={}){
   const current=++refreshTicket;$('#sales-prospects-refresh').disabled=true;error('');
   try{
-   const [data,test,ryan]=await Promise.all([api('/api/leads'),api('/api/sales-call/test',{method:'POST',body:'{}'}),api('/api/sales-call/ryan-test',{method:'POST',body:'{}'})]);if(current!==refreshTicket)return;
-   const selected=picker.value||localStorage.getItem('bmt-sales-prospect')||'';
-   const rows=data.leads.filter(l=>!l.is_test&&l.call_start_utc&&(l.status==='Call booked'||(l.status==='Won'&&String(l.id)===selected))).sort((a,b)=>a.call_start_utc.localeCompare(b.call_start_utc));
+   const [data,test,ryan]=await Promise.all([api('/api/leads'),api('/api/sales-call/test',{method:'POST',body:'{}'}),api('/api/sales-call/ryan-test',{method:'POST',body:'{}'})]);if(current!==refreshTicket)return false;
+   const selected=String(selectedId||picker.value||localStorage.getItem('bmt-sales-prospect')||'');
+   const rows=data.leads.filter(l=>!l.is_test&&(l.status==='Won'||(l.status==='Call booked'&&l.call_start_utc))).sort((a,b)=>(a.call_start_utc||'9999').localeCompare(b.call_start_utc||'9999')||a.company.localeCompare(b.company));
    rows.unshift(ryan.lead,test.lead);
-   picker.replaceChildren(new Option(rows.length?'Choose a prospect from Booked':'No booked prospects yet',''));
-   for(const r of rows)picker.add(new Option(r.is_test?(r.id===ryan.lead.id?'Test — Ryan AI · Cedar Ridge Concrete':'Test — Michael · michael@blackmountaintechnologies.ca'):r.company+(r.contact?' · '+r.contact:''),r.id));
-   const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;await choose(id);
-  }catch(e){error(e.message);}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
+   if(selectedId&&!rows.some(r=>String(r.id)===selected))throw Error('This company is no longer available in Sales Call. Refresh its customer profile.');
+   picker.replaceChildren(new Option(rows.length?'Choose a booked prospect or customer':'No booked prospects or customers yet',''));
+   for(const r of rows)picker.add(new Option(r.is_test?(r.id===ryan.lead.id?'Test — Ryan AI · Cedar Ridge Concrete':'Test — Michael · michael@blackmountaintechnologies.ca'):r.company+(r.contact?' · '+r.contact:'')+(r.status==='Won'?' · Customer':''),r.id));
+   const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;return await choose(id);
+  }catch(e){error(e.message);return false;}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
  $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()||!await window.BMTPresentation.save()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
  $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save()&&await window.BMTPresentation.save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
@@ -95,6 +96,7 @@
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};
  $('#sales-answers-reload').onclick=()=>{if(record&&(!dirty||confirm('Discard the local draft and load the saved answers?'))){localStorage.removeItem(storageKey(record.lead_id));choose(String(record.lead_id),{reload:true});}};
  $('#sales-prospects-refresh').onclick=refresh;
- window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call')refresh();else{draft();if(dirty&&!stale)save();}});
+ window.BMTSalesCall={open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
+ window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call'){if(skipOpenRefresh){skipOpenRefresh=false;return;}refresh();}else{skipOpenRefresh=false;draft();if(dirty&&!stale)save();}});
  window.addEventListener('beforeunload',draft);if(location.hash==='#sales-call')refresh();
 })();

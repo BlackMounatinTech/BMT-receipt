@@ -68,8 +68,13 @@ def save_job(job_id, **fields):
 
 def public_job(job):
     details = json.loads(job['payload'])
+    with store.connect() as con:
+        lead=con.execute('SELECT booking_version FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
     return {**{k:job[k] for k in ('id','lead_id','state','zoom_url','event_url','error','busy')},
-            'start':details['start'],'host':details['host']['name']}
+            'start':details['start'],'host':details['host']['name'],
+            'booking_version':lead['booking_version'] if lead else None,
+            'confirmation_review_required':job['state']=='confirmation_failed',
+            'can_review_confirmation':job['state']=='confirmation_failed' or (job['state']=='sending_confirmation' and datetime.fromisoformat(job['updated_at'])<=datetime.now(timezone.utc)-timedelta(minutes=5))}
 
 
 def request_json(method, url, *, mutation=False, **kwargs):
@@ -133,7 +138,14 @@ class Providers:
             raise ProviderError('Calendar connection interrupted. Try again.')
         if response.status_code == 200:
             event = response.json()
+            if event.get('status')=='cancelled':
+                raise ValueError('This calendar invitation was canceled. Review the booking before continuing.')
         elif response.status_code == 404:
+            if datetime.fromisoformat(details['start'])<=datetime.now(timezone.utc):
+                raise ValueError('This appointment time has passed. Review the booking before creating an invitation.')
+            # The host may have become busy since Zoom was created. Existing
+            # deterministic events are recovered above without conflicting with themselves.
+            self.free(details)
             event = request_json('POST',url,mutation=True,headers=self.google_headers(),params={'sendUpdates':'none' if details.get('silent_invite') else 'all'},json={
                 'id':event_id,'summary':'Black Mountain Technologies call — '+details['company'],
                 'description':details['description']+'\n\nJoin Zoom: '+zoom_url+'\n\nTo reschedule, reply to the invitation.',
@@ -166,7 +178,7 @@ def correction_schema(con):
         state TEXT NOT NULL, busy INTEGER NOT NULL DEFAULT 0)""")
 
 
-def correct_email(lead_id, version, email, providers=None, sender=None):
+def correct_email(lead_id, version, email, providers=None, sender=None, *, reviewed_sent_mail=False):
     """Persist a recipient correction before synchronizing the existing invitation."""
     from crm_appointments import preview, send, messages_table
     email = email.strip() if isinstance(email,str) else ''
@@ -215,7 +227,7 @@ def correct_email(lead_id, version, email, providers=None, sender=None):
         with store.connect() as con:
             message=con.execute("SELECT state FROM crm_appointment_messages WHERE lead_id=? AND booking_version=? AND kind='confirmation'",(lead_id,version)).fetchone()
         if not message or message['state']!='sent':
-            send(lead_id,version,sender=sender,retry=True)
+            send(lead_id,version,sender=sender,retry=True,reviewed_sent_mail=reviewed_sent_mail)
         with store.connect() as con:
             con.execute("UPDATE crm_booking_corrections SET state='complete',busy=0 WHERE lead_id=?",(lead_id,))
         return dict(ok=True,version=version)
@@ -255,6 +267,12 @@ def create(lead_id, data):
             other = json.loads(row['payload'])
             if other['host']['id']==host['id'] and abs((datetime.fromisoformat(other['start'])-instant).total_seconds())<1800:
                 raise ValueError('That closer already has a CRM booking in this slot.')
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_sales_onboarding_jobs'").fetchone():
+            end=instant+timedelta(minutes=30)
+            for row in con.execute("SELECT payload FROM crm_sales_onboarding_jobs WHERE state!='abandoned'"):
+                other=json.loads(row['payload'])
+                if other['host']['id']==host['id'] and datetime.fromisoformat(other['start'])<end and datetime.fromisoformat(other['end'])>instant:
+                    raise ValueError('That closer already has an onboarding meeting in this slot.')
         for row in con.execute("SELECT call_start_utc FROM crm_leads WHERE status='Call booked' AND call_start_utc IS NOT NULL AND id NOT IN (SELECT lead_id FROM crm_booking_jobs WHERE state!='abandoned')"):
             if abs((datetime.fromisoformat(row['call_start_utc'])-instant).total_seconds())<1800:
                 raise ValueError('An existing CRM appointment occupies that slot. Choose a different time.')
@@ -277,7 +295,7 @@ def create(lead_id, data):
     return resume(job_id)
 
 
-def resume(job_id, provider=None, sender=None):
+def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
     with store.connect() as con:
         schema(con)
         con.execute('BEGIN IMMEDIATE')
@@ -285,13 +303,20 @@ def resume(job_id, provider=None, sender=None):
         if not job: raise ValueError('Booking not found.')
         if job['state']=='complete': return public_job(dict(job))
         if job['state']=='abandoned': raise ValueError('This draft was abandoned. Start a new booking.')
+        lead=con.execute('SELECT status FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
+        if not lead or lead['status'] in ('Won','Lost'):
+            raise ValueError('This company is closed. Review the existing meeting and delivery without reopening the sale.')
         if job['busy'] or job['state']=='review':
             raise ValueError('This booking needs provider review before another attempt. Check Zoom, Calendar and Sent mail.')
+        if job['state']=='confirmation_failed' and reviewed_sent_mail is not True:
+            return public_job({**dict(job),'error':'Check Sent mail and confirm this email was not delivered before retrying.'})
         con.execute('UPDATE crm_booking_jobs SET busy=1,error=NULL WHERE id=?',(job_id,))
     job = dict(job)
     details = json.loads(job['payload'])
     provider = provider or Providers()
     try:
+        if not job['zoom_id'] and datetime.fromisoformat(details['start'])<=datetime.now(timezone.utc):
+            raise ValueError('This appointment time has passed. Choose a future time before creating a meeting.')
         if not job['zoom_id']:
             provider.free(details)
             # A process crash after this point must not automatically create another Zoom meeting.
@@ -329,14 +354,39 @@ def resume(job_id, provider=None, sender=None):
         with store.connect() as con:
             sent = con.execute('SELECT confirmation_sent_at FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()[0]
         if not sent:
-            send(job['lead_id'],version,sender=sender,retry=True)
+            send(job['lead_id'],version,sender=sender,retry=True,reviewed_sent_mail=reviewed_sent_mail)
         save_job(job_id,state='complete',busy=0,error=None)
     except Exception as exc:
         current = get_job(job_id)
-        state = 'review' if isinstance(exc,ProviderError) and exc.uncertain and current['state']=='creating_zoom' else 'failed'
+        uncertain_zoom=current['state']=='creating_zoom' and not (isinstance(exc,ProviderError) and not exc.uncertain)
+        state = 'review' if uncertain_zoom else 'failed'
         if current['state']=='sending_confirmation': state='confirmation_failed'
         safe = str(exc) if isinstance(exc,(ValueError,store.Conflict)) else 'Booking interrupted. Check the provider connection.'
         save_job(job_id,state=state,busy=0,error=safe)
+    return public_job(get_job(job_id))
+
+
+def review_confirmation(job_id, payload):
+    """Reconcile an email attempt after an explicit operator check; never send."""
+    from crm_appointments import review_delivery, messages_table
+    if not isinstance(payload,dict) or type(payload.get('version')) is not int:
+        raise ValueError('Reopen the booking before reviewing its confirmation.')
+    with store.connect() as con:
+        schema(con);con.execute('BEGIN IMMEDIATE')
+        job=con.execute('SELECT * FROM crm_booking_jobs WHERE id=?',(job_id,)).fetchone()
+        if not job or job['state'] not in ('confirmation_failed','sending_confirmation') or not job['event_id'] or not job['zoom_id']:
+            raise ValueError('Choose a booking whose meeting exists and confirmation needs review.')
+        if job['busy'] and datetime.fromisoformat(job['updated_at'])>datetime.now(timezone.utc)-timedelta(minutes=5):
+            raise ValueError('This booking may still be processing. Wait five minutes before reviewing it.')
+        messages_table(con)
+        message=con.execute("SELECT 1 FROM crm_appointment_messages WHERE lead_id=? AND booking_version=? AND kind='confirmation'",(job['lead_id'],payload['version'])).fetchone()
+        # A crash can occur after the job enters sending_confirmation but before
+        # the durable email claim. With no claim, SMTP was never contacted.
+        if not message and payload.get('delivered') is False:
+            con.execute("INSERT INTO crm_appointment_messages VALUES(?,?,'confirmation','failed',NULL,?)",(job['lead_id'],payload['version'],job['updated_at']))
+        result=review_delivery(job['lead_id'],payload['version'],'confirmation',payload.get('delivered'),payload.get('proof'),_con=con)
+        con.execute('UPDATE crm_booking_jobs SET state=?,busy=0,error=?,updated_at=? WHERE id=?',
+                    ('complete' if result['delivered'] else 'confirmation_failed',None if result['delivered'] else 'Sent mail reviewed: confirmation not delivered. Review before retrying.',store.now(),job_id))
     return public_job(get_job(job_id))
 
 

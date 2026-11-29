@@ -15,8 +15,9 @@ const OutreachList = (() => {
     return date ? new Intl.DateTimeFormat('en-US', {timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(date+'T12:00:00Z')) : 'Date not recorded';
   }
   function select(rows, {platform='',status='',from='',to='',sort='activity'}={}) {
+    const canonical=value=>({'Instagram':'Instagram DM','Facebook':'Facebook DM','Skool':'Skool DM','Website contact form':'Website form'}[value]||value);
     const contacted=l=>l.last_dm_contacted_at||l.last_contacted_at;
-    const result=rows.filter(l=>(!platform || (platform==='unknown' ? !l.contact_method : l.contact_method===platform)) && (!status || l.status===status) && (!from || day(contacted(l))>=from) && (!to || (day(contacted(l)) && day(contacted(l))<=to)));
+    const result=rows.filter(l=>(!platform || (platform==='unknown' ? !l.contact_method : canonical(l.contact_method)===canonical(platform))) && (!status || l.status===status) && (!from || day(contacted(l))>=from) && (!to || (day(contacted(l)) && day(contacted(l))<=to)));
     result.sort((a,b)=>{
       const name=()=>a.company.localeCompare(b.company) || a.id-b.id;
       if(sort==='company') return name();
@@ -46,6 +47,7 @@ const OutreachList = (() => {
     if(view==='all')return true;
     if(view==='old')return !!l.outreach_archived;
     if(view==='dm')return handoffListId(l)==='dm-leads';
+    if(view==='warm')return handoffListId(l)==='warm-leads';
     if(view==='replies')return l.conversation_state!=='Closed' && (l.new_reply||l.has_human_reply||l.outreach_followup||['Needs reply','Needs review'].includes(l.conversation_state));
     if(view==='Waiting on them')return l.conversation_state==='Waiting on them'&&!l.outreach_archived&&!l.has_human_reply&&!l.dm_call_handoff;
     return l.conversation_state===view;

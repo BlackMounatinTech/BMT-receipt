@@ -23,13 +23,18 @@ def schema(con):
  con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_onboarding_jobs (
   lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id),id TEXT NOT NULL,payload TEXT NOT NULL,state TEXT NOT NULL,
   busy INTEGER NOT NULL DEFAULT 0,zoom_id TEXT,zoom_url TEXT,event_id TEXT,event_url TEXT,error TEXT,updated_at TEXT NOT NULL)''')
+ con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_onboarding_history (
+  job_id TEXT PRIMARY KEY,lead_id INTEGER NOT NULL REFERENCES crm_leads(id),payload TEXT NOT NULL,
+  state TEXT NOT NULL,error TEXT,archived_at TEXT NOT NULL)''')
 
 def eligible(con,lid):
  from crm_sales_call import is_sales_test
  l=con.execute('SELECT * FROM crm_leads WHERE id=?',(lid,)).fetchone()
  if not l:raise LookupError('Company not found.')
- if not is_sales_test(dict(l)) and (l['is_test'] or l['status'] not in ('Call booked','Won') or not l['call_start_utc']):raise ValueError('Choose a booked prospect or their customer record.')
- return dict(l)
+ lead=dict(l);lead['call_start_utc']=store.appointment_start(lead)
+ if not is_sales_test(lead) and (l['is_test'] or l['status'] not in ('Call booked','Won')):raise ValueError('Choose a booked prospect or their customer record.')
+ if not is_sales_test(lead) and not lead['call_start_utc']:raise ValueError('The saved sales meeting date, time and time zone are incomplete. Correct the historical appointment on the company record before continuing the close.')
+ return lead
 
 def prospect_zone(lead):
  from crm_appointments import ZONES
@@ -38,15 +43,22 @@ def prospect_zone(lead):
  return next((label for label,iana in {**ZONES,'Vancouver':'Etc/GMT+7'}.items() if iana==zone),None) or (lead.get('call_zone') if lead.get('call_zone') in [*ZONES,'Vancouver'] else '')
 
 def documents(con,lid):
+ import crm_customers
+ crm_customers.schema(con)
  docs=[dict(x) for x in con.execute('SELECT * FROM crm_sales_documents WHERE lead_id=? ORDER BY kind',(lid,))]
  if not any(d['kind']=='Contract' for d in docs) and DEFAULT_CONTRACT.is_file():
   from crm_sales_contract import prepare,meeting_day
-  lead=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(lid,)).fetchone())
+  lead=eligible(con,lid)
   docs.append(dict(lead_id=lid,kind='Contract',filename=DEFAULT_CONTRACT.name,body=prepare(DEFAULT_CONTRACT.read_bytes(),meeting_day(lead)),updated_at='',default=True))
+ signed=con.execute("SELECT * FROM crm_customer_documents WHERE lead_id=? AND kind='Signed contract' ORDER BY id DESC LIMIT 1",(lid,)).fetchone()
+ if signed and crm_customers.contract_status(con,lid)=='Signed':
+  docs=[d for d in docs if d['kind']!='Contract']
+  docs.append(dict(lead_id=lid,kind='Contract',filename=signed['filename'],mime=signed['mime'],body=signed['body'],updated_at=signed['created_at'],signed=True))
  return sorted(docs,key=lambda d:d['kind'])
 
 def read(lid):
  from crm_booking import hosts
+ import crm_customers
  with store.connect() as con:
   schema(con);l=eligible(con,lid);r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   data=json.loads(r['data']) if r else {};data.setdefault('email',l['email']);data['zone']=prospect_zone(l);data.setdefault('host_id','michael')
@@ -56,9 +68,10 @@ def read(lid):
   meeting=None
   if job and job['state']=='complete':data['zone']=json.loads(job['payload'])['zone']
   if job:
-   meeting={k:job[k] for k in ('state','zoom_url','event_url','error','busy')};meeting.update(json.loads(job['payload']))
+   meeting={k:job[k] for k in ('id','state','zoom_url','event_url','error','busy')};meeting.update(json.loads(job['payload']))
+   meeting['can_abandon']=job['state']=='failed' and not job['busy'] and not job['zoom_id'] and not job['event_id']
   messages=[dict(x) for x in con.execute('SELECT kind,state,updated_at FROM crm_sales_messages WHERE lead_id=? ORDER BY updated_at',(lid,))]
-  return dict(is_test=bool(l['is_test']),lead_id=lid,company=l['company'],contact=l['contact'],customer=l['status']=='Won',data=data,
+  return dict(is_test=bool(l['is_test']),lead_id=lid,company=l['company'],contact=l['contact'],customer=l['status']=='Won',data=data,contract_status=crm_customers.contract_status(con,lid),
    revision=r['revision'] if r else 0,documents=docs,meeting=meeting,messages=messages,hosts=hosts())
 
 def save(lid,p):
@@ -89,6 +102,7 @@ def save(lid,p):
 def sync_documents(con,lid):
  if con.execute("SELECT status FROM crm_leads WHERE id=?",(lid,)).fetchone()[0]!='Won':return
  for doc in documents(con,lid):
+  if doc.get('signed'):continue  # It is already an explicitly signed customer document.
   kind='Invoice' if doc['kind']=='Receipt' else 'Contract'
   if not con.execute('SELECT 1 FROM crm_customer_documents WHERE lead_id=? AND kind=? AND filename=? AND body=?',(lid,kind,doc['filename'],doc['body'])).fetchone():
    con.execute('INSERT INTO crm_customer_documents(lead_id,kind,filename,mime,body,created_at) VALUES(?,?,?,?,?,?)',(lid,kind,doc['filename'],'application/pdf',doc['body'],store.now()))
@@ -132,11 +146,13 @@ def confirm_payment(lid,p):
   if data.get('payment_plan') not in PAYMENT_LINKS or not data.get('payment_reference'):raise ValueError('Save the payment option and Stripe payment reference first.')
   # Customer promotion and payment confirmation share one transaction.
   old=con.execute('SELECT * FROM crm_customer_profiles WHERE lead_id=?',(lid,)).fetchone();profile=json.loads(old['data']) if old else {}
+  if old:crm_customers.record_results(con,lid,profile,old['revision'],old['updated_at'])
   stamp=store.now();profile.update(payment_plan=data['payment_plan'],payment_url=PAYMENT_LINKS[data['payment_plan']],payment_reference=data['payment_reference'],paid_at=datetime.now(ZoneInfo('Etc/GMT+7')).date().isoformat())
-  profile['notes']=(profile.get('notes','')+'\nPayment checked in Stripe by operator. Contract awaiting signature.').strip()
+  profile.setdefault('contract_status',crm_customers.contract_status(con,lid,profile))
+  profile['notes']=(profile.get('notes','')+'\nPayment checked in Stripe by operator.').strip()
   con.execute('INSERT OR REPLACE INTO crm_customer_profiles VALUES(?,?,?,?)',(lid,json.dumps(profile),(old['revision'] if old else 0)+1,stamp))
   con.execute("UPDATE crm_leads SET status='Won',email=?,updated_at=?,revision=revision+1 WHERE id=?",(data.get('email',l['email']),stamp,lid))
-  con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lid,'Michael','Payment confirmed by operator in Stripe: '+data['payment_plan']+'. Customer created; contract awaiting signature.',stamp))
+  con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lid,'Michael','Payment confirmed by operator in Stripe: '+data['payment_plan']+'. Customer created. Contract status: '+profile['contract_status']+'.',stamp))
   sync_documents(con,lid)
   data['payment_confirmed']=stamp
   con.execute('UPDATE crm_sales_close SET data=?,revision=revision+1,updated_at=? WHERE lead_id=?',(json.dumps(data),stamp,lid))
@@ -145,7 +161,7 @@ def confirm_payment(lid,p):
 def read_after_commit(con,lid):
  con.commit();return read(lid)
 
-def preview(lid,kind):
+def preview(lid,kind,*,include_documents=False):
  if kind not in ('payment','package','test'):raise ValueError('Choose the email type.')
  current=read(lid);d=current['data'];to=d.get('email','')
  if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',to):raise ValueError('Save a valid recipient email first.')
@@ -155,7 +171,9 @@ def preview(lid,kind):
   subject='TEST — BMT contract and onboarding email'
   body='Hey Michael,\n\nThis is a Sales Call test email. No payment has been received and no meeting has been booked.\n\nThe attached agreement includes your typed BMT e-signature and the test meeting date. The client fields, client signature, and client date remain blank.\n\nIn a real close, this package also includes the actual Stripe receipt and the agreed onboarding date, time, and Zoom link. The receipt is added after payment.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
   digest=hashlib.sha256((to+subject+body).encode()+doc['body']).hexdigest()
-  return dict(to=SENDER,sender=SENDER,subject=subject,body=body,attachments=[{'kind':'Contract','filename':doc['filename']}],digest=digest)
+  result=dict(to=SENDER,sender=SENDER,subject=subject,body=body,attachments=[{'kind':'Contract','filename':doc['filename']}],digest=digest)
+  if include_documents:result['_documents']=[doc]
+  return result
  plan=d.get('payment_plan');amount=1500 if plan=='50% deposit' else 3000
  if plan not in PAYMENT_LINKS:raise ValueError('Choose and save the payment option first.')
  name=current['contact'] or 'there';docs=[]
@@ -171,10 +189,15 @@ def preview(lid,kind):
   when=datetime.fromisoformat(meeting['start']).astimezone(ZoneInfo(meeting['timezone']))
   stamp=when.strftime('%A, %B %-d, %Y at %-I:%M %p')+' ('+meeting['zone']+' time)'
   subject='Your BMT receipt, contract and onboarding call'
-  body=f'Hey {name},\n\nThank you for your business. We received your ${amount:,} USD payment for {current["company"]}. Your payment receipt and advertising agreement are attached.\n\nPlease complete and sign the agreement, then reply to this email with the signed copy.\n\nOur onboarding call is on {stamp}.\nLength: 20 minutes.\n\nAt the time of our meeting, click this Zoom link to join:\n{meeting["zoom_url"]}\n\nWe will connect your accounts, confirm the projects and areas to advertise, and collect what we need to create and launch your ads.\n\nTo prepare, be on your computer, logged into Meta Business Suite, with access to your Facebook Page, Instagram account, ad account and verification device. Have your best project photos and videos ready. You will log in yourself and grant access during the call.\n\nPlease reply “confirm” so we know you received this. If you need to change the time, reply to this email.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
- signature=json.dumps([to,subject,body,[(x['kind'],hashlib.sha256(x['body']).hexdigest()) for x in docs]],sort_keys=True)
+  signature_request=('Your signed agreement is attached for your records.' if any(x.get('signed') for x in docs) else
+   'Our agreement is recorded as signed. The attached agreement is for reference.' if current['contract_status']=='Signed' else
+   'Please complete and sign the agreement, then reply to this email with the signed copy.')
+  body=f'Hey {name},\n\nThank you for your business. We received your ${amount:,} USD payment for {current["company"]}. Your payment receipt and advertising agreement are attached.\n\n{signature_request}\n\nOur onboarding call is on {stamp}.\nLength: 20 minutes.\n\nAt the time of our meeting, click this Zoom link to join:\n{meeting["zoom_url"]}\n\nWe will connect your accounts, confirm the projects and areas to advertise, and collect what we need to create and launch your ads.\n\nTo prepare, be on your computer, logged into Meta Business Suite, with access to your Facebook Page, Instagram account, ad account and verification device. Have your best project photos and videos ready. You will log in yourself and grant access during the call.\n\nPlease reply “confirm” so we know you received this. If you need to change the time, reply to this email.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
+ signature=json.dumps([to,subject,body,[(x['kind'],x['filename'],hashlib.sha256(x['body']).hexdigest()) for x in docs]],sort_keys=True)
  digest=hashlib.sha256(signature.encode()).hexdigest()
- return dict(to=to,sender=SENDER,subject=subject,body=body,attachments=[{'kind':x['kind'],'filename':x['filename']} for x in docs],digest=digest)
+ result=dict(to=to,sender=SENDER,subject=subject,body=body,attachments=[{'kind':x['kind'],'filename':x['filename']} for x in docs],digest=digest)
+ if include_documents:result['_documents']=docs
+ return result
 
 def send(lid,kind,p,sender=None):
  if not isinstance(p,dict):raise ValueError('Review the email before sending.')
@@ -186,7 +209,9 @@ def send(lid,kind,p,sender=None):
   sender=send_email
  with store.connect() as con:
   schema(con);con.execute('BEGIN IMMEDIATE')
-  if preview(lid,kind)['digest']!=m['digest']:raise store.Conflict('The email changed. Preview it again.')
+  approved=preview(lid,kind,include_documents=True)
+  if approved['digest']!=m['digest']:raise store.Conflict('The email changed. Preview it again.')
+  attachment_documents=approved['_documents']
   if con.execute("SELECT 1 FROM crm_sales_messages WHERE lead_id=? AND kind=? AND state='sending'",(lid,kind)).fetchone():raise ValueError('A send is unresolved. Check Sent mail before trying again.')
   r=con.execute('SELECT state FROM crm_sales_messages WHERE lead_id=? AND kind=? AND digest=?',(lid,kind,m['digest'])).fetchone()
   if r and (r['state']=='sent' or p.get('reviewed_sent_mail') is not True):raise ValueError('Already sent or attempted. Check Sent mail before explicitly retrying.')
@@ -194,8 +219,8 @@ def send(lid,kind,p,sender=None):
  try:
   attachments=[]
   with tempfile.TemporaryDirectory() as tmp:
-   for item in m['attachments']:
-    doc=document(lid,item['kind']);path=Path(tmp)/(item['kind'].lower()+'-'+doc['filename']);path.write_bytes(doc['body']);attachments.append(path)
+   for doc in attachment_documents:
+    path=Path(tmp)/(doc['kind'].lower()+'-'+doc['filename']);path.write_bytes(doc['body']);attachments.append(path)
    result=sender(m['to'],m['subject'],m['body'],attachments=attachments)
   ok=bool(result.get('ok'))
  except Exception:ok=False
@@ -221,7 +246,13 @@ def book(lid,p,provider=None):
  end=(instant+timedelta(minutes=20)).isoformat(timespec='seconds');tz='Etc/GMT+7' if d['zone']=='Vancouver' else ZONES[d['zone']]
  details=dict(company=current['company'],contact=current['contact'],email=d['email'],host=host,start=start,end=end,duration=20,zone=d['zone'],timezone=tz,silent_invite=True,description='A 20-minute onboarding call with Black Mountain Technologies to connect advertising accounts and prepare campaign launch.')
  with store.connect() as con:
-  schema(con);con.execute('BEGIN IMMEDIATE');job=con.execute('SELECT * FROM crm_sales_onboarding_jobs WHERE lead_id=?',(lid,)).fetchone()
+  schema(con);con.execute('BEGIN IMMEDIATE');fresh=eligible(con,lid)
+  saved=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
+  if not saved or saved['revision']!=p['revision']:raise store.Conflict('The onboarding details changed. Save and review them before booking.')
+  if fresh['status']!='Won' or not json.loads(saved['data']).get('payment_confirmed'):raise ValueError('Confirm the received payment first.')
+  if prospect_zone(fresh) and prospect_zone(fresh)!=d['zone']:raise store.Conflict('The company time zone changed. Reload and review the onboarding time.')
+  job=con.execute('SELECT * FROM crm_sales_onboarding_jobs WHERE lead_id=?',(lid,)).fetchone()
+  if job and job['state']=='abandoned':job=None
   if job:
    if job['state']=='complete':
     if json.loads(job['payload'])!=details:raise ValueError('Onboarding is already booked. Review the existing meeting before rescheduling.')
@@ -230,25 +261,41 @@ def book(lid,p,provider=None):
    if json.loads(job['payload'])!=details:raise ValueError('A booking attempt exists for the saved time. Restore those details to resume it.')
    con.execute('UPDATE crm_sales_onboarding_jobs SET busy=1 WHERE lead_id=?',(lid,));job=dict(job)
   else:
-   reserved=[json.loads(x['payload']) for x in con.execute('SELECT payload FROM crm_sales_onboarding_jobs')]
+   reserved=[json.loads(x['payload']) for x in con.execute("SELECT payload FROM crm_sales_onboarding_jobs WHERE state!='abandoned'")]
    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_booking_jobs'").fetchone():
     reserved += [json.loads(x['payload']) for x in con.execute("SELECT payload FROM crm_booking_jobs WHERE state!='abandoned'")]
    if any(x['host']['id']==host['id'] and x['start']<end and x['end']>start for x in reserved):raise ValueError('This host already has a CRM meeting at that time.')
    job=dict(lead_id=lid,id=uuid.uuid4().hex,payload=json.dumps(details),state='pending',busy=1,zoom_id=None,zoom_url=None,event_id=None,event_url=None)
-   con.execute("INSERT INTO crm_sales_onboarding_jobs(lead_id,id,payload,state,busy,updated_at) VALUES(?,?,?,'pending',1,?)",(lid,job['id'],job['payload'],store.now()))
+   con.execute("INSERT OR REPLACE INTO crm_sales_onboarding_jobs(lead_id,id,payload,state,busy,updated_at) VALUES(?,?,?,'pending',1,?)",(lid,job['id'],job['payload'],store.now()))
  def update(**values):
   with store.connect() as con:con.execute('UPDATE crm_sales_onboarding_jobs SET '+','.join(k+'=?' for k in values)+',updated_at=? WHERE lead_id=?',(*values.values(),store.now(),lid))
   job.update(values)
  provider=provider or Providers()
  try:
+  if not job['event_id']:provider.free(details)
   if not job['zoom_id']:
-   provider.free(details);update(state='creating_zoom');zid,url=provider.zoom(details);update(zoom_id=zid,zoom_url=url,state='zoom_created')
+   update(state='creating_zoom');zid,url=provider.zoom(details);update(zoom_id=zid,zoom_url=url,state='zoom_created')
   if not job['event_id']:
    update(state='creating_calendar');eid,url=provider.calendar(details,job['id'],job['zoom_url']);update(event_id=eid,event_url=url,state='calendar_created')
   update(state='complete',busy=0,error=None)
  except Exception as e:
-  state='review' if isinstance(e,ProviderError) and e.uncertain else 'failed'
+  uncertain_zoom=job['state']=='creating_zoom' and not (isinstance(e,ProviderError) and not e.uncertain)
+  state='review' if uncertain_zoom or (isinstance(e,ProviderError) and e.uncertain) else 'failed'
   update(state=state,busy=0,error=str(e) if isinstance(e,ValueError) else 'Booking failed. Check Zoom and Calendar.')
+ return read(lid)
+
+def abandon_booking(lid,p):
+ """Release only a failed draft known to have no provider artifacts."""
+ if not isinstance(p,dict) or type(p.get('revision')) is not int:raise ValueError('Reload the close details before releasing this draft.')
+ with store.connect() as con:
+  schema(con);con.execute('BEGIN IMMEDIATE');eligible(con,lid)
+  record=con.execute('SELECT revision FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
+  if not record or record['revision']!=p['revision']:raise store.Conflict('The close details changed. Reload before releasing the draft.')
+  job=con.execute('SELECT * FROM crm_sales_onboarding_jobs WHERE lead_id=?',(lid,)).fetchone()
+  if not job or job['state']!='failed' or job['busy'] or job['zoom_id'] or job['event_id']:raise ValueError('This attempt may have created a meeting. Review Zoom and Calendar before making changes.')
+  if p.get('job_id') and p['job_id']!=job['id']:raise store.Conflict('This is a different booking attempt. Reload before releasing it.')
+  con.execute('INSERT OR IGNORE INTO crm_sales_onboarding_history VALUES(?,?,?,?,?,?)',(job['id'],lid,job['payload'],'abandoned',job['error'],store.now()))
+  con.execute("UPDATE crm_sales_onboarding_jobs SET state='abandoned',updated_at=? WHERE lead_id=?",(store.now(),lid))
  return read(lid)
 
 def appointments():

@@ -16,12 +16,15 @@ DESCRIPTIONS={
  'sunday':'Published Sunday hours, converted to your time. Earliest opening first.'}
 
 def kind_for(list_id):
-    return list_id[9:] if list_id.startswith('schedule:') and list_id[9:] in NAMES else None
+    return list_id[9:] if list_id.startswith('schedule:') and list_id[9:] in (*NAMES,'research') else None
 
 def source_list(con,list_id,lead_id):
     if not list_id or not list_id.startswith('schedule:'):return list_id
     if not kind_for(list_id):raise ValueError('Choose a calling list.')
     row=con.execute('SELECT list_id FROM crm_call_items WHERE lead_id=? ORDER BY called_at DESC,position,list_id LIMIT 1',(lead_id,)).fetchone()
+    if not row and list_id=='schedule:research':
+        from crm_calling import ensure_manual_membership
+        return ensure_manual_membership(con,lead_id)
     if not row:raise ValueError('This lead is not in an imported calling list.')
     return row['list_id']
 
@@ -38,17 +41,39 @@ def history(con,rows):
         row['last_call_outcome']=event['outcome'] if event else None
     return rows
 
-def imported():
+def imported(include_unassigned=False):
     from crm_calling import schema
     with store.connect() as con:
         schema(con)
+        membership="(l.stage='Cold' OR EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id NOT IN ('dm-leads','warm-leads')))" if include_unassigned else "EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id NOT IN ('dm-leads','warm-leads'))"
         rows=[dict(r) for r in con.execute('''SELECT l.*,
             EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
                    WHERE pi.lead_id=l.id AND pl.priority_schedule='saturday') AS saturday_priority,
             COALESCE(n.text,(SELECT SUBSTR(text,INSTR(text,CHAR(10))+1) FROM crm_notes WHERE lead_id=l.id AND text LIKE 'Phone: %' AND INSTR(text,CHAR(10))>0 ORDER BY id DESC LIMIT 1),'') AS call_notes,COALESCE(n.version,0) AS note_version
             FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id
-            WHERE NOT EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id) AND EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id NOT IN ('dm-leads','warm-leads'))''')]
+            WHERE l.is_test=0 AND l.stage NOT IN ('Outreach','Archived','Test')
+            AND l.status NOT IN ('Won','Lost','Call booked')
+            AND NOT EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id)
+            AND NOT EXISTS(SELECT 1 FROM crm_call_items h WHERE h.lead_id=l.id AND h.list_id IN ('dm-leads','warm-leads'))
+            AND '''+membership)]
         return history(con,rows)
+
+
+def research_items():
+    from crm_research import researched_hours
+    result=[]
+    for lead in imported(include_unassigned=True):
+        if lead.get('last_called_at'):continue
+        try:
+            zone=lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),'')
+            ZoneInfo(zone)
+            known=researched_hours(json.loads(lead.get('business_hours') or '{}'),require_weekly=True)
+        except (ValueError,TypeError,KeyError):known=False
+        if not zone or not known:
+            result.append(dict(lead,outcome=None,called_at=None,research_needed=True))
+    result.sort(key=lambda lead:(lead['created_at'],lead['id']),reverse=True)
+    for index,lead in enumerate(result):lead['position']=index
+    return result
 
 def windows(lead,target):
     try:
@@ -100,7 +125,7 @@ def select(kind,rows,instant=None):
         target=today+timedelta(days=(7-today.weekday())%7 if today.weekday()>4 else 0)
     picked=[]
     for lead in rows:
-        if lead.get('last_called_at') or lead.get('is_test'):
+        if lead.get('last_called_at') or lead.get('is_test') or lead.get('status') in ('Won','Lost','Call booked') or lead.get('stage') in ('Outreach','Archived','Test'):
             continue
         periods=windows(lead,target)
         try:
@@ -129,4 +154,4 @@ def lists():
             kind=kind,description=DESCRIPTIONS[kind],scheduled=True))
     return result
 
-def items(list_id):return select(kind_for(list_id),imported())
+def items(list_id):return research_items() if kind_for(list_id)=='research' else select(kind_for(list_id),imported())

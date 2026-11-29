@@ -2,6 +2,7 @@
 (() => {
   let listId = localStorage.getItem('bmt-call-list') || '', queue = [], position = 0;
   let bookingReturn='calling';
+  let listTicket=0;
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
@@ -71,7 +72,9 @@
     }
   }
   async function refreshLists({restart=false}={}) {
+    const ticket=++listTicket;
     const [data, pending] = await Promise.all([api('/api/calling/lists'),api('/api/booking/jobs')]);
+    if(ticket!==listTicket)return;
     jobs = pending.jobs;
     const select = $('#call-list'); select.replaceChildren(new Option('Choose a list',''));
     const visibleLists=data.lists.filter(l=>l.scheduled);
@@ -81,7 +84,9 @@
     $('#call-list-description').textContent=visibleLists.find(l=>l.id===listId)?.description||'';
     if (listId) {
       const oldId = restart ? null : current()?.id || Number(localStorage.getItem('bmt-call-position:'+listId));
-      queue = (await api('/api/calling/lists/'+listId)).leads;
+      const loaded=(await api('/api/calling/lists/'+listId)).leads;
+      if(ticket!==listTicket)return;
+      queue=loaded;
       const found = queue.findIndex(l => l.id===oldId);
       position = found >= 0 ? found : Math.max(0,queue.findIndex(l => !l.outcome && !['Won','Lost','Call booked'].includes(l.status)));
       localStorage.setItem('bmt-call-list',listId);
@@ -111,6 +116,10 @@
     try{await api(`/api/calling/leads/${lead.id}/timezone`,{method:'POST',body:JSON.stringify({zone})});lead.lead_timezone=zone;updateCompanyClock();}
     catch(e){$('#company-zone').value=BMTLeadTime.zoneFor(lead);error('call-error',e.message);}
     finally{$('#company-zone').disabled=false;}
+  };
+  $('#call-edit-hours').onclick=async()=>{
+    if(!current()||callBusy||!await canLeave())return;
+    await window.BMTResearch.open(current(),async()=>{await refreshLists();});
   };
   setInterval(()=>{if(!document.hidden&&current())updateCompanyClock();},15000);
   function renderCard() {
@@ -207,6 +216,7 @@
         const zone=BMTLeadTime.labels[lead.call_zone]||BMTLeadTime.zoneFor(lead);
         if(zone)card.append(el('p','booking-hint','Their time: '+new Intl.DateTimeFormat('en-US',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.call_start_utc))+' · '+(lead.call_zone||zone)+' · 30 minutes'));
         const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(lead);actions.append(details);
+        const sales=el('button','','Open sales call');sales.type='button';sales.onclick=()=>window.BMTSalesCall.open(lead.id);actions.append(sales);
         const job=jobFor(lead);
         if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
         const email=el('button','','Edit email / resend');email.type='button';email.onclick=()=>openEmail(lead);actions.append(email);
@@ -248,14 +258,14 @@
   $('#refresh-called').onclick=refreshCalled;$('#called-search').oninput=renderCalled;$('#called-outcome').onchange=renderCalled;
   async function route() {
     const target=location.hash.slice(1);
-    if(!await canLeave()){page('calling');return;}
+    if(!await canLeave()){if(globalThis.history?.replaceState)history.replaceState(null,'','#calling');else location.hash='calling';page('calling');return;}
     if(target==='calling') {
       page('calling');try{await refreshLists();}catch(e){error('call-error',e.message);}
     } else if(target==='called'){page('called');await refreshCalled();}
     else if(target==='booked'){page('booked');await refreshBooked();}
     else if(target==='booking' && bookingLead) page('booking');
     else if(target==='booking'){location.hash='calling';}
-    else {$('#calling-page').hidden=true;$('#called-page').hidden=true;$('#booked-page').hidden=true;$('#booking-page').hidden=true;$('#nav-calling').classList.remove('active');$('#nav-called').classList.remove('active');$('#nav-booked').classList.remove('active');showPage(['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures'].includes(target)?target:'prospects');}
+    else {$('#calling-page').hidden=true;$('#called-page').hidden=true;$('#booked-page').hidden=true;$('#booking-page').hidden=true;$('#nav-calling').classList.remove('active');$('#nav-called').classList.remove('active');$('#nav-booked').classList.remove('active');}
   }
   window.addEventListener('hashchange',route);
 
@@ -270,8 +280,8 @@
       const data=new FormData(importForm);data.set('commit',String(importReady));
       const response=await fetch('/api/calling/import',{method:'POST',headers:{'X-CSRF-Token':$('meta[name=csrf]').content},body:data});
       const result=await response.json();if(!response.ok)throw Error(result.error||'Could not import.');
-      if(importReady){listId=result.list_id;queue=[];await load();await refreshLists();importDialog.close();}
-      else {$('#import-preview').textContent=`${result.total} callable leads: ${result.new} new, ${result.existing} existing contacts reused. ${result.duplicates} duplicate rows and ${result.excluded} closed/booked contacts skipped.`;importReady=true;$('#import-submit').textContent='Import & start calling';}
+      if(importReady){listId='schedule:research';queue=[];await load();await refreshLists();importDialog.close();location.hash='calling';}
+      else {$('#import-preview').textContent=`${result.total} callable leads: ${result.new} new, ${result.existing} existing contacts reused. ${result.duplicates} duplicate rows and ${result.excluded} closed/booked contacts skipped.`;importReady=true;$('#import-submit').textContent='Import leads';}
     } catch(e){error('import-error',e.message);}
     finally{callBusy=false;$('#import-submit').disabled=false;}
   };
@@ -346,20 +356,19 @@
       $('#create-booking').disabled=!c.ready;location.hash='booking';page('booking');previewTime();
     }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
-  window.BMTBooking={open:openBooking};
+  async function pendingBooking(leadId){jobs=(await api('/api/booking/jobs')).jobs;return jobs.find(j=>j.lead_id===leadId)||null;}
+  async function reviewBooking(lead,returnTo='calling'){
+    if(callBusy)return;const job=await pendingBooking(lead.id);if(!job)throw Error('No unfinished booking was found. Refresh this company and try again.');
+    bookingLead=lead;bookingReturn=returnTo;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');
+  }
+  window.BMTBooking={open:openBooking,pending:pendingBooking,review:reviewBooking};
   $('#call-book').onclick=async()=>{if(!callBusy&&await canLeave())await openBooking(current(),$('#call-note').value);};
   document.addEventListener('crm-call-counts-refresh',refreshCounts);
   function previewTime(){
     const d=bf('date').value,t=bf('time').value,z=bf('zone').value;
     if(!d||!t||!z){$('#booking-time-preview').textContent='';return;}
-    const zones={'Eastern':'America/New_York','Central':'America/Chicago','Mountain':'America/Denver','Pacific (US)':'America/Los_Angeles','Arizona':'America/Phoenix','Vancouver':'Etc/GMT+7'};
-    const nominal=new Date(d+'T'+t+':00Z');let utc=nominal;
-    for(let i=0;i<3;i++){
-      const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zones[z],year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(utc).map(p=>[p.type,p.value]));
-      const shown=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute);
-      utc=new Date(utc.getTime()+nominal.getTime()-shown);
-    }
-    $('#booking-time-preview').textContent=`Their time: ${d} ${t} ${z} · Your time: `+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(utc)+' Vancouver';
+    try{const utc=BMTSalesTime.instant(d,t,z);$('#booking-time-preview').textContent=`Their time: ${d} ${t} ${z} · Your time: `+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(utc)+' Vancouver';}
+    catch(e){$('#booking-time-preview').textContent=e.message;}
   }
   bookingForm.oninput=e=>{previewTime();if(e.target.name==='note'&&bookingLead){$('#call-note').value=bf('note').value;rememberDraft(bookingLead,bf('note').value);}};
   $('#booking-edit-email').onclick=async()=>{
@@ -372,9 +381,11 @@
     $('#booking-result-state').textContent=job.state==='complete'?'Zoom created · Google Calendar invitation sent · BMT confirmation sent.':job.error||'Booking in progress. Check the provider before retrying.';
     for(const [id,url]of[['booking-zoom',job.zoom_url],['booking-calendar',job.event_url]]){$('#'+id).hidden=!url;if(url)$('#'+id).href=url;}
     $('#booking-edit-email').hidden=job.state!=='complete';
+    $('#booking-review-delivered').hidden=!job.can_review_confirmation;
+    $('#booking-review-not-delivered').hidden=!job.can_review_confirmation;
     $('#booking-retry').hidden=job.state==='complete'||job.state==='review'||!!job.busy;
     $('#booking-abandon').hidden=job.state!=='failed'||!!job.zoom_url||!!job.busy;
-    $('#booking-next').textContent=bookingReturn==='followups'?'Back to follow-ups':job.state==='complete'?'Next lead →':'Back to calling';
+    $('#booking-next').textContent=bookingReturn!=='calling'?'Back to '+bookingReturn.replace('prospects','active prospects'):job.state==='complete'?'Next lead →':'Back to calling';
   }
   bookingForm.onsubmit=async e=>{
     e.preventDefault();if(callBusy)return;callBusy=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
@@ -387,10 +398,33 @@
   };
   $('#resume-booking').onclick=()=>{bookingLead=current();$('#booking-company').textContent=bookingLead.company;showResult(jobFor(bookingLead));location.hash='booking';page('booking');};
   $('#booking-retry').onclick=async()=>{
-    if(callBusy)return;callBusy=true;$('#booking-retry').disabled=true;
-    try{showResult(await api(`/api/booking/jobs/${currentJob.id}/resume`,{method:'POST',body:'{}'}));await load();await refreshLists();}
+    if(callBusy)return;
+    const reviewed=currentJob.confirmation_review_required?confirm('Check Sent mail for this exact confirmation first. Continue only if you confirmed it was not delivered. If it is already there, cancel and choose “Confirmation is already in Sent mail”.'):false;
+    if(currentJob.confirmation_review_required&&!reviewed)return;
+    callBusy=true;$('#booking-retry').disabled=true;
+    try{showResult(await api(`/api/booking/jobs/${currentJob.id}/resume`,{method:'POST',body:JSON.stringify({reviewed_sent_mail:reviewed})}));await load();await refreshLists();}
     catch(e){$('#booking-result-state').textContent=e.message;}
     finally{callBusy=false;$('#booking-retry').disabled=false;}
+  };
+  $('#booking-review-delivered').onclick=async()=>{
+    if(callBusy||!currentJob)return;
+    const proof=prompt('After checking Sent mail, record the matching recipient, subject and sent date. This marks the existing email delivered without sending another one.');
+    if(!proof?.trim())return;
+    callBusy=true;$('#booking-review-delivered').disabled=true;
+    try{showResult(await api(`/api/booking/jobs/${currentJob.id}/review-confirmation`,{method:'POST',body:JSON.stringify({version:currentJob.booking_version,delivered:true,proof:proof.trim()})}));await load();await refreshLists();}
+    catch(e){$('#booking-result-state').textContent=e.message;}
+    finally{callBusy=false;$('#booking-review-delivered').disabled=false;}
+  };
+  $('#booking-review-not-delivered').onclick=async()=>{
+    if(callBusy||!currentJob)return;
+    const proof=prompt('Check Sent mail for the matching recipient, subject and meeting date. If the confirmation is absent, record what you checked. Continuing will retry the existing confirmation.');
+    if(!proof?.trim())return;
+    callBusy=true;$('#booking-review-not-delivered').disabled=true;
+    try{
+      const reviewed=await api(`/api/booking/jobs/${currentJob.id}/review-confirmation`,{method:'POST',body:JSON.stringify({version:currentJob.booking_version,delivered:false,proof:proof.trim()})});
+      showResult(await api(`/api/booking/jobs/${reviewed.id}/resume`,{method:'POST',body:JSON.stringify({reviewed_sent_mail:true})}));await load();await refreshLists();
+    }catch(e){$('#booking-result-state').textContent=e.message;}
+    finally{callBusy=false;$('#booking-review-not-delivered').disabled=false;}
   };
   $('#booking-back').onclick=()=>{if(callBusy)return;if(!bookingForm.hidden && !confirm('Leave this booking without sending?'))return;location.hash=bookingReturn;};
   $('#booking-next').onclick=()=>{if(callBusy)return;if(currentJob?.state==='complete'&&current()?.id===bookingLead?.id)next();location.hash=bookingReturn;};

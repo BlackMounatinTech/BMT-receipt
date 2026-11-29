@@ -1,12 +1,14 @@
 const $ = q => document.querySelector(q);
 const form = $('#lead-form'), modal = $('#editor');
+const reviewBookingButton=document.createElement('button');reviewBookingButton.id='review-lead-booking';reviewBookingButton.type='button';reviewBookingButton.className='book-button';reviewBookingButton.textContent='Review unfinished booking';reviewBookingButton.hidden=true;$('#book-appointment').after(reviewBookingButton);
 let pipeline = ['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'prospects';
-let inboxRows=[], inboxView='replies', inboxRefreshBusy=false;
-let leads = [], view = 'open', editing = null, baseline = '', busy = false;
+let inboxRows=[], inboxView='replies', inboxRefreshBusy=false, inboxRefreshQueued=false, inboxRefreshPromise=null, outreachRevealId=null;
+let leads = [], view = 'open', editing = null, baseline = '', busy = false, loadTicket = 0, editorTicket = 0;
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const closed = lead => ['Won', 'Lost'].includes(lead.status);
 const due = lead => !closed(lead) && lead.follow_up && lead.follow_up <= today();
+const needsFollowup = lead => !closed(lead) && lead.status!=='Call booked' && (lead.status==='Follow-up' || due(lead));
 const field = name => form.elements.namedItem(name);
 const snapshot = () => JSON.stringify(Object.fromEntries(new FormData(form)));
 async function api(path, options = {}) {
@@ -17,7 +19,7 @@ async function api(path, options = {}) {
 }
 function render() {
   $('#leads-page').classList.toggle('outreach-workspace',pipeline==='outreach');
-  const root = $('#lead-list'); root.replaceChildren();
+  const root = $('#lead-list');
   const query = $('#search').value.trim().toLowerCase();
   const source=pipeline==='outreach'?inboxRows:leads;
   const pool = source.filter(l => pipeline === 'followups' ? (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : l.stage === 'Prospect' || closed(l));
@@ -39,13 +41,15 @@ function render() {
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
   $('#prospects-purpose').hidden = pipeline !== 'prospects';
-  $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&due(l)).length} to follow up`;
+  $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&needsFollowup(l)).length} to follow up`;
   if(pipeline==='followups'){window.BMTFollowups?.open(root);return;}
   if(pipeline==='outreach'){
     $('#summary').textContent=`${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply · ${pool.filter(l=>l.outreach_archived).length} in old outreach`;
-    OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),open:openLead,pushed:async listId=>{await load();$('#outreach-freshness').textContent='Added to Calling → '+OutreachList.callListName(listId)+'. Details and call context were carried over.';}});
+    OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),revealId:outreachRevealId,open:openLead,pushed:async listId=>{await load();$('#outreach-freshness').textContent='Added to Calling → '+OutreachList.callListName(listId)+'. Details and call context were carried over.';}});
+    if(shown.some(l=>l.id===outreachRevealId))outreachRevealId=null;
     return;
   }
+  root.replaceChildren();
   if (!shown.length) {
     const box = el('div', 'empty');
     box.append(el('h2','',!leads.length ? 'Add your first lead.' : 'Nothing here right now.'),el('p','',!leads.length ? 'Put in their details and a few notes. Your closer can take it from there.' : 'Try another filter or search.'));
@@ -83,36 +87,56 @@ function activityLabel(value) {
   if(value.length===10) return OutreachList.label(value);
   const date=new Date(value);return Number.isNaN(date.getTime())?'Not recorded':new Intl.DateTimeFormat('en-US',{timeZone:'America/Vancouver',dateStyle:'medium',timeStyle:'short'}).format(date)+' Vancouver';
 }
-async function refreshInbox() {
-  if(inboxRefreshBusy)return;
+function refreshInbox({fresh=false}={}) {
+  if(inboxRefreshBusy){if(fresh)inboxRefreshQueued=true;return inboxRefreshPromise;}
   inboxRefreshBusy=true;
-  try {
-    const data=await api('/api/outreach-inbox?compact=1');inboxRows=data.conversations;
-    $('#outreach-total-count').textContent=OutreachList.contactedCount(inboxRows).toLocaleString();
-    $('#outreach-check-now').hidden=true;
-    $('#outreach-freshness').textContent='Email-only outreach · One daily batch when Michael requests it. Email sends and replies are checked and recorded manually; refreshing updates CRM records only.';
-    if(pipeline==='outreach')render();
-  } catch(e){$('#outreach-freshness').textContent='Could not refresh conversations: '+e.message;}
-  finally{inboxRefreshBusy=false;}
+  inboxRefreshPromise=(async()=>{
+    let refreshed=false;
+    try{
+      do{
+        inboxRefreshQueued=false;
+        try{
+          const data=await api('/api/outreach-inbox?compact=1');inboxRows=data.conversations;
+          $('#outreach-total-count').textContent=OutreachList.contactedCount(inboxRows).toLocaleString();
+          $('#outreach-check-now').hidden=true;
+          $('#outreach-freshness').textContent='Email-only outreach · One daily batch when Michael requests it. Email sends and replies are checked and recorded manually; refreshing updates CRM records only.';
+          if(pipeline==='outreach')render();refreshed=true;
+        }catch(e){$('#outreach-freshness').textContent='Could not refresh conversations: '+e.message;refreshed=false;}
+      }while(inboxRefreshQueued);
+      return refreshed;
+    }finally{inboxRefreshBusy=false;inboxRefreshPromise=null;}
+  })();
+  return inboxRefreshPromise;
 }
 let onboardingAppointments=[];
 async function load() {
-  try { leads = (await api('/api/leads')).leads; onboardingAppointments=(await api('/api/sales-close/appointments')).appointments; render(); renderCalendar(); await refreshInbox(); document.dispatchEvent(new Event('crm-leads-updated')); $('#error').hidden = true; $('#sync').textContent = 'Saved on your shared CRM.'; }
-  catch(e) { $('#error').textContent = e.message; $('#error').hidden = false; }
+  const ticket=++loadTicket;
+  try {
+    const [next,nextAppointments]=await Promise.all([api('/api/leads'),api('/api/sales-close/appointments')]);
+    if(ticket!==loadTicket)return false;
+    leads=next.leads;onboardingAppointments=nextAppointments.appointments;render();renderCalendar();await refreshInbox({fresh:true});
+    if(ticket!==loadTicket)return false;
+    document.dispatchEvent(new Event('crm-leads-updated'));$('#error').hidden=true;$('#sync').textContent='Saved on your shared CRM.';return true;
+  } catch(e) { if(ticket===loadTicket){$('#error').textContent=e.message;$('#error').hidden=false;}return false; }
 }
 function callFields() {
   const booked = !!editing && field('status').value === 'Call booked';
   $('#call-fields').hidden = !booked;
   field('call_date').required = booked; field('call_time').required = booked;
+  field('call_zone').required = booked;
+  if(booked&&!field('call_zone').value&&globalThis.BMTLeadTime){const zone=BMTLeadTime.zoneFor(editing);field('call_zone').value=Object.keys(BMTLeadTime.labels).find(name=>BMTLeadTime.labels[name]===zone)||'';}
   $('#save').textContent = booked ? 'Save appointment' : 'Save lead';
   $('#book-appointment').hidden = !editing || booked;
   $('#show-email').hidden = !editing?.call_start_utc;
 }
 async function openLead(lead = null) {
+  if(busy)return;
+  const ticket=++editorTicket;
   if(lead?.conversation_state&&!Array.isArray(lead.conversation)){
-    try{lead=(await api('/api/outreach-inbox/'+lead.id)).conversation;}catch(e){$('#error').hidden=false;$('#error').textContent=e.message;return;}
+    try{lead=(await api('/api/outreach-inbox/'+lead.id)).conversation;if(ticket!==editorTicket)return;}catch(e){if(ticket===editorTicket){$('#error').hidden=false;$('#error').textContent=e.message;}return;}
   }
   editing = lead; form.reset();
+  reviewBookingButton.hidden=true;
   $('#outreach-conversation').hidden=true; $('#conversation-messages').replaceChildren();
   if(lead?.conversation) {
     $('#outreach-conversation').hidden=false;
@@ -124,13 +148,14 @@ async function openLead(lead = null) {
     }
     if(!lead.conversation.length) $('#conversation-messages').append(el('p','booking-hint','No captured messages yet. Earlier outreach details may be in the notes below.'));
     if(lead.new_reply) {
-      try {await api('/api/outreach-inbox/'+lead.id+'/read',{method:'POST',body:JSON.stringify({sequence:lead.inbound_sequence})});lead.new_reply=false;render();}
+      try {await api('/api/outreach-inbox/'+lead.id+'/read',{method:'POST',body:JSON.stringify({sequence:lead.inbound_sequence})});lead.new_reply=false;for(const row of inboxRows)if(row.id===lead.id)row.new_reply=false;render();}
       catch(e){$('#conversation-check').textContent+=' · Could not mark read: '+e.message;}
     }
   } $('#form-error').hidden = true; $('#history').replaceChildren();
+  if(ticket!==editorTicket)return;
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
-  for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : name === 'call_zone' ? 'Eastern' : '');
+  for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : '');
   const newEmailOutreach=!lead && pipeline==='outreach';
   for(const option of field('stage').options)option.disabled=(lead?.stage==='Outreach'||newEmailOutreach)&&option.value!=='Outreach';
   if(newEmailOutreach)field('contact_method').value='Email';
@@ -145,17 +170,18 @@ async function openLead(lead = null) {
   $('#seen').hidden = !lead || lead.stage === 'Outreach' || !!lead.seen_at || $('#person').value !== 'Closer';
   $('#seen').disabled = false; $('#seen').textContent = 'Mark as seen by closer';
   callFields(); baseline = snapshot(); modal.showModal(); (lead?.conversation?$('#outreach-conversation'):field('company')).focus();
+  if(lead&&window.BMTBooking?.pending)window.BMTBooking.pending(lead.id).then(job=>{if(ticket===editorTicket&&editing?.id===lead.id){reviewBookingButton.hidden=!job||job.state==='complete';}}).catch(()=>{});
   if (lead) {
     try {
       const data = await api(`/api/leads/${lead.id}/notes`);
-      if (editing?.id !== lead.id) return;
+      if (ticket!==editorTicket || editing?.id !== lead.id) return;
       for (const note of data.notes) {
         const p = el('p',''); p.append(el('small','',`${note.author} · ${new Date(note.created_at).toLocaleDateString('en-US',{timeZone:'Etc/GMT+7'})}`),document.createTextNode(note.text)); $('#history').append(p);
       }
-    } catch(e) { $('#form-error').textContent = 'Could not load earlier updates. ' + e.message; $('#form-error').hidden = false; }
+    } catch(e) { if(ticket===editorTicket){$('#form-error').textContent = 'Could not load earlier updates. ' + e.message; $('#form-error').hidden = false;} }
   }
 }
-function closeEditor() { if (busy) return; if (snapshot() !== baseline && !confirm('Discard these unsaved changes?')) return; modal.close(); editing = null; }
+function closeEditor() { if (busy) return; if (snapshot() !== baseline && !confirm('Discard these unsaved changes?')) return; ++editorTicket;modal.close(); editing = null; }
 $('#close').onclick = $('#cancel').onclick = closeEditor;
 modal.oncancel = e => { e.preventDefault(); closeEditor(); };
 field('status').onchange = callFields;
@@ -172,33 +198,42 @@ setInterval(()=>{if(pipeline==='outreach'&&!document.hidden)refreshInbox();},150
 $('#person').value = localStorage.getItem('bmt-person') === 'Closer' ? 'Closer' : 'Michael';
 $('#person').onchange = () => localStorage.setItem('bmt-person',$('#person').value);
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
+  if(button.dataset.view==='due'&&pipeline==='prospects'){location.hash='followups';return;}
   view = button.dataset.view; document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('selected',b === button)); render();
 });
 $('#seen').onclick = async () => {
   if (!editing) return;
-  $('#seen').disabled = true; busy = true; $('#save').disabled = true;
+  $('#seen').disabled = true; busy = true; form.inert=true;$('#save').disabled = true;
   try {
     await api(`/api/leads/${editing.id}/seen`,{method:'POST'}); await load();
     editing = {...editing, revision: editing.revision + 1}; $('#seen').hidden = true;
   } catch(e) { $('#seen').disabled = false; $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
-  finally { busy = false; $('#save').disabled = false; }
+  finally { busy = false;form.inert=false; $('#save').disabled = false; }
 };
 form.onsubmit = async event => {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(form));
+  // A hidden booking field must not invent a zone for an ordinary lead edit.
+  if(data.status!=='Call booked'&&!editing?.call_zone)delete data.call_zone;
   if(data.status==='Won' && editing?.status!=='Won' && !confirm('Only mark this company as a customer after receiving their signed contract and payment. Have both been received?')) return;
   if(data.last_contacted_date !== OutreachList.day(editing?.last_contacted_at)) data.last_contacted_at=data.last_contacted_date;
   delete data.last_contacted_date;
   if (!data.phone.trim() && !data.email.trim() && !data.instagram.trim()) { $('#form-error').textContent = 'Add a phone number, email or Instagram profile.'; $('#form-error').hidden = false; return; }
-  busy = true; $('#save').disabled = true; $('#save').textContent = 'Saving…';
+  busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = 'Saving…';
   try {
     if (editing) { data.revision = editing.revision; data.author = $('#person').value; }
     const savedId = editing?.id;
-    await api(editing ? `/api/leads/${editing.id}` : '/api/leads', {method:editing ? 'PATCH' : 'POST',body:JSON.stringify(data)});
+    const saved=await api(editing ? `/api/leads/${editing.id}` : '/api/leads', {method:editing ? 'PATCH' : 'POST',body:JSON.stringify(data)});
+    if(!savedId&&data.stage==='Outreach'){
+      inboxView='all';outreachRevealId=saved.id||null;$('#search').value='';
+      for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to'])$('#'+id).value='';
+      document.querySelectorAll('[data-inbox]').forEach(button=>button.classList.toggle('selected',button.dataset.inbox==='all'));
+    }
     modal.close(); editing = null; await load();
+    if(!savedId&&data.stage==='Outreach'&&pipeline==='outreach')$('#outreach-freshness').textContent='Added '+data.company+' to Outreach.';
     if (savedId && data.status === 'Call booked' && data.zoom_url && data.email) await openEmail(leads.find(l => l.id === savedId));
   } catch(e) { $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
-  finally { busy = false; $('#save').disabled = false; $('#save').textContent = 'Save lead'; }
+  finally { busy = false;form.inert=false; $('#save').disabled = false; $('#save').textContent = 'Save lead'; }
 };
 document.addEventListener('visibilitychange',() => { if (!document.hidden && !modal.open) load(); });
 window.addEventListener('beforeunload',event => { if (modal.open && snapshot() !== baseline) { event.preventDefault(); event.returnValue=''; } });
@@ -211,12 +246,26 @@ $('#show-email').onclick = () => {
   if (snapshot() !== baseline) { $('#form-error').textContent = 'Save the appointment changes first.'; $('#form-error').hidden = false; return; }
   const lead = editing; modal.close(); editing = null; openEmail(lead);
 };
+reviewBookingButton.onclick=async()=>{
+  if(!editing||busy)return;
+  if(snapshot()!==baseline){$('#form-error').textContent='Save your changes before reviewing the booking.';$('#form-error').hidden=false;return;}
+  const lead=editing;busy=true;form.inert=true;
+  try{await window.BMTBooking.review(lead,pipeline);++editorTicket;modal.close();editing=null;}
+  catch(e){$('#form-error').textContent=e.message;$('#form-error').hidden=false;}
+  finally{busy=false;form.inert=false;}
+};
 const emailDialog = $('#email-dialog');
-let emailLead = null, emailVersion = null, retryKind = null;
+const emailReviewActions=el('div','called-actions'),emailReviewSent=el('button','','Email is already in Sent mail'),emailReviewMissing=el('button','','Checked Sent mail: not delivered');emailReviewSent.type=emailReviewMissing.type='button';emailReviewActions.hidden=true;emailReviewActions.append(emailReviewSent,emailReviewMissing);$('#email-state').after(emailReviewActions);
+emailReviewActions.id='email-delivery-review';emailReviewActions.style.flexWrap='wrap';emailReviewActions.setAttribute('role','group');emailReviewActions.setAttribute('aria-label','Review email delivery');emailReviewSent.id='review-email-sent';emailReviewMissing.id='review-email-missing';
+let emailLead = null, emailVersion = null, retryKind = null, correctionNeedsReview=false, emailSending=false, reviewEmailKind=null;
 async function openEmail(lead) {
   try {
     const data = await api(`/api/leads/${lead.id}/appointment-email`);
     emailLead = lead; emailVersion = data.version;
+    correctionNeedsReview=!!data.correction_needs_review;
+    emailSending=Object.values(data.send_states||{}).includes('sending');$('#correct-booking-email').disabled=emailSending;
+    reviewEmailKind=['reminder','confirmation'].find(kind=>data.can_review_delivery?.[kind])||null;emailReviewActions.hidden=!reviewEmailKind;
+    const reviewName=reviewEmailKind==='reminder'?'Reminder':'Confirmation';emailReviewSent.textContent=reviewName+' is already in Sent mail';emailReviewMissing.textContent=reviewName+': checked Sent mail, not delivered';
     $('#email-to').textContent = 'To: ' + data.to;
     $('#booking-correct-email').value=data.to;
     $('#email-subject').textContent = data.subject; $('#email-body').textContent = data.body;
@@ -227,36 +276,51 @@ async function openEmail(lead) {
     if (data.reminder_sent_at) $('#email-state').textContent += ' Reminder sent.';
     retryKind = data.send_states?.reminder === 'failed' ? 'reminder' : data.send_states?.confirmation === 'failed' ? 'confirmation' : null;
     if (retryKind) { $('#send-email').disabled = false; $('#send-email').textContent = 'Retry ' + retryKind; $('#email-state').textContent += ' Last ' + retryKind + ' send failed.'; }
-    if (data.send_states?.confirmation === 'sending') { $('#send-email').disabled = true; $('#send-email').textContent = 'Sending / check Sent mail'; }
+    if (emailSending) { $('#send-email').disabled = true; $('#send-email').textContent = 'Sending / check Sent mail'; }
     $('#email-error').hidden = true; if (!emailDialog.open) emailDialog.showModal();
   } catch(e) { $('#error').textContent = e.message; $('#error').hidden = false; }
 }
 let emailBusy = false;
+async function reviewEmailDelivery(delivered){
+  if(emailBusy||!emailLead||!reviewEmailKind)return;
+  const proof=prompt(delivered?'Record the matching recipient, subject and sent date you verified in Sent mail. This records the existing delivery.':'Describe the recipient, subject and date range you checked in Sent mail and verified were not delivered.');
+  if(!proof?.trim())return;
+  if(proof.trim().length<10||proof.trim().length>2000){$('#email-error').textContent='Describe the Sent mail check in 10–2,000 characters.';$('#email-error').hidden=false;return;}
+  const lead=emailLead,version=emailVersion,kind=reviewEmailKind;emailBusy=true;emailReviewActions.inert=true;$('#send-email').disabled=true;$('#correct-booking-email').disabled=true;$('#confirm-reply').disabled=true;
+  try{await api(`/api/leads/${lead.id}/appointment-email/review`,{method:'POST',body:JSON.stringify({version,kind,delivered,proof:proof.trim()})});await load();await openEmail(leads.find(l=>l.id===lead.id)||lead);$('#email-state').textContent=delivered?'Existing '+kind+' delivery recorded from your Sent mail check.':'Sent mail check recorded. Retry only if you confirmed the message was not delivered.';}
+  catch(e){await openEmail(leads.find(l=>l.id===lead.id)||lead);$('#email-error').textContent=e.message;$('#email-error').hidden=false;}
+  finally{emailBusy=false;emailReviewActions.inert=false;}
+}
+emailReviewSent.onclick=()=>reviewEmailDelivery(true);emailReviewMissing.onclick=()=>reviewEmailDelivery(false);
 $('#close-email').onclick = () => { if (!emailBusy) emailDialog.close(); };
 emailDialog.oncancel = event => { if (emailBusy) event.preventDefault(); };
 $('#send-email').onclick = async () => {
-  if (emailBusy) return;
+  if (emailBusy||emailSending) return;
   if($('#booking-correct-email').value.trim()!==emailLead.email){$('#email-error').textContent='Use Save email & resend booking to apply the corrected address.';$('#email-error').hidden=false;return;}
-  if (retryKind && !confirm('Check your Sent mail first. Try sending this email again?')) return;
+  const reviewed=!!retryKind;
+  if (reviewed && !confirm('Check your Sent mail and confirm this email was not delivered. Try sending it again?')) return;
   emailBusy = true; $('#send-email').disabled = true; $('#send-email').textContent = 'Sending…';
-  try { await api(`/api/leads/${emailLead.id}/appointment-email`,{method:'POST',body:JSON.stringify({version:emailVersion,kind:retryKind || 'confirmation',retry:!!retryKind})}); await load(); await openEmail(leads.find(l=>l.id===emailLead.id)); }
+  try { await api(`/api/leads/${emailLead.id}/appointment-email`,{method:'POST',body:JSON.stringify({version:emailVersion,kind:retryKind || 'confirmation',retry:!!retryKind,reviewed_sent_mail:reviewed})}); await load(); await openEmail(leads.find(l=>l.id===emailLead.id)); }
   catch(e) { $('#email-error').textContent = e.message; $('#email-error').hidden = false; $('#send-email').textContent = 'Send attempted'; retryKind = retryKind || 'confirmation'; $('#send-email').disabled = false; $('#send-email').textContent = 'Retry ' + retryKind; }
   finally { emailBusy = false; }
 };
 $('#correct-booking-email').onclick = async () => {
-  if(emailBusy)return;
+  if(emailBusy||emailSending)return;
   const email=$('#booking-correct-email').value.trim();
   if(!$('#booking-correct-email').reportValidity() || !email)return;
+  const reviewed=correctionNeedsReview||!!retryKind||email===emailLead.email;
+  if(reviewed&&!confirm('Check Sent mail and confirm the corrected booking email was not delivered before sending it again.'))return;
   emailBusy=true; $('#correct-booking-email').disabled=true; $('#send-email').disabled=true; $('#confirm-reply').disabled=true;
   $('#correct-booking-email').textContent='Updating & sending…'; $('#email-error').hidden=true;
   try {
-    await api(`/api/leads/${emailLead.id}/booking-email`,{method:'POST',body:JSON.stringify({version:emailVersion,email})});
+    await api(`/api/leads/${emailLead.id}/booking-email`,{method:'POST',body:JSON.stringify({version:emailVersion,email,reviewed_sent_mail:reviewed})});
     await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
     $('#email-state').textContent='Booking sent to '+email+'. The time and Zoom link are unchanged.';
   } catch(e) {
     await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
+    correctionNeedsReview=true;
     $('#email-error').textContent=e.message+' Your correction is saved if the address above changed. Retry this button to finish.'; $('#email-error').hidden=false;
-  } finally {emailBusy=false;$('#correct-booking-email').disabled=false;$('#correct-booking-email').textContent='Save email & resend booking';}
+  } finally {emailBusy=false;$('#correct-booking-email').disabled=emailSending;$('#correct-booking-email').textContent='Save email & resend booking';}
 };
 $('#confirm-reply').onclick = async () => {
   $('#confirm-reply').disabled = true;
@@ -336,7 +400,7 @@ function showPage(page) {
   if(page==='outreach')refreshInbox();
   if(page==='calendar')renderCalendar();else if(page==='stats')document.dispatchEvent(new Event('crm-stats-open'));else if(page==='system')document.dispatchEvent(new Event('crm-system-open'));else if(!['sales-call','onboarding','practice','procedures'].includes(page)) render();
 }
-for (const [id,page] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures']]) $('#'+id).onclick=()=>{location.hash=page;showPage(page)};
+for (const [id,page] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures']]) $('#'+id).onclick=()=>{if(location.hash==='#'+page)showPage(page);else location.hash=page;};
 window.addEventListener('hashchange',()=>showPage(['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures'].includes(location.hash.slice(1))?location.hash.slice(1):'prospects'));
 showPage(pipeline);
 $('#calendar-today').onclick=()=>{calendarDay=today();calendarMonth=calendarDay.slice(0,7);renderCalendar()};

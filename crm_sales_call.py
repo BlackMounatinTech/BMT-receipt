@@ -50,6 +50,9 @@ def read(lead_id):
         schema(con)
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead:raise LookupError('Prospect not found.')
+        lead=dict(lead)
+        if lead['status']=='Won' and not lead['call_start_utc']:
+            lead['call_start_utc']=store.appointment_start(lead)
         row=con.execute('SELECT * FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
         call_notes=con.execute('SELECT text FROM crm_call_notes WHERE lead_id=?',(lead_id,)).fetchone() if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_call_notes'").fetchone() else None
         return dict(practice_scenario='concrete' if lead['company']==RYAN_TEST_NAME and lead['is_test'] else None,practice_company='Cedar Ridge Concrete' if lead['company']==RYAN_TEST_NAME and lead['is_test'] else None,company_research=briefing['report'],research_checked_at=briefing['checked_at'],call_notes=call_notes['text'] if call_notes else '',lead=dict(lead),history=[dict(n) for n in con.execute('SELECT text,created_at FROM crm_notes WHERE lead_id=? ORDER BY id',(lead_id,))],lead_id=lead_id,company=lead['company'],location=lead['location'],contact=lead['contact'],
@@ -72,7 +75,7 @@ def save(lead_id,payload):
         schema(con);con.execute('BEGIN IMMEDIATE')
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead:raise LookupError('Prospect not found.')
-        if not is_sales_test(dict(lead)) and (lead['is_test'] or lead['status'] not in ('Call booked','Won') or not lead['call_start_utc']):raise ValueError('Choose a prospect from Booked.')
+        if not is_sales_test(dict(lead)) and (lead['is_test'] or lead['status'] not in ('Call booked','Won') or not store.appointment_start(dict(lead))):raise ValueError('Choose a prospect from Booked.')
         row=con.execute('SELECT revision,answers FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
         rev=row['revision'] if row else 0
         if rev!=payload['revision']:raise store.Conflict('These company facts changed elsewhere. Reload before saving.')

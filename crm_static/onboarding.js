@@ -5,7 +5,7 @@
   const draftKey=id=>'bmt-onboarding-draft:'+id;
   const state=text=>{$('#onboarding-state').textContent=text;$('#onboarding-bottom-state').textContent=text;};
   const error=text=>{$('#onboarding-error').textContent=text;$('#onboarding-error').hidden=!text;};
-  function answers(){return Object.fromEntries(fields.map(f=>[f.key,form.elements.namedItem(f.key)?.value||'']));}
+  function answers(){return Object.fromEntries(fields.filter(f=>!Object.hasOwn(record?.system_fields||{},f.key)).map(f=>[f.key,form.elements.namedItem(f.key)?.value||'']));}
   function keepDraft(){
     if(!record||!dirty)return;
     try{localStorage.setItem(draftKey(record.lead_id),JSON.stringify({data:answers(),revision:draftRevision}));}catch(_){state('Unsaved changes. Save the worksheet before leaving.');}
@@ -38,6 +38,7 @@
       if(f.options.length){input=document.createElement('select');input.append(new Option('Choose an answer',''));for(const option of f.options)input.append(new Option(option,option));}
       else{input=document.createElement(f.type==='textarea'?'textarea':'input');if(f.type!=='textarea')input.type=f.type;else input.rows=3;input.maxLength=5000;if(f.type==='number'){input.min='0';input.step='0.01';}}
       input.name=f.key;input.id=id;input.value=record.data[f.key]||'';
+      if(Object.hasOwn(record.system_fields||{},f.key)){input.readOnly=true;if(f.options.length)input.disabled=true;prompt.append(el('p','booking-hint','From the saved customer, payment or booking record. Update it in that workspace.'));}
       row.append(prompt,input);root.append(row);
     }
   }
@@ -60,7 +61,7 @@
     try{
       const data=await api('/api/leads/'+id+'/onboarding');if(ticket!==loading)return;
       record=data;draftRevision=data.revision;let restored=false,stale=false;
-      try{const draft=JSON.parse(localStorage.getItem(draftKey(id))||'null');if(draft){restored=true;draftRevision=draft.revision;stale=draftRevision!==data.revision;record.data={...record.data,...draft.data};dirty=true;}}catch(_){}
+      try{const draft=JSON.parse(localStorage.getItem(draftKey(id))||'null');if(draft){restored=true;draftRevision=draft.revision;stale=draftRevision!==data.revision;record.data={...record.data,...draft.data,...(record.system_fields||{})};dirty=true;}}catch(_){}
       build();form.hidden=false;syncPickers(id);
       $('#onboarding-customer-summary').textContent=record.company+(record.customer?' · Customer':' · Prospect');
       state(stale?'Recovered a local draft, but a newer worksheet exists on the server. Review before saving.':restored?'Recovered unsaved answers from this device. Save to sync to the CRM.':record.updated_at?'Saved worksheet loaded.':'Prefilled from the company record. Save to store this worksheet.');
@@ -74,7 +75,7 @@
     const id=record.lead_id;
     try{
       const result=await api('/api/leads/'+id+'/onboarding',{method:'POST',body:JSON.stringify({data:answers(),revision:record.revision,lead_revision:record.lead_revision})});
-      record=result;draftRevision=result.revision;dirty=false;try{localStorage.removeItem(draftKey(id));}catch(_){}
+      record=result;draftRevision=result.revision;dirty=false;build();try{localStorage.removeItem(draftKey(id));}catch(_){}
       $('#onboarding-customer-summary').textContent=result.company+(result.customer?' · Customer':' · Prospect');
       state('Saved to '+result.company+' · '+new Date(result.updated_at).toLocaleString());return true;
     }catch(e){error(e.message);state('Not saved to CRM. Your answers remain in this worksheet and its local draft.');}

@@ -15,6 +15,7 @@ const context={Option,Intl,Date,FormData:class{},document:{querySelector:$,creat
  }
  if(path.endsWith('/payment')&&!path.includes('/email/')){paid++;assert(p.payment_received);server.customer=true;server.data.payment_confirmed='now';server.revision++;}
  if(path.endsWith('/book')){booked++;server.meeting={state:'complete',start:'2030-01-02T17:00:00+00:00',timezone:'America/Phoenix',zone:'Arizona'};}
+ if(path.endsWith('/abandon-booking')){assert.equal(p.revision,server.revision);assert.equal(p.job_id,'unused');server.meeting={...server.meeting,state:'abandoned',can_abandon:false};}
  return structuredClone(server);
  }};
 vm.runInNewContext(fs.readFileSync('crm_static/sales_time.js','utf8'),context);
@@ -26,5 +27,7 @@ vm.runInNewContext(fs.readFileSync('crm_static/sales_close.js','utf8'),context);
  await $('#sales-confirm-payment').onclick();assert.equal(paid,0);assert.match($('#sales-close-error').textContent,/Check Stripe/);
  inputs.payment_reference.value='pi_test';$('#sales-payment-checked').checked=true;await $('#sales-confirm-payment').onclick();assert.equal(paid,1);assert.equal($('#sales-confirm-payment').disabled,true);
  inputs.date.value='2030-01-02';inputs.time.value='10:00';await $('#sales-book-onboarding').onclick();assert.equal(booked,1);assert.match($('#sales-onboarding-status').textContent,/20 minutes/);
+ server.contract_status='Signed';server.documents=[{kind:'Contract',filename:'signed.pdf',signed:true}];await handlers['crm-sales-prospect-selected']({detail:{id:1}});assert.match($('#sales-payment-status').textContent,/Contract signed/);assert.match($('#sales-close-documents').children[0].children[0].textContent,/Signed contract/);
+ server.meeting={id:'unused',state:'failed',can_abandon:true,error:'Host busy'};await handlers['crm-sales-prospect-selected']({detail:{id:1}});const release=$('#sales-onboarding-details').children.find(e=>e.id==='sales-abandon-onboarding');assert.equal(release.hidden,false);inputs.date.value='2031-01-03';await release.onclick();assert.equal(server.meeting.state,'abandoned');assert.equal(release.hidden,true);assert.equal(inputs.date.value,'2031-01-03');assert(server.data.payment_confirmed);
  console.log('PASS: selected customer, preview-before-send, explicit Stripe check, payment confirmation and onboarding handoff');
 })().catch(e=>{console.error(e);process.exitCode=1;});

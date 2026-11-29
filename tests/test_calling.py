@@ -82,7 +82,7 @@ class CallingTests(unittest.TestCase):
         n=self.correction_booking();provider=unittest.mock.Mock()
         with self.assertRaisesRegex(ValueError,'delivery failed'):
             booking.correct_email(n,1,'correct@example.com',provider,lambda *a:{'ok':False})
-        booking.correct_email(n,2,'correct@example.com',provider,lambda *a:{'ok':True})
+        booking.correct_email(n,2,'correct@example.com',provider,lambda *a:{'ok':True},reviewed_sent_mail=True)
         self.assertEqual(provider.correct_attendee.call_count,1)
         path=f'/api/leads/{n}/booking-email'
         self.assertEqual(self.client.post(path,json={'version':2,'email':'bad'},headers=self.headers).status_code,400)
@@ -149,7 +149,9 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(job['state'],'confirmation_failed')
         self.assertEqual(store.list_leads()[0]['status'],'Call booked')
         sender=lambda *args: {'ok':True}
-        job=booking.resume(job['id'],provider,sender)
+        job=booking.resume(job['id'],provider,lambda *a:self.fail('Must review Sent mail before retrying'))
+        self.assertEqual(job['state'],'confirmation_failed')
+        job=booking.resume(job['id'],provider,sender,reviewed_sent_mail=True)
         self.assertEqual(job['state'],'complete');self.assertEqual(provider.zoom_calls,1)
         self.assertEqual(provider.calendar_calls,2)
         job=booking.resume(job['id'],provider,lambda *a:self.fail('Duplicate send'))
@@ -197,6 +199,63 @@ class CallingTests(unittest.TestCase):
         with patch('crm_booking.requests.get',return_value=response),patch('crm_booking.request_json') as create:
             event_id,url=provider.calendar({'host':{'calendar_id':'michael@example.com'}},'abc123','https://example.zoom.us/j/123')
             self.assertEqual(event_id,'bmtabc123');self.assertTrue(url);create.assert_not_called()
+
+    def test_calendar_rechecks_availability_before_recovery_insert(self):
+        provider=booking.Providers();provider.google_token='test-token'
+        response=type('Response',(),{'status_code':404})()
+        details={'host':{'calendar_id':'host@example.com'},'start':'2030-01-02T14:00:00+00:00'}
+        with patch('crm_booking.requests.get',return_value=response),patch.object(provider,'free',side_effect=ValueError('Host became busy')) as free,patch('crm_booking.request_json') as insert:
+            with self.assertRaisesRegex(ValueError,'became busy'):provider.calendar(details,'abc123','https://example.zoom.us/j/123')
+            free.assert_called_once_with(details);insert.assert_not_called()
+
+    def test_confirmation_review_reconciles_delivery_without_duplicate_send(self):
+        n=store.add_lead('Review fixture',contact='Pat',email='pat@example.com')
+        host=dict(id='michael',name='Michael',email='host@example.com',zoom_user='host@example.com',calendar_id='host@example.com')
+        accepted=[]
+        def ambiguous(*args):accepted.append(args);return {'ok':False}
+        with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[host]),patch.object(booking,'Providers',return_value=FakeProviders()),patch('tools.email_sender.send_email',side_effect=ambiguous):
+            job=booking.create(n,dict(revision=0,contact='Pat',email='pat@example.com',date='2030-01-02',time='09:00',zone='Eastern',host_id='michael'))
+        self.assertEqual(job['state'],'confirmation_failed');self.assertEqual(len(accepted),1)
+        job=booking.resume(job['id'],FakeProviders(),lambda *a:self.fail('Unreviewed resend'))
+        self.assertEqual(job['state'],'confirmation_failed')
+        with store.connect() as con:con.execute("UPDATE crm_leads SET status='Won' WHERE id=?",(n,))
+        with self.assertRaisesRegex(ValueError,'closed'):
+            booking.resume(job['id'],FakeProviders(),lambda *a:self.fail('Closed company must not be reopened'),reviewed_sent_mail=True)
+        self.assertEqual(store.list_leads()[0]['status'],'Won')
+        job=booking.review_confirmation(job['id'],dict(version=job['booking_version'],delivered=True,proof='Found the exact recipient, subject and meeting in Sent mail.'))
+        self.assertEqual(job['state'],'complete')
+        booking.resume(job['id'],FakeProviders(),lambda *a:self.fail('Delivery already confirmed'))
+        self.assertEqual(len(accepted),1)
+
+    def test_interrupted_confirmation_can_only_be_reviewed_after_safety_window(self):
+        n=self.correction_booking()
+        with store.connect() as con:
+            details=dict(start='2030-01-02T14:00:00+00:00',host={'id':'michael','name':'Michael','calendar_id':'host@example.com'})
+            con.execute("UPDATE crm_booking_jobs SET state='sending_confirmation',busy=1,zoom_id='123',payload=?,updated_at=? WHERE id='original'",(json.dumps(details),store.now()))
+        payload=dict(version=1,delivered=False,proof='Checked Sent mail for this recipient and exact confirmation; not delivered.')
+        with self.assertRaisesRegex(ValueError,'five minutes'):booking.review_confirmation('original',payload)
+        with store.connect() as con:
+            con.execute("UPDATE crm_booking_jobs SET updated_at='2020-01-01T00:00:00+00:00' WHERE id='original'")
+            con.execute('UPDATE crm_leads SET confirmation_sent_at=NULL WHERE id=?',(n,))
+        # This interruption happened before an email claim was created.
+        self.assertEqual(booking.review_confirmation('original',payload)['state'],'confirmation_failed')
+        with store.connect() as con:
+            self.assertIsNone(con.execute('SELECT confirmation_sent_at FROM crm_leads WHERE id=?',(n,)).fetchone()[0])
+
+    def test_zoom_result_persistence_failure_requires_review_without_recreation(self):
+        n=store.add_lead('Persistence test',contact='Pat',email='pat@example.com')
+        details=dict(host={'id':'michael','name':'Michael'},start='2030-01-02T14:00:00+00:00')
+        with store.connect() as con:
+            booking.schema(con)
+            con.execute("INSERT INTO crm_booking_jobs(id,lead_id,payload,state,updated_at) VALUES('persist',?,?,'pending',?)",(n,json.dumps(details),store.now()))
+        provider=FakeProviders();real_save=booking.save_job
+        def fail_result(job_id,**values):
+            if 'zoom_id' in values:raise OSError('Simulated failed local result write')
+            return real_save(job_id,**values)
+        with patch.object(booking,'save_job',side_effect=fail_result):job=booking.resume('persist',provider)
+        self.assertEqual(job['state'],'review');self.assertEqual(provider.zoom_calls,1)
+        with self.assertRaises(ValueError):booking.resume('persist',provider)
+        self.assertEqual(provider.zoom_calls,1)
 
     def test_daily_counter_reset_preserves_total_and_follows_vancouver_midnight(self):
         result=self.upload('Company,Phone\nSample,2125550100\n','true').json
