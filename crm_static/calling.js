@@ -1,6 +1,7 @@
 /* Calling lists and booking flow. All remote mutations have explicit user actions. */
 (() => {
   let listId = localStorage.getItem('bmt-call-list') || '', queue = [], position = 0;
+  let bookingReturn='calling';
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
@@ -328,11 +329,10 @@
     $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time.':'';
     initializeBookingSliders();
   };
-  $('#call-book').onclick=async()=>{
+  async function openBooking(lead,note='',returnTo='calling'){
     if(callBusy)return;
-    if(!await canLeave())return;
-    bookingLead=current();currentJob=null;bookingForm.reset();
-    bf('contact').value=bookingLead.contact;bf('email').value=bookingLead.email;bf('note').value=$('#call-note').value;
+    bookingReturn=returnTo;bookingLead=lead;currentJob=null;bookingForm.reset();
+    bf('contact').value=bookingLead.contact;bf('email').value=bookingLead.email;bf('note').value=note;
     bf('zone').value=Object.keys(BMTLeadTime.labels).find(k=>BMTLeadTime.labels[k]===BMTLeadTime.zoneFor(bookingLead))||'';
     $('#booking-zone-fallback').hidden=!!bf('zone').value;
     $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · carried over from this lead.':'';
@@ -345,7 +345,10 @@
       $('#booking-connections').textContent=c.ready?'Confirmation from '+c.sender:'Booking needs Zoom, Google Calendar, email and a meeting host connected. You can keep calling while these are set up.';
       $('#create-booking').disabled=!c.ready;location.hash='booking';page('booking');previewTime();
     }catch(e){error('call-error',e.message);}
-  };
+  }
+  window.BMTBooking={open:openBooking};
+  $('#call-book').onclick=async()=>{if(!callBusy&&await canLeave())await openBooking(current(),$('#call-note').value);};
+  document.addEventListener('crm-call-counts-refresh',refreshCounts);
   function previewTime(){
     const d=bf('date').value,t=bf('time').value,z=bf('zone').value;
     if(!d||!t||!z){$('#booking-time-preview').textContent='';return;}
@@ -371,12 +374,12 @@
     $('#booking-edit-email').hidden=job.state!=='complete';
     $('#booking-retry').hidden=job.state==='complete'||job.state==='review'||!!job.busy;
     $('#booking-abandon').hidden=job.state!=='failed'||!!job.zoom_url||!!job.busy;
-    $('#booking-next').textContent=job.state==='complete'?'Next lead →':'Back to calling';
+    $('#booking-next').textContent=bookingReturn==='followups'?'Back to follow-ups':job.state==='complete'?'Next lead →':'Back to calling';
   }
   bookingForm.onsubmit=async e=>{
     e.preventDefault();if(callBusy)return;callBusy=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
     try{
-      const data=Object.fromEntries(new FormData(bookingForm));Object.assign(data,{revision:bookingLead.revision,list_id:listId});
+      const data=Object.fromEntries(new FormData(bookingForm));Object.assign(data,{revision:bookingLead.revision,list_id:bookingReturn==='calling'?listId:null});
       const job=await api(`/api/leads/${bookingLead.id}/book`,{method:'POST',body:JSON.stringify(data)});
       $('#call-note').value='';showResult(job);await load();await refreshLists();
     }catch(e){error('booking-error',e.message+' If the connection was interrupted, return to Calling and review the booking before trying again.');}
@@ -389,11 +392,11 @@
     catch(e){$('#booking-result-state').textContent=e.message;}
     finally{callBusy=false;$('#booking-retry').disabled=false;}
   };
-  $('#booking-back').onclick=()=>{if(callBusy)return;if(!bookingForm.hidden && !confirm('Leave this booking without sending?'))return;location.hash='calling';};
-  $('#booking-next').onclick=()=>{if(callBusy)return;if(currentJob?.state==='complete'&&current()?.id===bookingLead?.id)next();location.hash='calling';};
+  $('#booking-back').onclick=()=>{if(callBusy)return;if(!bookingForm.hidden && !confirm('Leave this booking without sending?'))return;location.hash=bookingReturn;};
+  $('#booking-next').onclick=()=>{if(callBusy)return;if(currentJob?.state==='complete'&&current()?.id===bookingLead?.id)next();location.hash=bookingReturn;};
   $('#booking-abandon').onclick=async()=>{
     if(callBusy)return;callBusy=true;
-    try{await api(`/api/booking/jobs/${currentJob.id}/abandon`,{method:'POST',body:'{}'});await refreshLists();location.hash='calling';}
+    try{await api(`/api/booking/jobs/${currentJob.id}/abandon`,{method:'POST',body:'{}'});await refreshLists();location.hash=bookingReturn;}
     catch(e){$('#booking-result-state').textContent=e.message;}
     finally{callBusy=false;}
   };

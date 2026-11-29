@@ -51,6 +51,19 @@ def closer_hiring():
 def closer_questionnaire():
     return render_template('hiring/questionnaire.html')
 
+@app.get('/api/followups')
+def followup_queue():
+    import crm_followups
+    return jsonify(leads=crm_followups.rows())
+
+@app.post('/api/followups/<int:lead_id>')
+def followup_update(lead_id):
+    import crm_followups
+    try:return jsonify(crm_followups.update(lead_id,request.get_json(silent=True)))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
 @app.get('/api/leads')
 def leads():
     return jsonify(leads=store.list_leads())

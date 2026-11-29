@@ -173,7 +173,7 @@ def record_check(con,p):
         machine.intelligence.reject_outbound_echo(con,row,text)
         result=machine.intelligence.inbound(con,dict(item,text=text,source_url=source),row)
         added+=not result.get('duplicate',False)
-        if not result.get('duplicate') and row['state']!='stopped' and row['conversation_stage']!='Not interested' and item['classification'] in ('Interested','Booking requested'):
+        if handoff and not result.get('duplicate') and row['state']!='stopped' and row['conversation_stage']!='Not interested' and item['classification'] in ('Interested','Booking requested'):
             con.execute("UPDATE crm_leads SET stage='Prospect',status=CASE WHEN status IN ('New','Contacted') THEN 'Follow-up' ELSE status END,updated_at=?,revision=revision+1 WHERE id=? AND status NOT IN ('Won','Lost')",(store.now(),lead['id']))
         if item['classification']=='Not interested':con.execute("UPDATE crm_ai_prospects SET state='stopped',stop_reason='Not interested / do not contact again' WHERE id=?",(row['id'],))
         row=con.execute('SELECT * FROM crm_ai_prospects WHERE id=?',(row['id'],)).fetchone()

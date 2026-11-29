@@ -81,7 +81,7 @@ def connect():
 
 def list_leads():
     with connect() as con:
-        return [dict(r) for r in con.execute('SELECT * FROM crm_leads ORDER BY created_at DESC, id DESC')]
+        return [dict(r) for r in con.execute("SELECT * FROM crm_leads WHERE stage!='Archived' ORDER BY created_at DESC, id DESC")]
 
 
 def instagram_url(value):

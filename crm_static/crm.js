@@ -39,6 +39,7 @@ function render() {
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
   $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&due(l)).length} to follow up`;
+  if(pipeline==='followups'){window.BMTFollowups?.open(root);return;}
   if(pipeline==='outreach'){
     $('#summary').textContent=`${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply · ${pool.filter(l=>l.outreach_archived).length} in old outreach`;
     OutreachInboxTable.render(shown,{key:JSON.stringify([inboxView,query,...['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort'].map(id=>$('#'+id).value)]),open:openLead,pushed:async()=>{await load();$('#outreach-freshness').textContent='Added to Calling → DM leads. Details and call context were carried over.';}});
@@ -130,6 +131,7 @@ async function openLead(lead = null) {
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
   for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : name === 'call_zone' ? 'Eastern' : '');
   const newEmailOutreach=!lead && pipeline==='outreach';
+  for(const option of field('stage').options)option.disabled=(lead?.stage==='Outreach'||newEmailOutreach)&&option.value!=='Outreach';
   if(newEmailOutreach)field('contact_method').value='Email';
   for(const option of field('contact_method').options)option.disabled=newEmailOutreach && option.value!=='Email';
   $('#outreach-research-guide').hidden=!(pipeline==='outreach' || lead?.stage==='Outreach');
@@ -201,6 +203,7 @@ document.addEventListener('visibilitychange',() => { if (!document.hidden && !mo
 window.addEventListener('beforeunload',event => { if (modal.open && snapshot() !== baseline) { event.preventDefault(); event.returnValue=''; } });
 
 $('#book-appointment').onclick = () => {
+  if(editing&&(editing.stage==='Outreach'||pipeline==='followups')){if(snapshot()!==baseline){$('#form-error').textContent='Save your changes before booking.';$('#form-error').hidden=false;return;}const lead=editing;modal.close();editing=null;window.BMTBooking.open(lead,'',pipeline);return;}
   field('status').value = 'Call booked'; field('call_date').value ||= today(); callFields(); field('call_time').focus();
 };
 $('#show-email').onclick = () => {
