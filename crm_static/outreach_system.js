@@ -1,17 +1,16 @@
 (() => {
-  let data=null, filter='queue', settingsDirty=false, loading=0, hadIssues=false;
+  let data=null, filter='queue', loading=0, hadIssues=false;
   const drafts=new Map(),clearedDrafts=new Set();
   function draftForm(form,key){form.dataset.draftKey=key;return form;}
   function captureDrafts(){for(const f of document.querySelectorAll('form[data-draft-key]')){const key=f.dataset.draftKey;if(clearedDrafts.has(key)){drafts.delete(key);continue;}const fields=[...f.querySelectorAll('input,select,textarea')];drafts.set(key,{values:fields.map(x=>x.value),open:f.closest('details')?.open,focus:fields.indexOf(document.activeElement),start:document.activeElement?.selectionStart,end:document.activeElement?.selectionEnd});}}
   function restoreDrafts(){for(const f of document.querySelectorAll('form[data-draft-key]')){const d=drafts.get(f.dataset.draftKey);if(!d)continue;const fields=[...f.querySelectorAll('input,select,textarea')];fields.forEach((x,n)=>{if(d.values[n]!==undefined)x.value=d.values[n];});const details=f.closest('details');if(details&&d.open!==undefined)details.open=d.open;if(d.focus>=0){const active=fields[d.focus];active?.focus({preventScroll:true});if(active&&d.start!=null&&active.setSelectionRange)active.setSelectionRange(d.start,d.end);}}clearedDrafts.clear();}
-  const form=$('#system-settings');
   const date=s=>s?new Date(s).toLocaleString('en-US',{timeZone:'Etc/GMT+7',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—';
   const link=(text,url)=>{const a=el('a','',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;};
   const fail=message=>{$('#system-error').textContent=message;$('#system-error').hidden=!message;};
   async function load() {
     const ticket=++loading;
     try {const next=await api('/api/outreach-system');if(ticket!==loading)return;data=next;fail('');render();}
-    catch(e){fail(e.message);const b=$('#outreach-health-banner');b.hidden=false;b.className='outreach-alert-banner needs-attention';b.textContent='Outreach status unavailable. The CRM connection could not be checked; do not assume messages are being sent.';}
+    catch(e){fail(e.message);$('#outreach-health-banner').hidden=true;}
   }
   async function write(p){await api('/api/outreach-system',{method:'POST',body:JSON.stringify(p)});const prefix={'outcome':'outcome:','release-handoff':'handoff:','resolve-alert':'alert:','review-delivery':'delivery:'}[p.op];if(prefix)clearedDrafts.add(prefix+p.id);await load();}
   function table(headers,rows){const t=el('table',''),head=el('tr','');for(const h of headers)head.append(el('th','',h));t.append(head);for(const values of rows){const tr=el('tr','');for(const v of values)tr.append(el('td','',v??'—'));t.append(tr);}return t;}
@@ -57,15 +56,15 @@
     }
     if(filter==='performance'){
       const f=i.funnel||{};root.append(el('h3','','All-time outreach funnel'),el('p','',`${f.screened||0} screened · ${f.rejected||0} rejected · ${f.deferred||0} need more evidence · ${f.qualified||0} qualified`),el('p','booking-hint','Rankings are evidence-based priorities, not conversion probabilities. Outcome counts are observed records; small samples do not prove a targeting rule works. Replies, imported historical conversations and new introductions are tracked separately.'));
-      const wrapper=el('div','system-table-scroll');wrapper.append(table(['Source','Trade','Message','Qualified','Imported','Attempted','New intros sent','Replied','Interested','Booked','Held','Closed'],(f.segments||[]).map(r=>[r.source,r.trade,r.variant,r.qualified,r.imported||0,r.attempted,r.sent,r.replied,r.interested,r.booked,r.held,r.closed])));root.append(table(['Source','Trade','Screened','Rejected','More evidence','Qualified'],(f.screening_segments||[]).map(r=>[r.source,r.trade,r.screened,r.rejected,r.deferred,r.qualified])),wrapper,el('h3','','Observed needs & objections'),table(['Marker','Companies','Meeting interest now','Booked','Closed'],(i.marker_stats||[]).map(r=>[r.marker.replaceAll('_',' '),r.companies,r.interested,r.booked,r.closed])));
+      const wrapper=el('div','system-table-scroll');wrapper.append(table(['Source','Trade','Message','Qualified','Imported','Attempted','Historical intros sent','Replied','Interested','Booked','Held','Closed'],(f.segments||[]).map(r=>[r.source,r.trade,r.variant,r.qualified,r.imported||0,r.attempted,r.sent,r.replied,r.interested,r.booked,r.held,r.closed])));root.append(table(['Source','Trade','Screened','Rejected','More evidence','Qualified'],(f.screening_segments||[]).map(r=>[r.source,r.trade,r.screened,r.rejected,r.deferred,r.qualified])),wrapper,el('h3','','Observed needs & objections'),table(['Marker','Companies','Meeting interest now','Booked','Closed'],(i.marker_stats||[]).map(r=>[r.marker.replaceAll('_',' '),r.companies,r.interested,r.booked,r.closed])));
       const outbound=(i.messages||[]).filter(x=>x.direction==='outbound');root.append(el('p','',outbound.filter(x=>x.state==='sent').length+' confirmed conversation replies · '+outbound.filter(x=>x.state==='unconfirmed'||x.state==='blocked').length+' replies needing delivery review'));return true;
     }
     return false;
   }
   function renderHealth(){
     const h=data.health||{},banner=$('#outreach-health-banner'),root=$('#system-health');
-    banner.replaceChildren();banner.hidden=false;banner.append(el('strong','','Outreach: '+(h.mode||'Status unknown')));
-    const alerts=h.alerts||[];if(alerts.length){banner.className='outreach-alert-banner needs-attention';banner.append(el('span','',alerts.length+' issue'+(alerts.length===1?'':'s')+' need attention'),link('View issues ↗','/#system'));}else{banner.className='outreach-alert-banner';banner.append(el('span','',data.config.enabled?'Inbox check '+date(data.config.next_run)+' · Research '+date(data.config.next_research):'Sending is paused.'));}
+    banner.replaceChildren();banner.hidden=true;
+    const alerts=h.alerts||[];
     root.replaceChildren();if(h.cold_outreach_held)root.append(el('p','system-warning','New introductions are held while cross-platform contact history is unavailable. Verified existing conversations on other available platforms can continue.'));
     for(const c of h.channels||[]){const box=el('div','system-prospect');box.append(el('h3','',c.channel+' · '+c.state.replaceAll('_',' ')),el('p','',c.reason),el('p','system-meta','Last checked '+date(c.checked_at)));if(c.action)box.append(el('p','','Needed: '+c.action));if(c.next_check)box.append(el('p','system-meta','Next connection check no earlier than '+date(c.next_check)));if(data.config.operator&&c.state!=='ready'){const b=el('button','','Check next run');b.onclick=async()=>{b.disabled=true;try{await write({op:'retry-channel',channel:c.channel});}catch(e){fail(e.message);b.disabled=false;}};box.append(b);}root.append(box);}
     for(const a of alerts){const box=el('div','system-warning');box.append(el('strong','',a.scope+' needs attention'),el('p','',a.reason),el('p','','Next step: '+a.action));if(a.updated_at)box.append(el('small','','Last observed '+date(a.updated_at)));if(data.config.operator&&a.scope==='System'){const form=el('form',''),input=el('textarea',''),button=el('button','','Record repair'),status=el('p','');draftForm(form,'alert:'+a.id);input.required=true;input.placeholder='What was fixed and verified?';button.type='submit';form.append(input,button,status);form.onsubmit=async e=>{e.preventDefault();try{await write({op:'resolve-alert',id:a.id,proof:input.value});}catch(error){status.textContent=error.message;}};box.append(form);}root.append(box);}
@@ -76,13 +75,10 @@
   function render() {
     captureDrafts();
     const c=data.config,t=data.totals,button=$('#system-toggle');
-    renderHealth();button.textContent=c.enabled?'Pause outreach':'Start outreach';button.disabled=!c.operator;
-    $('#system-worker').textContent=c.heartbeat?'Mac last connected '+date(c.heartbeat):'Mac not connected yet';
-    if(!c.operator)fail('This browser can view activity. Use your existing owner browser session to control outreach. If access was lost, recover it through your authenticated Render administrator account.');
+    renderHealth();button.hidden=true;button.disabled=true;
+    $('#system-worker').textContent='Manual email outreach · No recurring schedule';
     const cards=$('#system-totals');cards.replaceChildren();
-    for(const [value,label] of [[t.sent_today,'New intros today'],[t.confirmed_sent,'New intros sent'],[t.replies,'Companies replied'],[t.booked||0,'Meetings booked']]){const card=el('div','stats-card');card.append(el('strong','',value),el('span','',label));cards.append(card);}
-    if(!settingsDirty){form.elements.daily_cap.value=c.daily_cap;for(const name of ['Facebook','Instagram','Skool'])form.elements.namedItem(name).checked=c.channels.includes(name);}
-    form.querySelector('button').disabled=!c.operator;
+    for(const [value,label] of [[t.sent_today,'Historical intros today'],[t.confirmed_sent,'Historical intros sent'],[t.replies,'Companies replied'],[t.booked||0,'Meetings booked']]){const card=el('div','stats-card');card.append(el('strong','',value),el('span','',label));cards.append(card);}
     const root=$('#system-records');root.replaceChildren();
     if(intelligenceView(root)) {
     } else {
@@ -95,9 +91,6 @@
     if(!data.runs.length)history.append(el('p','booking-hint','The first run will appear here.'));
     restoreDrafts();
   }
-  $('#system-toggle').onclick=async()=>{if(!data)return;const b=$('#system-toggle');b.disabled=true;try{await write({op:'settings',enabled:!data.config.enabled});}catch(e){fail(e.message);b.disabled=false;}};
-  form.oninput=()=>settingsDirty=true;
-  form.onsubmit=async event=>{event.preventDefault();try{await write({op:'settings',daily_cap:Number(form.elements.daily_cap.value),channels:['Facebook','Instagram','Skool'].filter(n=>form.elements.namedItem(n).checked)});settingsDirty=false;$('#system-settings-state').textContent='Settings saved.';}catch(e){$('#system-settings-state').textContent=e.message;}};
   for(const b of $('#system-filters').querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;$('#system-filters').querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('selected',x===b));if(data)render();};
   $('#system-refresh').onclick=load;document.addEventListener('crm-system-open',load);setInterval(load,30000);load();
 })();

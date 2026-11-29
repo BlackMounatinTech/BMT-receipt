@@ -28,7 +28,7 @@ function render() {
   $('#outreach-filters').hidden = pipeline !== 'outreach';
   $('#outreach-inbox-tabs').hidden = pipeline !== 'outreach';
   $('#outreach-freshness').hidden = pipeline !== 'outreach';
-  $('#outreach-check-now').hidden = pipeline !== 'outreach';
+  $('#outreach-check-now').hidden = true;
   if(pipeline==='outreach') shown=shown.filter(l=>OutreachList.bucket(l,inboxView));
   if(pipeline==='outreach') shown=OutreachList.select(shown, {
     platform:$('#outreach-platform').value,status:$('#outreach-status').value,
@@ -87,11 +87,8 @@ async function refreshInbox() {
   try {
     const data=await api('/api/outreach-inbox?compact=1');inboxRows=data.conversations;
     $('#outreach-total-count').textContent=OutreachList.contactedCount(inboxRows).toLocaleString();
-    $('#outreach-check-now').disabled=!data.operator||data.check_queued||data.check_running;
-    $('#outreach-check-now').textContent=data.check_running?'Checking DMs…':data.check_queued?'DM check queued':'Check DMs';
-    $('#outreach-check-now').title=data.operator?'Read-only check through your connected Mac. Does not enable scheduled outreach.':'Connect the owner session under Outreach System to request a DM check.';
-    const checks=inboxRows.filter(l=>l.last_checked_at).map(l=>l.last_checked_at).sort();
-    $('#outreach-freshness').textContent='CRM refreshed '+activityLabel(data.checked_at)+'. '+(checks.length?'Most recent DM check: '+activityLabel(checks.at(-1))+'. ':'No DM checks recorded yet. ')+'Refreshing this page does not check the social inboxes.'+(data.check_queued?' DM check queued; waiting for the Mac worker.':'')+(data.check_running?' A read-only DM check is running.':'');
+    $('#outreach-check-now').hidden=true;
+    $('#outreach-freshness').textContent='Email-only outreach · One daily batch when Michael requests it. Email sends and replies are checked and recorded manually; refreshing updates CRM records only.';
     if(pipeline==='outreach')render();
   } catch(e){$('#outreach-freshness').textContent='Could not refresh conversations: '+e.message;}
   finally{inboxRefreshBusy=false;}
@@ -132,6 +129,10 @@ async function openLead(lead = null) {
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
   for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : name === 'call_zone' ? 'Eastern' : '');
+  const newEmailOutreach=!lead && pipeline==='outreach';
+  if(newEmailOutreach)field('contact_method').value='Email';
+  for(const option of field('contact_method').options)option.disabled=newEmailOutreach && option.value!=='Email';
+  $('#outreach-research-guide').hidden=!(pipeline==='outreach' || lead?.stage==='Outreach');
   $('#instagram-link').hidden = !lead?.instagram;
   if (lead?.instagram) $('#instagram-link').href = lead.instagram;
   field('last_contacted_date').value = OutreachList.day(lead?.last_contacted_at);
@@ -163,11 +164,6 @@ $('#outreach-clear').onclick=()=>{
   $('#outreach-sort').value='activity'; inboxView='replies'; document.querySelectorAll('[data-inbox]').forEach(b=>b.classList.toggle('selected',b.dataset.inbox==='replies')); $('#search').value=''; render();
 };
 $('#refresh').onclick = load;
-$('#outreach-check-now').onclick=async()=>{
-  $('#outreach-check-now').disabled=true;
-  try{await api('/api/outreach-system',{method:'POST',body:JSON.stringify({op:'request-inbox-check'})});await refreshInbox();}
-  catch(e){$('#outreach-freshness').textContent='Could not request DM check: '+e.message;$('#outreach-check-now').disabled=false;}
-};
 document.querySelectorAll('[data-inbox]').forEach(button=>button.onclick=()=>{inboxView=button.dataset.inbox;document.querySelectorAll('[data-inbox]').forEach(b=>b.classList.toggle('selected',b===button));render();});
 setInterval(()=>{if(pipeline==='outreach'&&!document.hidden)refreshInbox();},15000);
 $('#person').value = localStorage.getItem('bmt-person') === 'Closer' ? 'Closer' : 'Michael';
