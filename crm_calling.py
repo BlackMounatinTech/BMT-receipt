@@ -146,7 +146,7 @@ def rows_from_file(file):
 
 
 def import_list(name, rows, commit=False, priority_schedule=''):
-    if priority_schedule not in ('','saturday'):
+    if priority_schedule not in ('','saturday','early-morning'):
         raise ValueError('Choose a supported priority schedule.')
     name = (name or 'Imported leads').strip()[:200]
     with store.connect() as con:

@@ -128,7 +128,7 @@
     $('#call-progress').textContent = lead ? `${position+1} of ${queue.length} remaining` : '';
     if (!lead) {
       $('#call-empty h2').textContent=listId?'No uncalled leads in this list.':'Choose a calling list.';
-      $('#call-empty p').textContent=listId?'Already-called companies are in Called. Choose another list or refresh.':'Choose Morning, Daytime, Evening, Saturday or Sunday.';
+      $('#call-empty p').textContent=listId?'Already-called companies are in Called. Choose another list or refresh.':'Choose Early Morning, Morning, Daytime, Evening, Saturday or Sunday.';
       return;
     }
     localStorage.setItem('bmt-call-position:'+listId,String(lead.id));
