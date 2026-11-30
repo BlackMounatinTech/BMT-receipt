@@ -16,6 +16,7 @@ function dom(){
   add(node){this.append(node);}
   setAttribute(k,v){this[k]=v;}
   getAttribute(k){return this[k]??null;}
+  removeAttribute(k){delete this[k];}
   addEventListener(){}
   focus(){document.activeElement=this;}
   setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b;}
@@ -46,9 +47,9 @@ function crmHarness({hash='#prospects',leads=[]}={}){
  const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','follow_up','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
  Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
  const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
- const response=(data,ok=true)=>({ok,json:async()=>data});
- const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[]};
- const ctx={console,Intl,Date,URLSearchParams,Event:class{constructor(type){this.type=type;}},Option:d.Option,FormData:d.FormData,document:d.document,location,localStorage:{getItem:()=>null,setItem(){},removeItem(){}},setInterval(){},setTimeout:()=>1,clearTimeout(){},confirm:text=>{state.confirmations.push(text);return true;},addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn),OutreachList:require('../crm_static/outreach_list.js'),fetch:async(path,options={})=>{
+ const response=(data,ok=true)=>({ok,status:ok?200:400,text:async()=>JSON.stringify(data),json:async()=>data});
+ const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[],intervals:[]};
+ const ctx={console,Intl,Date,URLSearchParams,Event:class{constructor(type){this.type=type;}},Option:d.Option,FormData:d.FormData,document:d.document,location,localStorage:{getItem:()=>null,setItem(){},removeItem(){}},setInterval:fn=>state.intervals.push(fn),setTimeout:()=>1,clearTimeout(){},confirm:text=>{state.confirmations.push(text);return true;},addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn),OutreachList:require('../crm_static/outreach_list.js'),fetch:async(path,options={})=>{
  state.requests.push([path,options]);if(state.fetch){const handled=state.fetch(path,options);if(handled!==undefined)return await handled;}
  if(path==='/api/leads')return response({leads:structuredClone(state.leads)});
  if(path==='/api/sales-close/appointments')return response({appointments:[]});
@@ -58,6 +59,64 @@ function crmHarness({hash='#prospects',leads=[]}={}){
  }};ctx.window=ctx;d.document.dispatchEvent=event=>events.push(event.type);vm.createContext(ctx);for(const file of ['lead_time.js','outreach_table.js','crm.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),ctx);return {...d,ctx,fields,form,state,events,handlers,response,viewButtons};
 }
 const lead={id:1,revision:1,company:'California fixture',location:'Sacramento, CA',phone:'916-555-0100',email:'owner@example.test',status:'New',stage:'Prospect',need:'Initial notes',lead_timezone:'',call_zone:null};
+test('API errors handle HTML 502, invalid JSON and lost write responses without retrying',async()=>{
+ const h=crmHarness();await tick();
+ const cases=[{response:{ok:false,status:502,text:async()=>'<!doctype html>upstream failed'},method:'GET',pattern:/temporarily unavailable.*502.*refresh/i,uncertain:false},{response:{ok:false,status:502,text:async()=>'<!doctype html>upstream failed'},method:'POST',pattern:/may already be saved.*Refresh to check/,uncertain:true},{response:{ok:true,status:200,text:async()=>'{broken'},method:'POST',pattern:/unreadable response.*may already be saved/,uncertain:true},{error:Error('fetch failed'),method:'POST',pattern:/Could not reach.*may already be saved/,uncertain:true}];
+ for(const c of cases){let attempts=0;h.state.fetch=()=>{attempts++;if(c.error)throw c.error;return c.response;};await assert.rejects(h.ctx.api('/fixture',{method:c.method}),e=>{assert.match(e.message,c.pattern);assert.equal(e.uncertain,c.uncertain);assert(!e.message.includes('<!doctype'));return true;});assert.equal(attempts,1);}
+ h.state.fetch=()=>h.response({error:'These call notes changed in another session.'},false);await assert.rejects(h.ctx.api('/fixture',{method:'POST'}),e=>e.message==='These call notes changed in another session.'&&e.uncertain===false);
+});
+async function callingHarness(){
+ const h=crmHarness({hash:'#calling',leads:[lead]});await tick();const storage=new Map(),timers=new Map();let timerId=0;
+ h.ctx.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+ h.ctx.setTimeout=fn=>{timers.set(++timerId,fn);return timerId;};h.ctx.clearTimeout=id=>timers.delete(id);
+ h.ctx.BMTBusinessHours={describe:()=>({text:'Hours fixture',week:[],sourceUrl:''})};
+ h.makeForm('#booking-form',Object.fromEntries(['date','time','zone','contact','email','note','host_id'].map(k=>[k,null])));
+ const outcomes=['Called','No answer','Not interested','Follow up'].map(outcome=>{const b=new h.Element('button');b.dataset.outcome=outcome;return b;});
+ h.state.callLeads=[{...lead,call_notes:'',note_version:0,website:'https://example.test/'}];
+ h.state.fetch=(p,o)=>{
+  if(h.state.callFetch){const result=h.state.callFetch(p,o);if(result!==undefined)return result;}
+  if(p==='/api/calling/counts')return h.response({today:1,total:10,booked:0,closes:0});
+  if(p==='/api/calling/lists')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true,total:h.state.callLeads.length}]});
+  if(p==='/api/booking/jobs')return h.response({jobs:[]});
+  if(p==='/api/calling/lists/fixture')return h.response({leads:structuredClone(h.state.callLeads)});
+  if(p==='/api/calling/leads/1/notes')return h.response({version:1});
+ };
+ vm.runInContext(fs.readFileSync('crm_static/calling.js','utf8'),h.ctx);await tick();await tick();
+ return {...h,storage,timers,outcomes,notInterested:outcomes.find(b=>b.dataset.outcome==='Not interested')};
+}
+test('failed note save keeps the draft and prevents the disposition and Next, without render retries',async()=>{
+ const h=await callingHarness();let notes=0,outcomes=0;
+ h.state.callFetch=(p,o)=>{if(p.endsWith('/notes')){notes++;return {ok:false,status:502,text:async()=>'<html>restarting</html>'};}if(p.endsWith('/outcome')){outcomes++;return h.response({ok:true});}};
+ h.get('#call-note').value='cant understand';h.get('#call-note').oninput();await h.notInterested.onclick();
+ assert.equal(outcomes,0);assert.equal(notes,1);assert.equal(h.get('#call-note').value,'cant understand');assert.equal(JSON.parse(h.storage.get('bmt-call-notes:1')).text,'cant understand');assert.match(h.get('#call-note-state').textContent,/draft kept/);assert.equal(h.timers.size,0,'render must not silently reschedule a failed note save');
+ await h.get('#call-next').onclick();assert.equal(outcomes,0);assert.equal(h.get('#call-company').textContent,lead.company);assert.equal(h.get('#call-note').value,'cant understand');
+});
+test('confirmed disposition plus failed refresh keeps notes and locks the stale card until Refresh',async()=>{
+ const h=await callingHarness();let outcomes=0,failRefresh=false;
+ h.state.callFetch=(p,o)=>{if(p.endsWith('/outcome')){outcomes++;failRefresh=true;h.state.callLeads=[];return h.response({ok:true});}if(p==='/api/calling/lists'&&failRefresh)return {ok:false,status:502,text:async()=>'<html>restarting</html>'};};
+ h.get('#call-note').value='cant understand';h.get('#call-note').oninput();const start=h.state.requests.length;await h.notInterested.onclick();
+ assert.equal(outcomes,1);assert.match(h.get('#call-error').textContent,/Call outcome saved.*Click Refresh/);assert.equal(h.get('#call-note').value,'cant understand');assert.equal(h.notInterested.disabled,true);await h.notInterested.onclick();assert.equal(outcomes,1);
+ assert(!h.state.requests.slice(start).some(([p])=>['/api/leads','/api/sales-close/appointments','/api/outreach-inbox?compact=1'].includes(p)),'finishing a call must not download the entire CRM');
+ failRefresh=false;await h.get('#refresh-calls').onclick();assert.equal(h.get('#call-card').hidden,true);assert.equal(outcomes,1);
+ h.ctx.location.hash='#prospects';h.ctx.showPage('prospects');await tick();assert(h.state.requests.slice(start).some(([p])=>p==='/api/leads'),'the next main CRM navigation refreshes the stale cache');
+});
+test('uncertain disposition response never reposts automatically or on a stale-card click',async()=>{
+ const h=await callingHarness();let outcomes=0;
+ h.state.callFetch=(p,o)=>{if(p.endsWith('/outcome')){outcomes++;return {ok:false,status:502,text:async()=>'<html>lost response</html>'};}};
+ h.get('#call-note').value='Keep this note';h.get('#call-note').oninput();await h.notInterested.onclick();assert.equal(outcomes,1);assert.equal(h.notInterested.disabled,true);assert.match(h.get('#call-error').textContent,/may already be saved.*Click Refresh/);assert.equal(h.get('#call-note').value,'Keep this note');await h.notInterested.onclick();assert.equal(outcomes,1);
+ await h.get('#refresh-calls').onclick();assert.equal(h.notInterested.disabled,false);assert.equal(outcomes,1,'reviewing server state is read-only');
+});
+test('Calling details and Called history open fresh records instead of the older main CRM cache',async()=>{
+ const h=await callingHarness(),opened=[];h.ctx.openLead=row=>opened.push(structuredClone(row));
+ h.state.callLeads=[{...h.state.callLeads[0],status:'Contacted',revision:2,call_notes:'Saved fresh notes'}];await h.get('#refresh-calls').onclick();h.get('#call-details').onclick();assert.equal(opened[0].status,'Contacted');assert.equal(opened[0].revision,2);assert.equal(opened[0].call_notes,'Saved fresh notes');
+ const called={...h.state.callLeads[0],status:'Lost',revision:3,last_call_outcome:'Not interested',last_called_at:'2026-11-30T13:34:57Z'};
+ h.state.callFetch=p=>{if(p.endsWith('/outcome')){h.state.callLeads=[];return h.response({ok:true});}if(p==='/api/calling/called')return h.response({leads:[called]});};await h.notInterested.onclick();assert.equal(h.state.leads[0].status,'New','the regression needs a genuinely older global cache');
+ h.ctx.location.hash='#called';for(const handler of h.handlers.hashchange)await handler();const details=h.walk(h.get('#called-list')).find(n=>n.textContent==='View lead & history');assert(details);details.onclick();assert.equal(opened[1].status,'Lost');assert.equal(opened[1].revision,3);assert.equal(opened[1].call_notes,'Saved fresh notes');
+});
+test('Outreach polling and an older response do not render the hidden workspace during Calling',async()=>{
+ const h=crmHarness({hash:'#outreach'});await tick();const old=h.get('#lead-list').querySelector('.outreach-table-wrap'),pending=deferred();h.state.fetch=p=>p==='/api/outreach-inbox?compact=1'?pending.promise:undefined;
+ const refresh=h.ctx.refreshInbox();h.ctx.location.hash='#calling';h.ctx.showPage('prospects');const start=h.state.requests.length;for(const interval of h.state.intervals)interval();assert.equal(h.state.requests.length,start,'the old outreach pipeline value must not keep polling while Calling is visible');pending.resolve(h.response({conversations:[]}));await refresh;assert.equal(h.get('#lead-list').querySelector('.outreach-table-wrap'),old,'a late response must not redraw the hidden table');
+});
 test('ordinary lead save preserves absent zone, omits unmatched legacy select, and locks inputs while pending',async()=>{
  const h=crmHarness({leads:[lead]});await tick();await h.ctx.openLead({...lead,contact_method:'Website contact form'});assert.equal(h.fields.call_zone.value,'');assert.equal(h.fields.contact_method.value,'');h.fields.need.value='New research';const pending=deferred();let posted;
  h.state.fetch=(p,o)=>{if(o.method==='PATCH'){posted=JSON.parse(o.body);return pending.promise;}};
@@ -105,7 +164,7 @@ test('unfinished bookings have an explicit review action in the lead editor',asy
 });
 test('presentation save retains later changes and saves them on a second request',async()=>{
  const d=dom(),root=new d.Element(),posts=[],pending=[];const initial={revision:0,photos:[],settings:{job_low:1000,job_high:2000,basis:'illustrative'}};
- const ctx={document:d.document,window:{},Option:d.Option,api:async(p,o)=>{if(!o)return structuredClone(initial);posts.push(JSON.parse(o.body));const next=deferred();pending.push(next);return next.promise;}};vm.runInNewContext(fs.readFileSync('crm_static/presentation.js','utf8'),ctx);const editor=ctx.window.BMTPresentation.attach(root,1,{examples:true});await tick();const inputs=d.walk(root).filter(n=>n.type==='number'),form=d.walk(root).find(n=>n.tag==='form');inputs[0].value='3000';inputs[0].oninput();const first=editor.save();await tick();assert.equal(form.inert,true);inputs[0].value='9000';inputs[0].oninput();pending[0].resolve({...initial,revision:1});assert.equal(await first,false);assert.equal(form.inert,false);const second=editor.save();await tick();assert.equal(posts[1].settings.job_low,9000);pending[1].resolve({...initial,revision:2});assert.equal(await second,true);
+ const ctx={document:d.document,window:{},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},Option:d.Option,api:async(p,o)=>{if(!o)return structuredClone(initial);posts.push(JSON.parse(o.body));const next=deferred();pending.push(next);return next.promise;}};vm.runInNewContext(fs.readFileSync('crm_static/presentation.js','utf8'),ctx);const editor=ctx.window.BMTPresentation.attach(root,1,{examples:true});await tick();const inputs=d.walk(root).filter(n=>n.type==='number'),form=d.walk(root).find(n=>n.tag==='form');inputs[0].value='3000';inputs[0].oninput();const first=editor.save();await tick();assert.equal(form.inert,true);inputs[0].value='9000';inputs[0].oninput();pending[0].resolve({...initial,revision:1});assert.equal(await first,false);assert.equal(form.inert,false);const second=editor.save();await tick();assert.equal(posts[1].settings.job_low,9000);pending[1].resolve({...initial,revision:2});assert.equal(await second,true);
 });
 function customerHarness(){
  const d=dom(),fieldNames=['contract_url','invoice_url','payment_url','payment_reference','payment_plan','paid_at','notes','results_from','results_to','ad_spend','qualified_leads','quotes_sent','jobs_won','job_revenue'];const defs=Object.fromEntries(fieldNames.map(k=>[k,null])),profile=d.makeForm('#customer-profile-form',defs),upload=d.makeForm('#customer-document-form',{kind:['Contract','Invoice','Other'],file:null});const actions=d.get('#customer-actions');actions.append(d.get('#customer-open-onboarding'));const fixtures={1:{lead:{id:1,company:'Company A'},revision:0,data:{notes:'A notes'},contract_status:'Awaiting signature',results_history:[{id:1,data:{results_from:'2030-01-01',results_to:'2030-01-31',qualified_leads:'0'},profile_revision:1,created_at:'2030-02-01T12:00:00Z'}],documents:[],calls:0},2:{lead:{id:2,company:'Company B'},revision:0,data:{notes:'B notes'},documents:[],calls:0}};const state={api:null,continued:null,fetch:null},ctx={document:d.document,window:{addEventListener(){},BMTSalesCall:{open:async id=>{state.continued=id;return true;}}},$:d.get,el:(tag,cls,text)=>{const e=new d.Element(tag);e.className=cls;e.textContent=text;return e;},confirm:()=>true,FormData:d.FormData,fetch:async(...args)=>state.fetch(...args),api:async(p,o)=>{if(state.api){const r=state.api(p,o);if(r!==undefined)return await r;}if(p==='/api/sales-call/questions')return {common:[],specific:{},follow_up:[]};if(p==='/api/onboarding/fields')return {fields:[]};return structuredClone(fixtures[Number(p.split('/').pop())]);}};vm.runInNewContext(fs.readFileSync('crm_static/customers.js','utf8'),ctx);return {...d,...profile,upload,ctx,state,fixtures};
