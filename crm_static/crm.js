@@ -4,6 +4,7 @@ const reviewBookingButton=document.createElement('button');reviewBookingButton.i
 let pipeline = ['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'prospects';
 let inboxRows=[], inboxView='replies', inboxRefreshBusy=false, inboxRefreshQueued=false, inboxRefreshPromise=null, outreachRevealId=null;
 let leads = [], view = 'open', editing = null, baseline = '', busy = false, loadTicket = 0, editorTicket = 0;
+let crmRefreshNeeded = false;
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const closed = lead => ['Won', 'Lost'].includes(lead.status);
@@ -11,12 +12,32 @@ const due = lead => !closed(lead) && lead.follow_up && lead.follow_up <= today()
 const needsFollowup = lead => !closed(lead) && lead.status!=='Call booked' && (lead.status==='Follow-up' || due(lead));
 const field = name => form.elements.namedItem(name);
 const snapshot = () => JSON.stringify(Object.fromEntries(new FormData(form)));
-async function api(path, options = {}) {
-  const response = await fetch(path, {...options, headers: {'Content-Type':'application/json', 'X-CSRF-Token':$('meta[name=csrf]').content, ...options.headers}});
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || 'Could not save. Please try again.');
+function apiUnavailable(response, options = {}, unreadable = false) {
+  const writing = !['GET','HEAD'].includes((options.method || 'GET').toUpperCase());
+  const status = response?.status;
+  const detail = status >= 400 ? `CRM temporarily unavailable (HTTP ${status}). It may be restarting.` : unreadable ? 'CRM returned an unreadable response.' : 'Could not reach the CRM.';
+  const error = Error(detail + (writing ? ' Your change may already be saved. Refresh to check before trying again.' : ' Wait a moment, then refresh.'));
+  error.status = status; error.uncertain = writing;
+  return error;
+}
+async function readAPIResponse(response, options = {}) {
+  let data;
+  try { data = JSON.parse(await response.text()); }
+  catch { throw apiUnavailable(response, options, true); }
+  if (!response.ok) {
+    if (response.status >= 500) throw apiUnavailable(response, options);
+    const error = Error(data?.error || 'Could not complete this request. Refresh and try again.');
+    error.status = response.status; error.uncertain = false; throw error;
+  }
   return data;
 }
+async function api(path, options = {}) {
+  let response;
+  try { response = await fetch(path, {...options, headers: {'Content-Type':'application/json', 'X-CSRF-Token':$('meta[name=csrf]').content, ...options.headers}}); }
+  catch { throw apiUnavailable(null, options); }
+  return readAPIResponse(response, options);
+}
+function markCRMStale() { crmRefreshNeeded = true; ++loadTicket; }
 function render() {
   $('#leads-page').classList.toggle('outreach-workspace',pipeline==='outreach');
   const root = $('#lead-list');
@@ -100,7 +121,7 @@ function refreshInbox({fresh=false}={}) {
           $('#outreach-total-count').textContent=OutreachList.contactedCount(inboxRows).toLocaleString();
           $('#outreach-check-now').hidden=true;
           $('#outreach-freshness').textContent='Email-only outreach · One daily batch when Michael requests it. Email sends and replies are checked and recorded manually; refreshing updates CRM records only.';
-          if(pipeline==='outreach')render();refreshed=true;
+          if(pipeline==='outreach'&&location.hash==='#outreach')render();refreshed=true;
         }catch(e){$('#outreach-freshness').textContent='Could not refresh conversations: '+e.message;refreshed=false;}
       }while(inboxRefreshQueued);
       return refreshed;
@@ -116,7 +137,7 @@ async function load() {
     if(ticket!==loadTicket)return false;
     leads=next.leads;onboardingAppointments=nextAppointments.appointments;render();renderCalendar();await refreshInbox({fresh:true});
     if(ticket!==loadTicket)return false;
-    document.dispatchEvent(new Event('crm-leads-updated'));$('#error').hidden=true;$('#sync').textContent='Saved on your shared CRM.';return true;
+    crmRefreshNeeded=false;document.dispatchEvent(new Event('crm-leads-updated'));$('#error').hidden=true;$('#sync').textContent='Saved on your shared CRM.';return true;
   } catch(e) { if(ticket===loadTicket){$('#error').textContent=e.message;$('#error').hidden=false;}return false; }
 }
 function callFields() {
@@ -194,7 +215,7 @@ $('#outreach-clear').onclick=()=>{
 };
 $('#refresh').onclick = load;
 document.querySelectorAll('[data-inbox]').forEach(button=>button.onclick=()=>{inboxView=button.dataset.inbox;document.querySelectorAll('[data-inbox]').forEach(b=>b.classList.toggle('selected',b===button));render();});
-setInterval(()=>{if(pipeline==='outreach'&&!document.hidden)refreshInbox();},15000);
+setInterval(()=>{if(location.hash==='#outreach'&&!document.hidden)refreshInbox();},15000);
 $('#person').value = localStorage.getItem('bmt-person') === 'Closer' ? 'Closer' : 'Michael';
 $('#person').onchange = () => localStorage.setItem('bmt-person',$('#person').value);
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
@@ -391,6 +412,7 @@ function renderCalendar() {
 }
 function showPage(page) {
   if (['calling','called','booked','booking'].includes(location.hash.slice(1))) return;
+  if(crmRefreshNeeded)load();
   $('#called-page').hidden=true;
   $('#booked-page').hidden=true;
   pipeline=page; view='open';

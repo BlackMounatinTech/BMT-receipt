@@ -4,6 +4,7 @@
   let bookingReturn='calling';
   let listTicket=0;
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
+  const outcomeNeedsReview = new Set();
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
   const pages = ['calling','called','booked','booking','leads','calendar','stats','system','sales-call','onboarding','practice','procedures'];
@@ -36,6 +37,9 @@
         else if(latest)localStorage.setItem(noteKey(lead.id),JSON.stringify({...latest,version:saved.version}));
         if(displayedLeadId===lead.id){noteState(localDraft(lead.id)?'Saving…':'Saved');$('#restore-call-notes').hidden=true;}
       }catch(e){
+        const latest=localDraft(lead.id);
+        if(latest)localStorage.setItem(noteKey(lead.id),JSON.stringify({...latest,failed:true}));
+        clearTimeout(noteTimer);
         if(displayedLeadId===lead.id){noteState('Not saved to server · draft kept in this browser');$('#restore-call-notes').hidden=false;}
         throw e;
       }
@@ -91,6 +95,7 @@
       position = found >= 0 ? found : Math.max(0,queue.findIndex(l => !l.outcome && !['Won','Lost','Call booked'].includes(l.status)));
       localStorage.setItem('bmt-call-list',listId);
     } else queue=[];
+    outcomeNeedsReview.clear();
     renderCard();
     await refreshCounts();
   }
@@ -151,13 +156,13 @@
     displayedLeadId=lead.id;
     const draft=localDraft(lead.id);
     $('#call-note').value=draft?.text ?? lead.call_notes ?? '';
-    noteState(draft?'Draft kept in this browser · saving…':'Saved');
+    noteState(draft?draft.failed?'Not saved to server · draft kept in this browser':'Draft kept in this browser · saving…':'Saved');
     $('#restore-call-notes').hidden=!draft;
-    if(draft){clearTimeout(noteTimer);noteTimer=setTimeout(()=>flushNotes().catch(e=>error('call-error',e.message)),500);}
+    if(draft&&!draft.failed){clearTimeout(noteTimer);noteTimer=setTimeout(()=>flushNotes().catch(e=>error('call-error',e.message)),500);}
     $('#followup-date-label').hidden = true;
     $('#call-followup').value=lead.follow_up||'';
     $('#call-followup-date').textContent=lead.follow_up?'Follow up on '+lead.follow_up:lead.status==='Follow-up'?'Follow-up · No date set':'';
-    const job = jobFor(lead), locked = !!job || ['Won','Lost','Call booked'].includes(lead.status);
+    const job = jobFor(lead), locked = outcomeNeedsReview.has(lead.id) || !!job || ['Won','Lost','Call booked'].includes(lead.status);
     document.querySelectorAll('[data-outcome],#call-followup-button,#call-book,#clear-call-followup,#save-call-followup,#call-followup').forEach(b=>b.disabled=locked);
     $('#call-job-state').textContent = job ? job.state==='complete' ? 'Meeting booked · confirmation sent.' : job.error || 'Booking in progress. Open it to review the next step.' : '';
     $('#resume-booking').hidden = !job; $('#resume-booking').textContent = job?.state==='complete' ? 'View booking' : 'Review booking';
@@ -175,17 +180,23 @@
     try {await refreshLists();} catch(e){error('call-error',e.message);}
   };
   $('#refresh-calls').onclick=async()=>{if(!callBusy && await canLeave())try{await refreshLists({restart:true});}catch(e){error('call-error',e.message);}};
-  $('#call-details').onclick=()=>openLead(leads.find(l=>l.id===current().id)||current());
+  $('#call-details').onclick=()=>{if(current())openLead(current());};
   async function record(outcome) {
-    if(callBusy || !current())return;
+    if(callBusy || !current() || outcomeNeedsReview.has(current().id))return;
     callBusy=true;document.querySelectorAll('.call-outcomes button,#clear-call-followup,#save-call-followup,#call-followup').forEach(b=>b.disabled=true);$('#call-note').disabled=true;
-    const lead=current();
+    const lead=current(),note=$('#call-note').value,followUp=$('#call-followup').value;
+    let saved=false,attempted=false;
     try {
       await flushNotes();
-      await api(`/api/calling/lists/${listId}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note:$('#call-note').value,follow_up:$('#call-followup').value})});
-      $('#call-note').value=''; await load(); await refreshLists();
-    } catch(e){error('call-error',e.message);}
-    finally{callBusy=false;$('#call-note').disabled=false; if(current()?.id===lead.id){const note=$('#call-note').value,msg=$('#call-error').textContent;renderCard();$('#call-note').value=note;error('call-error',msg);}}
+      attempted=true;
+      await api(`/api/calling/lists/${listId}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note,follow_up:followUp})});
+      saved=true;outcomeNeedsReview.add(lead.id);markCRMStale();
+      await refreshLists();
+    } catch(e){
+      if(attempted&&e.uncertain){outcomeNeedsReview.add(lead.id);markCRMStale();}
+      error('call-error',saved?'Call outcome saved. Could not load the next company. Click Refresh to continue. '+e.message:e.message+(attempted&&e.uncertain?' Click Refresh to check this company before recording another outcome.':''));
+    }
+    finally{callBusy=false;$('#call-note').disabled=false; if(current()?.id===lead.id){const msg=$('#call-error').textContent;renderCard();$('#call-note').value=note;$('#call-followup').value=followUp;error('call-error',msg);}}
   }
   document.querySelectorAll('[data-outcome]').forEach(b=>b.onclick=()=>record(b.dataset.outcome));
   $('#call-followup-button').onclick=()=>{
@@ -243,7 +254,7 @@
       card.append(el('p','called-stamp',lead.last_called_at?'Last called: '+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.last_called_at))+' · your time':'Last call date not recorded'));
       if(lead.phone){const phone=el('a','',lead.phone);phone.href='tel:'+lead.phone.replace(/[^+\d]/g,'');card.append(phone);}
       if(lead.call_notes)card.append(el('p','called-notes',lead.call_notes));
-      const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(leads.find(l=>l.id===lead.id)||lead);actions.append(details);
+      const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(lead);actions.append(details);
       const job=jobFor(lead);
       if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
       card.append(actions);root.append(card);
@@ -279,7 +290,7 @@
     try {
       const data=new FormData(importForm);data.set('commit',String(importReady));
       const response=await fetch('/api/calling/import',{method:'POST',headers:{'X-CSRF-Token':$('meta[name=csrf]').content},body:data});
-      const result=await response.json();if(!response.ok)throw Error(result.error||'Could not import.');
+      const result=await readAPIResponse(response,{method:'POST'});
       if(importReady){listId='schedule:research';queue=[];await load();await refreshLists();importDialog.close();location.hash='calling';}
       else {$('#import-preview').textContent=`${result.total} callable leads: ${result.new} new, ${result.existing} existing contacts reused. ${result.duplicates} duplicate rows and ${result.excluded} closed/booked contacts skipped.`;importReady=true;$('#import-submit').textContent='Import leads';}
     } catch(e){error('import-error',e.message);}
