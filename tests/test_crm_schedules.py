@@ -14,6 +14,70 @@ def lead(n,zone,weekly):
     return dict(id=n,company=str(n),call_zone=zone,lead_timezone='',business_hours=json.dumps({'weekly':weekly}))
 
 class ScheduleTests(unittest.TestCase):
+    def early_lead(self,n,zone,periods):
+        row=lead(n,zone,{str(i):periods for i in range(5)})
+        hours=json.loads(row['business_hours'])
+        hours.update(source='Official company hours',source_url='https://example.com/contact',checked_at='2026-11-25')
+        row['business_hours']=json.dumps(hours)
+        return row
+
+    def test_early_morning_window_boundaries_and_confirmed_zones(self):
+        rows=[self.early_lead(1,'Eastern',[[420,1020]]),self.early_lead(2,'Central',[[360,1020]]),
+              self.early_lead(3,'Eastern',[[540,1020]]),self.early_lead(4,'Eastern',[[300,420]]),
+              self.early_lead(5,'Eastern',[[539,1020]]),self.early_lead(6,'',[[420,1020]])]
+        selected=schedule.select('early-morning',rows,NOW)
+        self.assertEqual([r['id'] for r in selected],[1,2,5])
+        self.assertEqual([r['opening_minute'] for r in selected],[300,300,419])
+        self.assertEqual(list(schedule.NAMES)[:2],['early-morning','morning'])
+        self.assertEqual(schedule.kind_for('schedule:early-morning'),'early-morning')
+        weekend=datetime(2026,11,28,18,tzinfo=timezone.utc)
+        self.assertEqual(schedule.select('early-morning',rows,weekend)[0]['schedule_date'],'2026-11-30')
+
+    def test_early_morning_excludes_unverified_and_nonstaffed_hours(self):
+        rows=[self.early_lead(1,'Eastern',[[30,1410]]),self.early_lead(2,'Eastern',[[0,1440]]),
+              self.early_lead(3,'Eastern',[[720,1020]]),self.early_lead(4,'Eastern',[[720,660]]),
+              self.early_lead(5,'Eastern',[[0,1020]]),self.early_lead(6,'Eastern',[[420,1020]]),
+              self.early_lead(7,'Eastern',[[420,1020]]),self.early_lead(8,'Eastern',[[420,1020]])]
+        for row,key in [(rows[5],'source_url'),(rows[6],'checked_at')]:
+            hours=json.loads(row['business_hours']);hours.pop(key);row['business_hours']=json.dumps(hours)
+        rows[7]['last_called_at']='2026-11-24T16:00:00+00:00'
+        self.assertEqual(schedule.select('early-morning',rows,NOW),[])
+
+    def test_early_morning_ignores_weekend_hours_outside_target_window(self):
+        row=self.early_lead(1,'Eastern',[[420,1020]])
+        hours=json.loads(row['business_hours'])
+        hours['weekly'].update({'5':[[0,1440]],'6':[[720,1020]]})
+        row['business_hours']=json.dumps(hours)
+        monday=datetime(2026,11,30,18,tzinfo=timezone.utc)
+        selected=schedule.select('early-morning',[row],monday)
+        self.assertEqual([r['id'] for r in selected],[1])
+        self.assertEqual(selected[0]['opening_minute'],300)
+        from datetime import date
+        self.assertEqual(schedule.early_morning_periods(row,date(2026,11,28)),[])
+        hours['weekly']['0']=[[0,1440]];row['business_hours']=json.dumps(hours)
+        self.assertEqual(schedule.select('early-morning',[row],monday),[])
+
+    def test_early_priority_import_batch_is_first_and_called_leads_disappear(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BMT_DATA_DIR':tmp}):
+            def seed(company,phone):return dict(company=company,phone=phone,location='New York, NY',email='',contact='',need='',website='',call_zone='Eastern')
+            calling.import_list('Existing',[seed('A existing','2125550100')],True)
+            result=calling.import_list('Early priority',[seed('Z priority','2125550101')],True,'early-morning')
+            rows=schedule.imported()
+            with store.connect() as con:
+                for row in rows:
+                    opening=420 if row['company']=='Z priority' else 390
+                    hours=json.loads(self.early_lead(row['id'],'Eastern',[[opening,1020]])['business_hours'])
+                    con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),row['id']))
+            rows=schedule.imported();selected=schedule.select('early-morning',rows,NOW)
+            self.assertEqual([r['company'] for r in selected],['Z priority','A existing'])
+            priority=selected[0];self.assertEqual(priority['early_priority'],1)
+            self.assertEqual([r['company'] for r in schedule.select('morning',rows,NOW)],['A existing','Z priority'])
+            calling.outcome('schedule:early-morning',priority['id'],priority['revision'],'No answer')
+            self.assertEqual([r['company'] for r in schedule.select('early-morning',schedule.imported(),NOW)],['A existing'])
+            self.assertEqual(calling.call_counts()['total'],1)
+            self.assertEqual(calling.items(result['list_id'])[0]['last_call_outcome'],'No answer')
+            self.assertEqual(calling.lists()[0]['name'],'BMT USA Marketing Leads Early Morning List 1')
+
     def test_morning_needs_open_at_six_and_order_is_our_opening_time(self):
         rows=[lead(1,'Eastern',{'2':[[480,1020]]}),lead(2,'Central',{'2':[[360,1020]]}),
               lead(3,'Eastern',{'2':[[540,1020]]}),lead(4,'Pacific (US)',{'2':[[360,1020]]})]
@@ -117,11 +181,11 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(calling.call_counts()['total'],1)
             self.assertEqual(len(store.list_leads()),1)
             lists=calling.lists()
-            self.assertEqual([l['kind'] for l in lists[:5]],list(schedule.NAMES))
-            self.assertEqual(len(lists),9)
-            self.assertEqual(lists[5]['id'],'dm-leads')
-            self.assertEqual(lists[6]['id'],'warm-leads')
-            self.assertEqual(lists[7]['id'],'schedule:research')
+            self.assertEqual([l['kind'] for l in lists[:len(schedule.NAMES)]],list(schedule.NAMES))
+            self.assertEqual(len(lists),10)
+            self.assertEqual(lists[6]['id'],'dm-leads')
+            self.assertEqual(lists[7]['id'],'warm-leads')
+            self.assertEqual(lists[8]['id'],'schedule:research')
             self.assertEqual(calling.items(result['list_id'])[0]['last_call_outcome'],'Follow up')
 
     def test_dedicated_outreach_queues_do_not_seed_automatic_schedules(self):

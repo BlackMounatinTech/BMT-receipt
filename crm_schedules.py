@@ -5,10 +5,11 @@ from zoneinfo import ZoneInfo
 import crm_store as store
 
 HOME=ZoneInfo('Etc/GMT+7')  # Vancouver's permanent UTC-7, matching the calling clock.
-NAMES={'morning':'Morning','daytime':'Daytime','evening':'Evening','saturday':'Saturday','sunday':'Sunday'}
+NAMES={'early-morning':'Early Morning','morning':'Morning','daytime':'Daytime','evening':'Evening','saturday':'Saturday','sunday':'Sunday'}
 ZONES={'Eastern':'America/New_York','Central':'America/Chicago','Mountain':'America/Denver',
        'Pacific (US)':'America/Los_Angeles','Arizona':'America/Phoenix','Vancouver':'Etc/GMT+7'}
 DESCRIPTIONS={
+ 'early-morning':'Published regular business hours overlapping 5–7 AM Campbell River time (UTC−7). Priority batch first, then earliest opening.',
  'morning':'Open at 6 AM your time, and 1 or 2 hours ahead. Sorted by opening time.',
  'daytime':'Same time as you or behind, open during 7 AM–5 PM your time. Sorted by opening time.',
  'evening':'Open during 5–8 PM your time. Sorted by opening time.',
@@ -55,6 +56,8 @@ def imported(include_unassigned=True):
         rows=[dict(r) for r in con.execute('''SELECT l.*,
             EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
                    WHERE pi.lead_id=l.id AND pl.priority_schedule='saturday') AS saturday_priority,
+            EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
+                   WHERE pi.lead_id=l.id AND pl.priority_schedule='early-morning') AS early_priority,
             COALESCE(n.text,(SELECT SUBSTR(text,INSTR(text,CHAR(10))+1) FROM crm_notes WHERE lead_id=l.id AND text LIKE 'Phone: %' AND INSTR(text,CHAR(10))>0 ORDER BY id DESC LIMIT 1),'') AS call_notes,COALESCE(n.version,0) AS note_version
             FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id
             WHERE l.is_test=0 AND l.stage NOT IN ('Outreach','Archived','Test')
@@ -121,6 +124,26 @@ def saturday_hours_priority(lead,target):
     sourced=all(hours.get(key) for key in ('source','source_url','checked_at'))
     return (int(suspect),int(not sourced))
 
+def early_morning_periods(lead,target):
+    """Use evidenced staffed hours, never 24-hour or overnight placeholders."""
+    from crm_research import researched_hours
+    try:
+        hours=json.loads(lead.get('business_hours') or '{}')
+        if not researched_hours(hours,require_weekly=True):return []
+        zone=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
+        window_start=datetime.combine(target,datetime.min.time(),HOME)+timedelta(minutes=300)
+        window_end=window_start+timedelta(minutes=120)
+        for delta in (-1,0,1):
+            day=target+timedelta(days=delta)
+            for start,end in hours['weekly'].get(str(day.weekday()),[]):
+                local_start=datetime.combine(day,datetime.min.time(),zone)+timedelta(minutes=start)
+                local_end=datetime.combine(day,datetime.min.time(),zone)+timedelta(minutes=end+(1440 if end<start else 0))
+                contributes=local_start.astimezone(HOME)<window_end and local_end.astimezone(HOME)>window_start
+                if contributes and (start in (0,720) or end in (0,1440) or end<=start or end-start>=1380):
+                    return []
+    except (ValueError,TypeError,KeyError):return []
+    return windows(lead,target)
+
 def select(kind,rows,instant=None):
     if kind not in NAMES:raise ValueError('Choose a calling list.')
     today=(instant or datetime.now(timezone.utc)).astimezone(HOME).date()
@@ -133,12 +156,13 @@ def select(kind,rows,instant=None):
     for lead in rows:
         if lead.get('last_called_at') or lead.get('is_test') or lead.get('status') in ('Won','Lost','Call booked') or lead.get('stage') in ('Outreach','Archived','Test'):
             continue
-        periods=windows(lead,target)
+        periods=early_morning_periods(lead,target) if kind=='early-morning' else windows(lead,target)
         try:
             z=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
             offset=(datetime.combine(target,datetime.min.time(),z).utcoffset()-datetime.combine(target,datetime.min.time(),HOME).utcoffset()).total_seconds()/3600
         except (ValueError,TypeError,KeyError):continue
-        if kind=='morning':matches=[p for p in periods if p[0]<=360<p[1]] if offset in (1,2) else []
+        if kind=='early-morning':matches=[p for p in periods if p[0]<420 and p[1]>300]
+        elif kind=='morning':matches=[p for p in periods if p[0]<=360<p[1]] if offset in (1,2) else []
         elif kind=='daytime':matches=[p for p in periods if p[0]<1020 and p[1]>420] if offset<=0 else []
         elif kind=='evening':matches=[p for p in periods if p[0]<1200 and p[1]>1020]
         else:matches=periods
@@ -146,7 +170,7 @@ def select(kind,rows,instant=None):
         row=dict(lead);row.update(outcome=lead.get('last_call_outcome'),called_at=lead.get('last_called_at'),
             opening_minute=min(p[0] for p in matches),closing_minute=max(p[1] for p in matches),schedule_date=target.isoformat())
         picked.append(row)
-    picked.sort(key=lambda r:((saturday_hours_priority(r,target)+(0 if r.get('saturday_priority') else 1,) if kind=='saturday' else ())+
+    picked.sort(key=lambda r:(((0 if r.get('early_priority') else 1,) if kind=='early-morning' else saturday_hours_priority(r,target)+(0 if r.get('saturday_priority') else 1,) if kind=='saturday' else ())+
                              (r['opening_minute'],r['company'].casefold(),r['id'])))
     for i,row in enumerate(picked):row['position']=i
     return picked
