@@ -39,6 +39,28 @@ class SalesPresentationTests(unittest.TestCase):
   text=pdf.pages[5].extract_text()
   for value in ['Cedar Ridge Concrete','Stamped patios','Sacramento','FICTIONAL']:self.assertIn(value,text)
   self.assertNotIn('PRIVATE INTERNAL OBJECTION',text)
+ def test_questions_checkpoints_are_green_at_the_bottom_of_only_slides_three_five_and_eight(self):
+  from crm_sales_presentation import GREEN
+  r=sales.ryan_test_prospect()
+  expected=tuple(int(GREEN[i:i+2],16)/255 for i in (1,3,5))
+  for route in ['/api/sales-presentation',f"/api/leads/{r['lead_id']}/sales-presentation"]:
+   response=self.client.get(route);self.assertEqual(response.status_code,200)
+   raw=response.data;response.close();pdf=PdfReader(io.BytesIO(raw));self.assertEqual(len(pdf.pages),8)
+   for index,page in enumerate(pdf.pages):
+    question_spans=[];fill=None
+    def operand(operator,args,cm,tm):
+     nonlocal fill
+     if operator==b'rg':fill=tuple(float(x) for x in args)
+    def text(value,cm,tm,font,size):
+     if value.strip() in ('Questions','Do you have any questions about that?'):
+      question_spans.append((value.strip(),fill,float(cm[4])+float(tm[4]),720-float(cm[5])-float(tm[5])))
+    page.extract_text(visitor_operand_before=operand,visitor_text=text)
+    if index in (2,4,7):
+     self.assertEqual([value[0] for value in question_spans],['Questions','Do you have any questions about that?'])
+     for _,color,x,y in question_spans:
+      self.assertTrue(all(abs(a-b)<0.00001 for a,b in zip(color,expected)))
+      self.assertGreaterEqual(x,64);self.assertGreater(y,640);self.assertLess(y,680)
+    else:self.assertEqual(question_spans,[])
  def test_cold_lead_cannot_be_used_for_company_deck(self):
   lid=store.add_lead('Cold company',phone='5555550100');self.assertEqual(self.client.get(f'/api/leads/{lid}/sales-presentation').status_code,400)
 

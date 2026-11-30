@@ -13,7 +13,7 @@ ASSETS=Path(__file__).with_name('sales_assets')
 BASE=ASSETS/'BMT Advertising Sales Presentation.pdf'
 W,H=1280,720
 SLIDE_COUNT=8
-INK='#20242A';MUTED='#69727B';BLUE='#478FC8';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
+INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 class Slide:
  def __init__(self,n,practice=False):
   self.out=BytesIO();self.c=canvas.Canvas(self.out,pagesize=(W,H));self.c.setFillColor(HexColor('#FFFFFF'));self.c.rect(0,0,W,H,fill=1,stroke=0)
@@ -33,6 +33,9 @@ class Slide:
  def image(self,source,x,y,w,h,cover=False):
   image=ImageReader(source);iw,ih=image.getSize();scale=(max if cover else min)(w/iw,h/ih);dw,dh=iw*scale,ih*scale
   self.c.saveState();p=self.c.beginPath();p.rect(x,H-y-h,w,h);self.c.clipPath(p,stroke=0,fill=0);self.c.drawImage(image,x+(w-dw)/2,H-y-h+(h-dh)/2,width=dw,height=dh,mask='auto');self.c.restoreState()
+ def questions(self):
+  self.t('Questions',64,650,120,18,GREEN,True)
+  self.t('Do you have any questions about that?',195,650,1021,18,GREEN)
  def done(self):self.c.save();self.out.seek(0);return self.out
 
 def short(v,limit=160):
@@ -75,7 +78,8 @@ def why_bmt_slide():
   (890,"I've actually run the jobs", "I'm not just somebody who sits behind a computer all day. I've been up at 4 a.m. to pour concrete, scheduled equipment to be on site and made sure dump trucks kept moving. I understand construction from actually being in it. That matters when helping other contractors advertise.")]
  for x,title,body in columns:
   s.line(x,253,x+326,253,LIGHT,3);s.t(title,x,278,326,23,bold=True,max_h=70);s.t(body,x,363,326,19,MUTED,max_h=220)
- s.t("Anyways, here's how the advertising works.",64,630,1152,23,BLUE)
+ s.t("Anyways, here's how the advertising works.",64,608,1152,23,BLUE)
+ s.questions()
  return s.done()
 
 
@@ -93,17 +97,18 @@ def process_slide():
 def proof_slide():
  s=Slide(5);s.t('The ad. The spend. The response.',64,91,1152,39,bold=True)
  s.t('Black Mountain Dirt Works, our own excavation and landscaping company.',64,148,1152,21,MUTED)
- s.image(str(ASSETS/'bmdw-actual-ad.png'),64,205,290,435)
+ s.image(str(ASSETS/'bmdw-actual-ad.png'),64,205,290,415)
  s.t('Actual results / August 19-31, 2026 / 13 days / CAD',410,218,790,18,MUTED)
  for x,val,label in [(410,'$189.54','ad spend'),(696,'20','messaging conversations'),(982,'$9.48','per conversation')]:
   s.t(val,x,260,235,40,BLUE,True);s.t(label,x,318,235,17,MUTED)
  s.line(410,359,1216,359)
- s.t('Qualify before you go to site.',410,380,790,25,bold=True)
- s.t('Not every conversation is a qualified lead. We screen for project fit before arranging a site visit.',410,428,790,20,MUTED)
- s.t("Other enquiries may be misclicks, price shoppers or projects that don't fit.",410,489,790,17,MUTED)
- for y,question in [(535,'1. What work do you need? Can you share the scope or measurements?'),(573,'2. Have you set a budget for a project of this scope?'),(611,'3. Where is the project, and when would you like it done?')]:
+ s.t('Qualify before you go to site.',410,374,790,25,bold=True)
+ s.t('Not every conversation is a qualified lead. We screen for project fit before arranging a site visit.',410,420,790,20,MUTED)
+ s.t("Other enquiries may be misclicks, price shoppers or projects that don't fit.",410,477,790,17,MUTED)
+ for y,question in [(520,'1. What work do you need? Can you share the scope or measurements?'),(555,'2. Have you set a budget for a project of this scope?'),(590,'3. Where is the project, and when would you like it done?')]:
   s.t(question,410,y,790,19)
- s.t('Meta-reported conversations. The number that qualified has not been verified. These historical figures are not a forecast.',64,650,1152,11,MUTED)
+ s.t('Meta-reported conversations. The number that qualified has not been verified. These historical figures are not a forecast.',64,624,1152,11,MUTED)
+ s.questions()
 
  return s.done()
 
@@ -182,6 +187,7 @@ def reassurance_slide(practice=False):
  s.t('We bring you qualified enquiries. Your team follows up, quotes the projects and closes the jobs. You stay focused on doing the work your company is great at.',688,324,504,21,MUTED,max_h=138)
  s.t('Six qualified leads is our commitment, not a ceiling.',64,522,1152,27,BLUE,True)
  s.t("There may be more leads, or we may reach six with less ad spend. We don't promise a higher number or a particular job value. If we miss six in the first 30 days from launch, we refund the management fees paid. Ad spend is not refundable.",64,575,1152,20,MUTED,max_h=90)
+ s.questions()
  return s.done()
 
 

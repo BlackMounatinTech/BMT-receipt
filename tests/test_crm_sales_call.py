@@ -55,5 +55,18 @@ class SalesCallTests(unittest.TestCase):
   self.assertLess(html.index('id="nav-calling"'),html.index('id="nav-called"'))
   self.assertLess(html.index('id="nav-called"'),html.index('id="nav-booked"'))
   self.assertIn('id="sales-prospect"',html);self.assertIn('/crm-assets/sales_call.js?v=',html)
+ def test_revised_question_flow_keeps_saved_answers_and_adds_objection_notes(self):
+  initial=self.client.get(self.route).json
+  old_answers={'current_leads':'Referrals bring our best jobs','lead_quality':'Local stamped patio projects','decision':'Pat decides','concrete_constraints':'Pump access needed','concerns':'Wants proof first'}
+  saved=self.client.post(self.route,json={'revision':initial['revision'],'data':initial['data'],'answers':old_answers},headers=self.headers)
+  self.assertEqual(saved.status_code,200)
+  defs=self.client.get('/api/sales-call/questions').json
+  common=dict(defs['common']);self.assertNotIn('frustrating',common['current_leads']);self.assertNotIn('when would you want to start',common['decision']);self.assertIn('service area',common['lead_quality'])
+  self.assertEqual(self.client.get(self.route).json['answers'],old_answers)
+  answers={**old_answers,'growth_gap':'Referrals alone will not fill second crew','job_impact':'Could handle three more patios','staying_same':'Would need to reduce crew','objections':'Asked how leads are qualified'}
+  updated=self.client.post(self.route,json={'revision':saved.json['revision'],'data':saved.json['data'],'answers':answers},headers=self.headers)
+  self.assertEqual(updated.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
+  page=self.client.get('/').text
+  self.assertIn('4. Questions back and forth and objection handling',page);self.assertIn('Brief guide to the eight slides',page);self.assertNotIn('Questions for this trade',page)
 
 if __name__=='__main__':unittest.main()

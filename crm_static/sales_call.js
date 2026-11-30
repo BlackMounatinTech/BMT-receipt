@@ -34,10 +34,24 @@
    const input=document.createElement('textarea');input.id=label.htmlFor;input.rows=2;input.maxLength=5000;input.dataset.salesAnswer=key;input.value=answerData[key]||'';input.oninput=changed;row.append(label,input);root.append(row);
   }
  }
+ function tradeHeading(){
+  const trade=$('#sales-trade').value;
+  $('#sales-trade-heading').textContent=trade?`Details about their ${trade==='Carpentry'?'decks, fences and outdoor builds':trade.toLowerCase()+' jobs'}`:'Details about the jobs you want';
+ }
+ function opportunityRecap(example=window.BMTPresentation?.example?.()){
+  const target=$('#sales-opportunity-recap'),settings=example?.settings;
+  target.textContent='“Let’s come back to the example we just looked at. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”';
+  if(!record||String(example?.id)!==String(record.lead_id)||!settings)return;
+  const low=Number(settings.job_low),high=Number(settings.job_high);
+  if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return;
+  const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
+  const basis=settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
+  target.textContent=`“Using the example we just looked at, six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs. If your crew can take on those jobs, what would that change for your company?”`;
+ }
  function buildQuestions(){
   const trade=$('#sales-trade');trade.replaceChildren(new Option('Choose contractor type',''));
   for(const t of definition.trades)trade.add(new Option(t,t));trade.value=answerData.trade||'';
-  renderRows($('#sales-common-questions'),definition.common);renderRows($('#sales-trade-questions'),definition.specific[trade.value]||[]);renderRows($('#sales-followup-questions'),definition.follow_up);
+  renderRows($('#sales-common-questions'),definition.common);renderRows($('#sales-trade-questions'),definition.specific[trade.value]||[]);renderRows($('#sales-followup-questions'),definition.follow_up);tradeHeading();
  }
  function bookedDetails(data){
   const l=data.lead||{},root=$('#sales-booked-details');root.replaceChildren();
@@ -61,7 +75,7 @@
  async function choose(id,{reload=false}={}){
   clearTimeout(timer);
   if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){picker.value=String(record.lead_id);return false;}
-  const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
+  const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
   $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
@@ -93,7 +107,8 @@
  $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save()&&await window.BMTPresentation.save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
  $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();window.open(e.currentTarget.href,'bmt-ryan-practice','popup,width=800,height=900');};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
- $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};
+ $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);tradeHeading();changed();};
+ document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
  $('#sales-answers-reload').onclick=()=>{if(record&&(!dirty||confirm('Discard the local draft and load the saved answers?'))){localStorage.removeItem(storageKey(record.lead_id));choose(String(record.lead_id),{reload:true});}};
  $('#sales-prospects-refresh').onclick=refresh;
  window.BMTSalesCall={open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
