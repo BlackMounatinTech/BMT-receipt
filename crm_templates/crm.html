@@ -135,19 +135,39 @@ Black Mountain Technologies
  <div id="sales-questions-empty" class="booking-hint">Choose a prospect to start their worksheet.</div>
  <form id="sales-questions-form" hidden><label>Contractor type<select id="sales-trade"></select></label>
  <div class="onboarding-column-head"><span>What to ask</span><span>Their answer</span></div>
- <div id="sales-common-questions"></div><h3>Questions for this trade</h3><div id="sales-trade-questions"></div>
+ <div id="sales-common-questions"></div><h3 id="sales-trade-heading">Details about the jobs you want</h3><p class="booking-hint">These questions change with the contractor type. Use them to understand a typical job and what we should check before sending a customer to them. Skip anything they have already answered.</p><div id="sales-trade-questions"></div>
  <button type="submit" class="primary">Save answers</button><button id="sales-answers-reload" type="button">Load saved answers</button><p id="sales-answer-state" role="status"></p></form></section>
  <section class="stats-section"><h2>3. Presentation</h2>
   <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 8-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
-  <p class="booking-hint">Eight slides: Michael’s story, the advertising advantage, why BMT exists, the process, our actual ad and results, their personalised creative, the lead guarantee and revenue example, and what we handle for them. Saved discovery answers carry into their presentation.</p>
-  <p>Explain how our advertising works: choose the projects they want more of, use their completed work to create the ads, and run Facebook and Instagram campaigns that bring enquiries through a contact form.</p>
+  <p>“I’m going to share my screen for a few minutes. I’ll show you how we used advertising for our own contracting company, how the process works and what it could look like for you. We’ll pause for questions as we go.”</p>
+  <details id="sales-presentation-guide"><summary>Brief guide to the eight slides</summary>
+   <ol>
+    <li><strong>Michael’s story.</strong> How I started Black Mountain Dirt Works with a shovel and a rake, and learned to bring in work through Meta ads.</li>
+    <li><strong>The advertising advantage.</strong> Explain how choosing the projects we wanted helped build our portfolio and reputation.</li>
+    <li><strong>Why I built BMT.</strong> My experience running jobs and why I now help other contractors advertise. Pause at the green Questions reminder.</li>
+    <li><strong>How it works.</strong> Pick their ideal project, show their completed work, collect the enquiry, then their team quotes and closes.</li>
+    <li><strong>Our actual ad and results.</strong> Explain the spend, the messages and how we qualify enquiries. Pause at Questions.</li>
+    <li><strong>Their example ad.</strong> Show their project photo with their company, service and location.</li>
+    <li><strong>The guarantee and example.</strong> Explain six qualified leads, the ad budget and the potential revenue example. They still quote and close the jobs.</li>
+    <li><strong>What we handle.</strong> We manage the advertising so they can focus on the work. Pause at Questions, then stop sharing your screen.</li>
+   </ol>
+   <p>After slides 3 and 5: “Do you have any questions about that?” Answer them, then say, “Great, I’m going to move on here. How does that sound?”</p>
+   <p>After slide 8: “Do you have any questions? Great, I’m going to stop sharing my screen and continue with the meeting here. Are we all good?”</p>
+  </details>
   <details id="sales-presentation-closing-script"><summary>Read aloud on the final slide</summary>
    <p>“You don’t need to worry about any of this. That’s my job. That’s what you’re paying me to do. We handle the ad creatives, the campaigns, your service area, placements and the day-to-day ad budget. Your job is to follow up with the qualified leads, quote the projects and do the work. We handle the advertising for you so you can focus on that.”</p>
    <p>“Our guarantee is six qualified leads in the first 30 days from launch, with up to $1,500 USD in ad spend. Six is the minimum we’re committing to, not a limit on what we’ll try to achieve. We could bring you more, or reach six with less ad spend. But I’m not going to promise nine leads or say each one will turn into a $12,000 job. Those are possibilities, not guarantees. We commit to six qualified leads, and if we don’t deliver them, we refund the management fees you’ve paid. The ad spend isn’t refundable. You still quote and close the jobs. We’ll get to the management fee at the end.”</p>
   </details>
   <div id="sales-presentation-editor" hidden></div>
  </section>
- <section class="stats-section"><h2>4. Questions &amp; back and forth</h2>
+ <section class="stats-section"><h2>4. Questions back and forth and objection handling</h2>
+  <p class="booking-hint">Stop sharing your screen. Find out how they feel about the approach, what is holding them back and whether it solves the problems they described. Ask a question, listen and write down their answer before moving on.</p>
+  <details id="sales-warmth-script"><summary>Recap their situation and test the waters</summary>
+   <p>“Based on what you’ve told me, you want more of those ideal projects over the next three to six months. Do you feel that what you’re doing now will get you there?”</p>
+   <p id="sales-opportunity-recap">“Let’s come back to the example we just looked at. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”</p>
+   <p>“If you keep doing the same thing, what do you think the next six to twelve months will look like? And if other companies in your service area improve their advertising while you don’t, could that put you further behind?”</p>
+   <p>Let them explain the gap in their own words. Work through each concern together, confirm that it has been answered and move to the close when they are ready.</p>
+  </details>
   <div id="sales-followup-questions"></div>
  </section>
  <section class="stats-section"><h2>5. The close</h2>
@@ -262,12 +282,12 @@ Black Mountain Technologies
 <script src="/crm-assets/research.js?v=reliability-1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
-<script src="/crm-assets/presentation.js?v=reliability-1"></script>
+<script src="/crm-assets/presentation.js?v=sales-flow-20261130"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/calling.js?v=early-morning-1"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
-<script src="/crm-assets/sales_call.js?v=reliability-1"></script>
+<script src="/crm-assets/sales_call.js?v=sales-flow-20261130"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=reliability-1"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

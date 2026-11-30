@@ -22,12 +22,15 @@
    const save=make('button','Save example');save.type='submit';form.append(grid,make('p','These are scenario inputs, not a forecast from the ad budget. Their stated job value and contractor type also carry over from the discovery worksheet.','booking-hint'),save);root.append(form);
   }
   root.append(state);
+  const example=()=>data?{id,settings:{...data.settings}}:null;
+  const announceExample=()=>{const detail=example();if(detail)document.dispatchEvent(new CustomEvent('crm-presentation-example-changed',{detail}));};
   function draw(){
    const draft=dirty?Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])):null;
    photos.replaceChildren();
    for(const p of data.photos){const card=make('div','','presentation-photo'),img=make('img');img.src=p.url;img.alt=p.caption;const link=make('a','Photo source ↗');link.href=p.source_url;link.target='_blank';link.rel='noopener';const remove=make('button','Remove photo');remove.type='button';remove.onclick=async()=>{remove.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'remove',id:p.id})});draw();state.textContent='Photo removed from the presentation.';}catch(e){state.textContent=e.message;remove.disabled=false;}};const select=make('button',!p.creative_ready?'Higher resolution needed':data.photos.find(x=>x.creative_ready)?.id===p.id?'Used in preview':'Use in preview');select.type='button';select.disabled=!p.creative_ready||data.photos.find(x=>x.creative_ready)?.id===p.id;select.onclick=async()=>{select.disabled=true;try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'select',id:p.id})});draw();state.textContent='Preview photo selected.';}catch(e){state.textContent=e.message;select.disabled=false;}};card.append(img,make('p',p.caption),make('p',`${p.width} × ${p.height} pixels`),link,select,remove);photos.append(card);}
    if(!data.photos.length)photos.append(make('p','No presentation photos saved yet. Gather more information on Booked can research and attach project photos, or add a photo below.','booking-hint'));
    for(const [k,input] of Object.entries(inputs))input.value=draft?draft[k]:data.settings[k];
+   announceExample();
   }
   async function save(){
    if(uploading){state.textContent='Wait for the project photo to finish saving.';return false;}
@@ -36,7 +39,7 @@
    if(busy){state.textContent='Wait for the current save to finish.';return false;}
    busy=true;form.inert=true;
    const submitted=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
-   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])))!==submitted;state.textContent=dirty?'The submitted example was saved. Your newer changes still need saving.':'Presentation example saved.';return !dirty;}catch(e){state.textContent=e.message;return false;}finally{busy=false;form.inert=false;}
+   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])))!==submitted;state.textContent=dirty?'The submitted example was saved. Your newer changes still need saving.':'Presentation example saved.';announceExample();return !dirty;}catch(e){state.textContent=e.message;return false;}finally{busy=false;form.inert=false;}
   }
   form.onsubmit=e=>{e.preventDefault();save();};
   add.onclick=async()=>{
@@ -54,8 +57,8 @@
    }catch(e){state.textContent=e.message;}finally{add.disabled=false;uploading=false;upload.inert=false;}
   };
   api(`/api/leads/${id}/presentation-data`).then(d=>{if(!root.isConnected)return;data=d;draw();state.textContent='Photos and example saved separately for this prospect.';}).catch(e=>state.textContent=e.message);
-  return {save};
+  return {save,example};
  }
  document.addEventListener('crm-sales-prospect-selected',e=>{const root=document.querySelector('#sales-presentation-editor');root.hidden=!e.detail.id;current=null;if(e.detail.id)current=attach(root,e.detail.id,{examples:true});else root.replaceChildren();});
- window.BMTPresentation={attach,save:()=>current?current.save():Promise.resolve(true)};
+ window.BMTPresentation={attach,save:()=>current?current.save():Promise.resolve(true),example:()=>current?.example?.()||null};
 })();

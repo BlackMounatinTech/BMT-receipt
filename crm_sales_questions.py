@@ -6,18 +6,26 @@ COMMON=[
  ('project_value','What is a typical job worth, and what is the smallest project worth taking?'),
  ('capacity','How many additional jobs could your team realistically handle each month?'),
  ('service_area','Which cities or areas should we target, and how far will you travel?'),
- ('current_leads','Where does your work come from now? What is working, and what is frustrating?'),
+ ('current_leads','Where does most of your work come from right now? Which of those sources brings you the best jobs?'),
  ('ad_history','What advertising have you tried, what did you spend, and what results did you get?'),
- ('lead_quality','What would make an enquiry a good fit for you? What makes one a waste of time?'),
+ ('lead_quality','Before you go out to quote, do you need the customer to be in your service area, want one of those projects and have a realistic budget? Is there anything else you need to know?'),
  ('follow_up','Who answers enquiries, how quickly can they respond, and who quotes the work?'),
  ('materials','Do you have completed-project photos, before-and-afters, videos, and customer reviews we can use?'),
- ('decision','Who else is involved in making this decision, and when would you want to start?')]
+ ('decision','Is anyone else involved in deciding who handles your advertising?')]
 SPECIFIC={
- 'Excavation': [('excavation_work','Which work do you want most: site preparation, foundations, grading, land clearing, septic, or something else?'),('excavation_equipment','What equipment and crew do you have, and what size of project is a good fit?'),('excavation_constraints','What access, soil, hauling, utility, permitting, or seasonal issues should we screen for?')],
- 'Landscaping': [('landscape_work','Do you want design/build projects, hardscaping, full yard renovations, or recurring maintenance?'),('landscape_package','Which project or combination of services is most profitable and easiest for your team to deliver?'),('landscape_constraints','What project budget, property details, materials, or seasonal timing should we qualify before you quote?')],
- 'Carpentry': [('carpentry_work','Do you want more decks, fences, pergolas, gazebos, or another type of outdoor build?'),('carpentry_materials','Which materials, project sizes, and custom features are your best fit?'),('carpentry_constraints','What should we ask about measurements, old-structure removal, permits, access, and the customer’s timeline?')],
- 'Concrete': [('concrete_work','Do you want more driveways, patios, slabs, foundations, stamped concrete, or another type of project?'),('concrete_size','What size of pour, finish, and minimum project value make a job worth taking?'),('concrete_constraints','What should we ask about demolition, site access, grading, drainage, and the desired pour date?')]}
-FOLLOW_UP=[('fit','Based on what we’ve discussed, does this approach fit what you want?'),('concerns','What would you need to feel comfortable moving forward?'),('next_step','If we can address that, are you ready to get started, or is there something else we need to cover?'),('call_notes','Other answers, concerns, or promises made on this call')]
+ 'Excavation': [('excavation_work','Which excavation jobs do you want more of? For example, clearing lots, building house pads, digging foundations or septic work.'),('excavation_equipment','What machines and crew would you put on those jobs? What size of job suits that setup?'),('excavation_constraints','Are there jobs you turn down because the machines cannot get in, the ground is unsuitable, hauling is too expensive or permits are missing?')],
+ 'Landscaping': [('landscape_work','Which landscaping projects do you want more of? For example, full yard renovations, patios, retaining walls or regular maintenance.'),('landscape_package','Which combination of work is most profitable and easiest for your crew? For example, a patio with steps, a retaining wall and planting.'),('landscape_constraints','Before you visit, do you need photos, rough yard measurements and a budget? Are there materials or types of work you do not take on?')],
+ 'Carpentry': [('carpentry_work','Which outdoor builds do you want more of: decks, fences, pergolas or gazebos? Are they mainly new builds or replacements?'),('carpentry_materials','What size and materials would make one of those jobs ideal for you? For example, a cedar fence or a composite deck.'),('carpentry_constraints','Before you quote, do you need rough measurements, photos and confirmation that an old deck or fence needs removing? Anything else that would rule a job out?')],
+ 'Concrete': [('concrete_work','Which concrete jobs do you want more of: driveways, patios, slabs, foundations or something else? Do they usually involve removing old concrete, a new pour or both?'),('concrete_size','What size, finish and minimum project price suit your crew best? For example, a two-car driveway or a stamped patio.'),('concrete_constraints','Before you quote, do you need rough measurements, photos and access for the truck or pump? Are there ground or drainage problems that would rule a job out?')]}
+FOLLOW_UP=[
+ ('fit','Based on what you’ve seen, is getting more of those projects something you want help with?'),
+ ('concerns','Is there anything about this approach that you’re unsure about or that you don’t think would work for your company?'),
+ ('growth_gap','If you keep doing what you’re doing now, do you think you’ll reach the goals you mentioned for the next three to six months? What would need to change?'),
+ ('job_impact','If your crew took on the extra jobs from that example, what would that change for your company? Could your team deliver them?'),
+ ('staying_same','If nothing changes, what do you think the next six to twelve months will look like? If competitors improve their advertising while you keep doing the same thing, could that put you further behind?'),
+ ('objections','What would you need us to clear up before you felt comfortable moving forward?'),
+ ('next_step','Have we covered your questions, or is there anything else you want to go through before we talk about the price and next steps?'),
+ ('call_notes','Other call notes, concerns, promises and anything still unresolved')]
 KEYS={'trade','budget',*(k for k,_ in COMMON),*(k for items in SPECIFIC.values() for k,_ in items),*(k for k,_ in FOLLOW_UP)}
 def definition():return dict(trades=TRADES,common=COMMON,specific=SPECIFIC,follow_up=FOLLOW_UP)
 def validate(value):
