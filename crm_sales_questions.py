@@ -18,13 +18,13 @@ SPECIFIC={
  'Carpentry': [('carpentry_work','Which outdoor builds do you want more of: decks, fences, pergolas or gazebos? Are they mainly new builds or replacements?'),('carpentry_materials','What size and materials would make one of those jobs ideal for you? For example, a cedar fence or a composite deck.'),('carpentry_constraints','Before you quote, do you need rough measurements, photos and confirmation that an old deck or fence needs removing? Anything else that would rule a job out?')],
  'Concrete': [('concrete_work','Which concrete jobs do you want more of: driveways, patios, slabs, foundations or something else? Do they usually involve removing old concrete, a new pour or both?'),('concrete_size','What size, finish and minimum project price suit your crew best? For example, a two-car driveway or a stamped patio.'),('concrete_constraints','Before you quote, do you need rough measurements, photos and access for the truck or pump? Are there ground or drainage problems that would rule a job out?')]}
 FOLLOW_UP=[
- ('fit','Based on what we’ve gone over, is getting more of those projects something that would be valuable to you?'),
+ ('fit','Based on what we’ve gone over, is getting more of your ideal projects something that would be valuable to you?'),
  ('concerns','Is there anything about this approach that you’re unsure about or that you don’t think would work for your company?'),
  ('growth_gap','If you keep doing what you’re doing now, do you think you’ll reach the goals you mentioned for the next three to six months? What would need to change?'),
  ('job_impact','If your crew took on the extra jobs from that example, what would that change for your company? Could your team deliver them?'),
  ('staying_same','If nothing changes, what do you think the next six to twelve months will look like? If competitors improve their advertising while you keep doing the same thing, could that put you further behind?'),
  ('objections','What would you need us to clear up before you felt comfortable moving forward?'),
- ('next_step','Have we covered your questions, or is there anything else you want to go through before we talk about the price and next steps?'),
+ ('next_step','Okay, so would you like help getting more of your ideal projects?'),
  ('call_notes','Other call notes, concerns, promises and anything still unresolved')]
 KEYS={'trade','budget',*(k for k,_ in COMMON),*(k for items in SPECIFIC.values() for k,_ in items),*(k for k,_ in FOLLOW_UP)}
 def definition():return dict(trades=TRADES,common=COMMON,specific=SPECIFIC,follow_up=FOLLOW_UP)
