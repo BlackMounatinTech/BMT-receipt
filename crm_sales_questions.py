@@ -18,7 +18,7 @@ SPECIFIC={
  'Carpentry': [('carpentry_work','Which outdoor builds do you want more of: decks, fences, pergolas or gazebos? Are they mainly new builds or replacements?'),('carpentry_materials','What size and materials would make one of those jobs ideal for you? For example, a cedar fence or a composite deck.'),('carpentry_constraints','Before you quote, do you need rough measurements, photos and confirmation that an old deck or fence needs removing? Anything else that would rule a job out?')],
  'Concrete': [('concrete_work','Which concrete jobs do you want more of: driveways, patios, slabs, foundations or something else? Do they usually involve removing old concrete, a new pour or both?'),('concrete_size','What size, finish and minimum project price suit your crew best? For example, a two-car driveway or a stamped patio.'),('concrete_constraints','Before you quote, do you need rough measurements, photos and access for the truck or pump? Are there ground or drainage problems that would rule a job out?')]}
 FOLLOW_UP=[
- ('fit','Based on what you’ve seen, is getting more of those projects something you want help with?'),
+ ('fit','Based on what we’ve gone over, is getting more of those projects something that would be valuable to you?'),
  ('concerns','Is there anything about this approach that you’re unsure about or that you don’t think would work for your company?'),
  ('growth_gap','If you keep doing what you’re doing now, do you think you’ll reach the goals you mentioned for the next three to six months? What would need to change?'),
  ('job_impact','If your crew took on the extra jobs from that example, what would that change for your company? Could your team deliver them?'),
