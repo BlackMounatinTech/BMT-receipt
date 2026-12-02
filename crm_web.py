@@ -3,13 +3,9 @@ import os
 import json
 import secrets
 import hmac
-import mimetypes
 from datetime import date
 from flask import Flask, jsonify, render_template, request, session, send_file
 import crm_store as store
-
-# Use the standard MPEG-4 audio type consistently on macOS and Linux.
-mimetypes.add_type('audio/mp4', '.m4a')
 
 def session_secret():
     configured=os.environ.get('CRM_SESSION_SECRET')
@@ -44,6 +40,14 @@ def headers(response):
 def index():
     session.setdefault('csrf', secrets.token_hex(24))
     return render_template('crm.html', csrf=session['csrf'], roadmap=roadmap_snapshot())
+
+@app.get('/crm-assets/audio/the-story.m4a')
+@app.get('/crm-assets/story_audio.js')
+def retired_story_assets():
+    # The personal narrative has moved out of the employee CRM. Keep old URLs
+    # unavailable even if an old asset accidentally returns to the checkout.
+    return '', 410
+
 
 @app.get('/healthz')
 def health():

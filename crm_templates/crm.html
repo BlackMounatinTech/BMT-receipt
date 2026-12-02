@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=live-checkins-1">
-<link rel="stylesheet" href="/crm-assets/vision.css?v=mobile-ramp-20261202">
+<link rel="stylesheet" href="/crm-assets/vision.css?v=business-math-20261202">
 <link rel="stylesheet" href="/crm-assets/priorities.css?v=frontload-20261202">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
@@ -254,7 +254,6 @@ Black Mountain Technologies
   <p class="vision-note">All amounts are USD. This is a planning model, not live CRM results or a promised sale price. The US$108 million goal means enterprise value, before debt, transaction costs, taxes, ownership dilution and any earnout or rollover terms affect Michael’s proceeds.</p>
  </section>
  <section id="vision-priorities" class="stats-section" aria-labelledby="priorities-title"></section>
- {% include "vision_story.html" %}
  <section class="stats-section" id="vision-roadmap">
   <h2>1. The roadmap from first clients to January 2028</h2>
   <p><strong>Operating goal: approximately 1,000 active paying clients by October, ready for sale in December 2027.</strong> December 2026 is the setup and first-cohort period: validate fulfilment hours, define roles, record sales and retention data, and prepare the first delegated team.</p>
@@ -267,7 +266,7 @@ Black Mountain Technologies
   </div>
   <h3>Expected active clients through 2027</h3>
   <p class="vision-ramp-context">Front-load sales and delivery capacity through spring and summer. Keep trained staff through the later months for retention, expansion, quality and reduced founder dependence.</p>
-  <svg id="vision-growth-chart" role="img" aria-label="The Story client roadmap from January through December 2027"></svg>
+  <svg id="vision-growth-chart" role="img" aria-label="Annual client roadmap from January through December 2027"></svg>
   <p class="vision-scroll-hint">Swipe sideways to see all columns.</p><div aria-label="Monthly client targets" class="vision-table-scroll" role="region" tabindex="0"><table class="vision-table vision-numeric-table"><thead><tr><th>Month</th><th>Gross new clients</th><th>Ending active clients</th><th>Ending monthly fee revenue</th></tr></thead><tbody id="vision-ramp-table"></tbody></table></div>
   <div class="vision-table-scroll"><table class="vision-table vision-prose-table" role="table"><thead><tr><th>Period</th><th>Hiring and delegation priority</th><th>Evidence needed</th></tr></thead><tbody>
 <tr role="row"><td data-label="Period" role="cell">Q1 2027 · at least 175 active</td><td data-label="Hiring and delegation priority" role="cell">Michael establishes the first repeatable sales and launch process, supported by delivery specialists. Train the first caller and begin transferring qualified sales calls.</td><td data-label="Evidence needed" role="cell">Actual lead-to-paid conversion, launch time, delivery hours, collection, refund and first renewal records.</td></tr>
@@ -514,6 +513,5 @@ Black Mountain Technologies
 <script id="vision-roadmap-data" type="application/json">{{ roadmap|tojson }}</script>
 <script src="/crm-assets/vision.js?v=frontload-20261202"></script>
 <script src="/crm-assets/priorities.js?v=frontload-20261202"></script>
-<script src="/crm-assets/story_audio.js?v=story-audio-20261202"></script>
 
 </body></html>
