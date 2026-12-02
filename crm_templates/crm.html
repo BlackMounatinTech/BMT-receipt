@@ -4,6 +4,7 @@
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
+<link rel="stylesheet" href="/crm-assets/vision.css?v=exit-plan-20261201">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -232,8 +233,127 @@ Black Mountain Technologies
  </section>
 </main>
 <main id="vision-page" class="sales-playbook" hidden>
- <div class="title-row"><div><h1>Vision</h1></div></div>
- <section class="stats-section"><p>No vision added yet.</p></section>
+ <div class="title-row"><div><h1>Vision</h1><p>Build Black Mountain Technologies into a business that can be sold for US$100 million.</p></div></div>
+ <section class="vision-hero">
+  <h2>A great service. A repeatable system. A company that runs without Michael.</h2>
+  <p>Serve established U.S. concrete, excavation, landscaping, deck and fence contractors. Acquire clients predictably, deliver qualified project enquiries, retain profitable accounts, and build a leadership team that owns the operation.</p>
+  <p class="vision-note">All amounts are USD. This is a planning model, not live CRM results or a promised sale price. The US$100 million goal means enterprise value, before debt, transaction costs, taxes, ownership dilution and any earnout or rollover terms affect Michael’s proceeds.</p>
+ </section>
+ <section class="stats-section">
+  <h2>1. Work backwards from the exit</h2>
+  <p><strong>Annual management-fee revenue × EBITDA margin × buyer’s multiple = indicative enterprise value.</strong> EBITDA is operating earnings before interest, tax, depreciation and amortization. The margin must include ongoing sales, delivery, management and the cost of replacing Michael’s work.</p>
+  <p>At 1,000 active clients paying US$3,000 per month, BMT has a US$36 million annual revenue run rate. At a 25% EBITDA margin and 8× multiple, that indicates US$72 million. At a 30% margin and 10×, it indicates US$108 million. The same revenue can therefore produce very different sale prices.</p>
+  <div class="vision-controls" aria-label="Valuation planning assumptions">
+   <label>Active paying clients<input id="vision-clients" type="number" min="0" max="100000" step="1" value="1500"></label>
+   <label>Monthly management fee · USD<input id="vision-fee" type="number" min="1" max="100000" step="100" value="3000"></label>
+   <label>EBITDA margin · %<input id="vision-margin" type="number" min="1" max="80" step="1" value="25"></label>
+   <label>EBITDA multiple<input id="vision-multiple" type="number" min="1" max="30" step="0.5" value="8"></label>
+  </div>
+  <div class="vision-summary" aria-label="Illustrative valuation">
+   <div><span>Monthly fee revenue</span><strong data-vision-output="mrr">US$4.5M</strong></div>
+   <div><span>Annual revenue run rate</span><strong data-vision-output="annual">US$54M</strong></div>
+   <div><span>Annual EBITDA run rate</span><strong data-vision-output="ebitda">US$13.5M</strong></div>
+   <div><span>Indicative enterprise value</span><strong data-vision-output="value">US$108M</strong></div>
+  </div>
+  <p>At the selected fee, margin and multiple, the US$100 million target requires approximately <strong data-vision-output="targetClients">1,389</strong> active paying clients. My working target is <strong>1,500 retained clients, US$54 million annual fee revenue and US$13.5 million EBITDA at a 25% margin</strong>. An 8× multiple would imply US$108 million.</p>
+  <p class="vision-note">Run rate means the current month annualized. Buyers will examine actual trailing earnings, retention and cash collection. Three years of cumulative gross revenue is not the valuation formula. Client ad budgets paid directly to Meta are not included in BMT’s management-fee revenue.</p>
+  <details><summary>What supports the multiple?</summary><p>Capstone’s April 2026 report shows a 9.9× average EV/EBITDA multiple for the broader Marketing Services sector from 2022 through February 24, 2026. This is context, not a BMT appraisal or a private-agency guarantee. Its buyer commentary emphasizes recurring revenue, limited customer concentration and technology-enabled services. Use 5×, 8× and 10× as scenarios, then test the actual business with advisers and buyers.</p><p>At 1,500 clients and a 25% margin, the same US$13.5 million EBITDA implies US$67.5 million at 5×, US$108 million at 8×, and US$135 million at 10×. Building more profit and a transferable operation reduces reliance on a generous multiple.</p></details>
+ </section>
+ <section class="stats-section">
+  <h2>2. Build an acquisition engine that can add 300 clients a month</h2>
+  <p>Your planning assumptions are 50% of dials answered, 4–6% of answered calls booking, 75% of booked meetings showing, and 30% of held meetings closing. The calculator uses the 5% midpoint.</p>
+  <p><strong>That is 2–3 bookings per 100 dials, not 4–6.</strong> If your actual data is 4–6 bookings per 100 total dials, the required dial volume is approximately half. Track the denominator explicitly.</p>
+  <div class="vision-controls" aria-label="Acquisition and retention planning assumptions">
+   <label>Gross new paying clients / month<input id="vision-new" type="number" min="0" max="10000" step="1" value="300"></label>
+   <label>Monthly client churn · %<input id="vision-churn" type="number" min="0" max="100" step="0.5" value="2"></label>
+   <label>Fully loaded CAC · USD<input id="vision-cac" type="number" min="0" max="100000" step="100" value="1500"></label>
+  </div>
+  <div class="vision-flow" aria-label="Monthly cold calling funnel at the midpoint assumptions">
+   <div class="vision-flow-step"><span>Dials</span><strong data-vision-output="dials">53,333</strong></div>
+   <div class="vision-flow-step"><span>Answers</span><strong data-vision-output="answered">26,667</strong></div>
+   <div class="vision-flow-step"><span>Booked</span><strong data-vision-output="booked">1,333</strong></div>
+   <div class="vision-flow-step"><span>Held</span><strong data-vision-output="held">1,000</strong></div>
+   <div class="vision-flow-step"><span>New paying clients</span><strong data-vision-output="newClients">300</strong></div>
+  </div>
+  <p>At the selected monthly client target, the midpoint implies <strong data-vision-output="callers">9</strong> callers at 300 dials per day and <strong data-vision-output="closers">10</strong> closers at five held sales calls per day, across 22 working days. For reference, the fixed 300-client goal implies about 6–13 callers across the full dial and booking range; its 1,000 held meetings need 8–12 closers at four to six meetings per day. These are productive capacity estimates before hiring ramp, leave, follow-up and management.</p>
+  <p class="vision-note">Validate throughput before hiring to it. At 300 dials and a 50% answer rate, each caller handles 150 answers a day. Three minutes per answer would already consume 7.5 hours before ringing, research or notes. Distinguish a business pickup, a conversation with the owner, and a qualified booking.</p>
+  <div class="vision-table-scroll"><table class="vision-table"><thead><tr><th>Channel</th><th>What we measure</th><th>When we scale it</th></tr></thead><tbody>
+   <tr><td>Cold calling</td><td>Verified prospects → dials → answers → owner conversations → qualified bookings → held calls → collected clients.</td><td>Another trained caller reproduces Michael’s results with acceptable CAC and client retention.</td></tr>
+   <tr><td>Email outreach</td><td>Delivered emails → relevant positive replies → qualified bookings → held calls → collected clients. Include inboxes, data, tools, labour and follow-up in cost.</td><td>Its own paid-client CAC and retained cohorts work. Do not copy cold-call conversion rates into email forecasts.</td></tr>
+   <tr><td>BMT Meta ads</td><td>Spend → qualified contractor enquiries → qualified bookings → held calls → collected clients.</td><td>Its own CAC and retention work. A cheap form submission is not a paying client.</td></tr>
+  </tbody></table></div>
+  <p>Start with the channel that proves repeatable, then add the others with separate reporting. The cold-call calculation shows the requirement if calling supplies every sale. Successful email and Meta channels reduce the calling requirement; they do not add a second copy of the same clients.</p>
+ </section>
+ <section class="stats-section">
+  <h2>3. Keep acquisition profitable and funded</h2>
+  <p><strong>Proposed starting CAC target: US$1,500 per new paying client, with US$3,000 as a scenario to test after retention and margins are demonstrated.</strong> This is BMT’s operating target, not an industry benchmark. CAC includes prospect data, inboxes, dialers, ad spend, sales payroll, commissions, training and allocated acquisition management.</p>
+  <div class="vision-summary">
+   <div><span>Monthly acquisition spending</span><strong data-vision-output="acquisitionSpend">US$450K</strong></div>
+   <div><span>Gross profit / client / month at 60% margin</span><strong data-vision-output="grossProfit">US$1,800</strong></div>
+   <div><span>Simple gross-profit CAC payback</span><strong data-vision-output="payback">0.83 months</strong></div>
+  </div>
+  <p>At US$3,000 monthly fees and a 60% gross margin, a client contributes US$1,800 a month before acquisition and general overhead. US$1,500–3,000 CAC has a simple gross-profit payback of about 0.83–1.67 months. Collect actual delivery costs and refund data before treating that margin as achieved.</p>
+  <p>At 300 new clients, acquisition costs US$450,000–900,000 per month at that CAC range. If all 300 take the US$1,500 deposit option, initial receipts are US$450,000. At US$3,000 CAC, that leaves a US$450,000 gap before delivery costs or refunds. Keep a rolling 13-week cash forecast and a refund reserve before increasing spend.</p>
+  <p class="vision-note">CAC is cost per new paying client, not cost per lead or booking. The existing US$500 closer commission is one component. Churn and refunds can make an apparently cheap sale unprofitable. The valuation margin is a separate assumption and must ultimately reconcile to the real profit and loss statement after these costs.</p>
+  <p><strong>Monthly overhead budget remaining: <span data-vision-output="overheadBudget">US$1.125M</span>.</strong> <span data-vision-output="budgetNote">Available for all other monthly operating overhead at these assumptions.</span> This subtracts assumed direct delivery costs, acquisition spending and the selected EBITDA target from fee revenue.</p>
+ </section>
+ <section class="stats-section">
+  <h2>4. Grow retained clients, not just sales</h2>
+  <p><strong>Ending active clients = starting clients − churned clients + new paying clients.</strong> Count pauses separately and report net revenue retention as well as client count. A great service creates the opportunity for long retention; the cohort data establishes the actual lifetime value.</p>
+  <div class="vision-summary">
+   <div><span>Clients lost / month at selected scale</span><strong data-vision-output="churned">30</strong></div>
+   <div><span>Net clients added in that month</span><strong data-vision-output="netAdds">270</strong></div>
+   <div><span>Annual cohort retention at selected churn</span><strong data-vision-output="retention">78.5%</strong></div>
+  </div>
+  <p>A proposed mature target is 1–2% monthly client churn. Even 2% means only about 78.5% of a starting cohort remains after a year without expansion; 5% leaves about 54%. Track cancellation reasons, seasonal pauses, results, renewal dates and retained gross profit by signup month, trade, channel and salesperson.</p>
+  <p><strong>Retention depends on the client’s economics too.</strong> Estimate qualified enquiries × the client’s close rate × average job value × job contribution margin, then subtract their BMT fee and Meta spend. That is more useful than gross job revenue alone. Prioritize contractors whose preferred projects, margins and quoting process make the service worthwhile, and measure their actual outcomes. Six qualified enquiries fulfil the minimum guarantee; consistent client value is what earns renewals.</p>
+  <h3>Growth at the selected monthly acquisition rate</h3>
+  <p class="vision-note">Steady-capacity illustration from zero, not a launch forecast. Churn applies to opening clients; new clients are added at month-end. It excludes hiring ramp, early cancellations within the signup month and onboarding delays. At 2% churn, this reaches approximately 1,000 clients in month four and 1,500 in month six once that acquisition capacity already exists.</p>
+  <svg id="vision-growth-chart" role="img" aria-label="Illustrative active-client growth over twelve months"></svg>
+  <div class="vision-table-scroll"><table class="vision-table vision-numeric-table"><thead><tr><th>Months at this capacity</th><th>Active clients</th><th>Annual fee revenue run rate</th></tr></thead><tbody id="vision-growth-table"></tbody></table></div>
+  <details><summary>How we should calculate lifetime value</summary><p>Start with actual retained gross profit by customer cohort. The shortcut is monthly fee × gross margin ÷ monthly churn. At US$3,000, 60% gross margin and 2% constant churn, that suggests US$90,000 gross-profit LTV. It is a sensitivity calculation, not earned lifetime value: a young cohort, changing churn, refunds, price changes and collection failures can make it misleading. Report observed 90-day, six-month and twelve-month contribution alongside it.</p></details>
+ </section>
+ <section class="stats-section">
+  <h2>5. Make fulfilment repeatable before multiplying sales</h2>
+  <div class="vision-path">
+   <div class="vision-stage"><h3>One defined offer</h3><p>Target projects and service areas, agreed qualification criteria, project-photo creatives, lead capture, campaign management, lead tracking and clear reporting. Use the existing first-30-day six-qualified-lead guarantee and refund terms. Record the exact agreement for each client.</p></div>
+   <div class="vision-stage"><h3>One launch procedure</h3><p>Payment and agreement → account access → onboarding → approved creative → tracking and form test → campaign QA → launch. Assign an owner and due date to every handoff. Do not count a paid account as successfully onboarded until launch is verified.</p></div>
+   <div class="vision-stage"><h3>Repeatable delivery teams</h3><p>Design a media buyer, creative and client-success team with shared onboarding and QA support. Measure hours per launch and per active account, then set the client cap. Fifty clients per team is a capacity hypothesis: at 1,500 clients it means 30 such teams, not Michael checking 1,500 accounts.</p></div>
+   <div class="vision-stage"><h3>A measured capacity limit</h3><p>Three hundred new clients means about 14 launches per working day. If onboarding takes six staff-hours per client, it requires 1,800 productive hours a month, or 15 people at 120 productive hours each, before recurring delivery. Measure the real hours and automate the repeatable steps.</p></div>
+  </div>
+  <p>Keep prospect acquisition, customer delivery and internal tooling under one set of definitions. Track client outcomes through enquiry, qualification, quote and job won where the client supplies verifiable updates. Give a manager the authority to fix delivery problems without waiting for Michael.</p>
+  <p class="vision-note">Plan service-area overlap before selling at scale. Define what happens when two clients compete for the same project type in the same area, and any exclusivity promised. Do not sell incompatible territory promises.</p>
+ </section>
+ <section class="stats-section">
+  <h2>6. Delegate in stages, with evidence at each stage</h2>
+  <div class="vision-table-scroll"><table class="vision-table"><thead><tr><th>Stage</th><th>What we build</th><th>Gate before accelerating</th></tr></thead><tbody>
+   <tr><td>0–25 clients</td><td>Michael proves sales and the service. Document real calls, qualification, onboarding, launch, QA, reporting and refund handling. Hire delivery support against measured workload.</td><td>Paying cohorts, real time and cost records, repeatable launches, and clear reasons clients stay or leave.</td></tr>
+   <tr><td>25–100 clients</td><td>Train callers and closers on the proven process. Appoint a delivery lead and client-success owner. Publish a weekly scorecard.</td><td>Other people reproduce results. Fully loaded CAC and retained gross profit work. Delivery has spare capacity.</td></tr>
+   <tr><td>100–400 clients</td><td>Replicate delivery teams, introduce QA sampling and escalation, and test email and Meta as separate acquisition channels.</td><td>Reliable capacity per team, satisfactory mature cohorts, and managers independently handling routine problems.</td></tr>
+   <tr><td>400–1,000 clients</td><td>Appoint a general manager, sales leader, delivery leader and finance owner. Increase acquisition toward 300 gross additions only as delivery and cash permit.</td><td>Profit, retention, cash collection and service quality remain healthy as volume increases. Michael is no longer the sales or delivery bottleneck.</td></tr>
+   <tr><td>1,000–1,500+ clients</td><td>Strengthen transferable earnings, management depth, customer retention and buyer reporting. Start adviser conversations before needing a sale.</td><td>Documented trailing earnings, a tested independent management team and credible buyer interest at the required valuation.</td></tr>
+  </tbody></table></div>
+  <p><strong>A possible planning window is 24–36 months, with the client counts treated as gates rather than deadlines.</strong> That is an ambitious operating plan, not a forecast or a valuation promise. Reaching an annual run rate is different from building a trailing earnings history and completing a sale. Expand faster when the evidence supports it.</p>
+ </section>
+ <section class="stats-section">
+  <h2>7. Make the company transferable</h2>
+  <div class="vision-two-col">
+   <div><h3>Remove dependence on Michael</h3><ul><li>A general manager owns daily operations and the profit and loss statement.</li><li>Sales and delivery work without Michael attending every call or approving every creative.</li><li>Each critical function has a trained backup, documented authority and an escalation route.</li><li>Test a 30-day period without Michael operating the business and record what still needs him.</li></ul></div>
+   <div><h3>Build the buyer’s evidence</h3><ul><li>Monthly accounts reconcile to invoices, payment collections, refunds and customer records.</li><li>Retention and channel-level CAC are available by cohort, with honest qualification and attribution.</li><li>Contracts, customer permissions, staff agreements, process ownership and software rights are documented.</li><li>Business access and operational systems are company controlled and transferable.</li></ul></div>
+  </div>
+  <p>At scale, work with an M&amp;A adviser to compare likely strategic buyers and financial buyers, prepare a quality-of-earnings review and a data room, and negotiate price alongside cash at closing, earnouts, rollover and any continuing role. A US$100 million headline price is not automatically US$100 million cash to Michael.</p>
+ </section>
+ <section class="stats-section">
+  <h2>8. The weekly scorecard</h2>
+  <div class="vision-table-scroll"><table class="vision-table"><thead><tr><th>Owner</th><th>Numbers that drive the next decision</th></tr></thead><tbody>
+   <tr><td>Sales leader</td><td>Qualified pipeline by source, dials, answers, owner conversations, booked and held meetings, paid clients, CAC, refunds and retained clients by salesperson.</td></tr>
+   <tr><td>Delivery leader</td><td>Time to launch, launch backlog, delivery hours, capacity, qualified enquiries per client, lead quality, response times, guarantee exposure and QA failures.</td></tr>
+   <tr><td>Client success</td><td>Active clients, pauses, cancellations, reasons, 30/90/180-day cohort retention, revenue retention, client outcomes and accounts needing intervention.</td></tr>
+   <tr><td>Finance / general manager</td><td>Collected management-fee revenue, direct delivery costs, gross profit, acquisition expense, EBITDA, refund reserve, cash runway and forecast cash commitments.</td></tr>
+  </tbody></table></div>
+  <p><strong>Immediate next step:</strong> make the first 10–25 paying accounts work, record their acquisition and fulfilment costs, and train one other person to reproduce each successful process. Then scale the process that the numbers support.</p>
+ </section>
+ <details class="stats-section"><summary>Sources and model assumptions</summary><p>Prepared December 1, 2026. Market context: <a href="https://www.capstonepartners.com/wp-content/uploads/2024/12/Capstone-Partners_Marketing-Services-MA-Coverage-Report_April-2026.pdf" target="_blank" rel="noopener noreferrer">Capstone Partners, Marketing Services, April 2026, pages 4 and 6</a>. Margin, CAC, staffing capacity, churn, timelines and the 8× working multiple are proposed assumptions, not verified BMT results or market guarantees. Conversion rates are Michael’s supplied estimates. Email and BMT Meta-ad conversion rates remain unmeasured in this plan.</p></details>
 </main>
 <main id="practice-page" class="sales-playbook" hidden>
  <div class="title-row"><div><h1>Practice</h1><p>Choose the conversation you want to practise.</p></div></div>
@@ -316,5 +436,6 @@ Black Mountain Technologies
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=reliability-1"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
+<script src="/crm-assets/vision.js?v=exit-plan-20261201"></script>
 
 </body></html>

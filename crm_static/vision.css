@@ -1,0 +1,54 @@
+/* Vision styles deliberately stay inside this page. */
+#vision-page{max-width:1180px;color:#24352d}
+#vision-page p,#vision-page li{line-height:1.75;max-width:85ch}
+#vision-page .stats-section{padding:24px}
+#vision-page .vision-hero{margin-bottom:24px;max-width:850px}
+#vision-page .vision-hero h1{margin-bottom:12px}
+#vision-page .vision-hero p{font-size:15px;line-height:1.75;color:#60745b;margin:10px 0}
+#vision-page .vision-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}
+#vision-page .vision-summary>*,#vision-page .vision-stage{min-width:0;border:1px solid #dce4d5;border-radius:12px;background:#fff;padding:20px}
+#vision-page .vision-summary>div>span{display:block;font-size:12px;line-height:1.5;color:#63745c;margin-bottom:8px}
+#vision-page .vision-summary h2,#vision-page .vision-summary h3{font-size:12px;font-weight:550;letter-spacing:0;color:#63745c;margin:0 0 10px;line-height:1.5}
+#vision-page .vision-summary strong,#vision-page .vision-summary output{display:block;color:#2f604a;font-size:clamp(24px,2.7vw,34px);font-weight:650;letter-spacing:-.7px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#vision-page .vision-summary p,#vision-page .vision-summary small{display:block;font-size:12px;color:#718066;line-height:1.6;margin:9px 0 0}
+#vision-page .vision-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 22px;margin:22px 0}
+#vision-page .vision-controls label{margin:0;color:#5f7356;line-height:1.5;font-size:12px}
+#vision-page .vision-controls input{font-variant-numeric:tabular-nums;margin-top:7px;min-height:44px}
+#vision-page .vision-controls small{display:block;margin-top:7px;font-size:11px;line-height:1.6;color:#78856d}
+#vision-page .vision-controls input:focus-visible{outline:2px solid #769967;outline-offset:2px}
+#vision-page .vision-two-col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:24px 0;align-items:start}
+#vision-page .vision-two-col>*{min-width:0}
+#vision-page .vision-path{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}
+#vision-page .vision-path>.vision-stage{margin:0;background:#f7f9f3}
+#vision-page .vision-stage{margin:22px 0}
+#vision-page .vision-two-col>.vision-stage{margin:0}
+#vision-page .vision-stage h2{font-size:21px;margin:0 0 12px;line-height:1.35}
+#vision-page .vision-stage h3{font-size:15px;margin:20px 0 10px;line-height:1.5}
+#vision-page .vision-stage p,#vision-page .vision-stage li{font-size:14px;line-height:1.75;color:#5e7155}
+#vision-page .vision-stage>p:first-of-type{margin-top:0}
+#vision-page .vision-note{font-size:12px!important;line-height:1.75!important;color:#718066!important;margin:14px 0 0}
+#vision-page .vision-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:20px 0}
+#vision-page .vision-flow-step{min-width:0;padding:15px 12px;border:1px solid #dce6d5;border-radius:9px;background:#f3f7ef}
+#vision-page .vision-flow-step strong,#vision-page .vision-flow-step output{display:block;font-size:23px;font-weight:650;line-height:1.3;color:#2f604a;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#vision-page .vision-flow-step span,#vision-page .vision-flow-step small{display:block;font-size:12px;line-height:1.55;color:#65775c;margin-top:5px}
+#vision-page .vision-table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border:1px solid #e1e7dc;border-radius:9px;margin-top:18px}
+#vision-page .vision-table{border-collapse:collapse;width:100%;min-width:0;font-size:13px;background:#fff}
+#vision-page .vision-table caption{text-align:left;padding:12px;color:#63765b;line-height:1.6}
+#vision-page .vision-table th,#vision-page .vision-table td{text-align:left;padding:12px 14px;border-bottom:1px solid #e4e9df;line-height:1.75;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+#vision-page .vision-numeric-table{min-width:420px;font-variant-numeric:tabular-nums}
+#vision-page .vision-numeric-table th,#vision-page .vision-numeric-table td{text-align:right;white-space:nowrap}
+#vision-page .vision-numeric-table th:first-child,#vision-page .vision-numeric-table td:first-child{text-align:left}
+#vision-page .vision-table thead th{font-size:11px;font-weight:600;color:#607358;background:#f4f7ef}
+#vision-page .vision-table tbody th{font-weight:550;color:#4e6746}
+#vision-page .vision-table tr:last-child>*{border-bottom:0}
+#vision-page .vision-table-scroll:focus-visible{outline:2px solid #769967;outline-offset:3px}
+#vision-page #vision-growth-chart{display:block;width:100%;height:300px;min-width:0;margin:18px 0 0;overflow:visible}
+#vision-page .vision-chart-grid{stroke:#e1e8da;stroke-width:1}
+#vision-page .vision-chart-area{fill:#edf3e7}
+#vision-page .vision-chart-line{fill:none;stroke:#2f604a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#vision-page .vision-chart-point{fill:#fff;stroke:#2f604a;stroke-width:2;vector-effect:non-scaling-stroke}
+#vision-page .vision-chart-tick{fill:#64775a;font-size:11px;font-variant-numeric:tabular-nums}
+#vision-page .vision-chart-value{fill:#2f604a;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+#vision-page .vision-chart-axis{fill:#617557;font-size:11px;font-weight:550}
+@media(max-width:900px){#vision-page .vision-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#vision-page .vision-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#vision-page .vision-summary,#vision-page .vision-controls,#vision-page .vision-two-col,#vision-page .vision-path{grid-template-columns:minmax(0,1fr)}#vision-page .stats-section{padding:18px}#vision-page .vision-summary{gap:10px}#vision-page .vision-stage{padding:18px}#vision-page .vision-summary>*{padding:18px}#vision-page .vision-controls{gap:16px;margin:18px 0}#vision-page .vision-two-col{gap:16px}#vision-page .vision-flow{grid-template-columns:minmax(0,1fr)}#vision-page .vision-flow-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}#vision-page .vision-flow-step span,#vision-page .vision-flow-step small{margin-top:0}#vision-page .vision-hero p{font-size:14px}#vision-page #vision-growth-chart{aspect-ratio:auto;max-height:none}}
