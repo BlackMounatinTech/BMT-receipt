@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 </head><body>
-<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
+<header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
 <main id="calling-page" hidden>
  <div class="title-row"><div><h1>Calling</h1><p>One company. One conversation. Next lead.</p></div><button id="upload-sheet" class="primary">Upload lead sheet</button></div>
@@ -231,6 +231,10 @@ Black Mountain Technologies
   <p>“We’re booked Monday through Wednesday. Is there a time Thursday or Friday that works for you?”</p>
  </section>
 </main>
+<main id="vision-page" class="sales-playbook" hidden>
+ <div class="title-row"><div><h1>Vision</h1></div></div>
+ <section class="stats-section"><p>No vision added yet.</p></section>
+</main>
 <main id="practice-page" class="sales-playbook" hidden>
  <div class="title-row"><div><h1>Practice</h1><p>Choose the conversation you want to practise.</p></div></div>
  <div class="practice-choices" role="group" aria-label="Practice type"><button id="practice-cold" type="button" aria-pressed="false">Cold Call</button><button id="practice-sales" type="button" aria-pressed="false">Sales Call</button></div>
@@ -296,7 +300,7 @@ Black Mountain Technologies
 <dialog id="hours-editor" aria-labelledby="hours-title"><div class="dialog-heading"><h2 id="hours-title">Company hours</h2><button id="hours-close" type="button" class="close" aria-label="Close company hours">×</button></div><p id="hours-company"></p><form id="hours-form"><label>Company time zone<select id="hours-zone" required></select></label><p class="booking-hint">Use the company’s local hours. Enter 7 AM–5 PM or 07:00–17:00. Separate split opening periods with a comma. Leave days unverified when the source does not publish them.</p><div id="hours-days"></div><label>Source description<input id="hours-source" maxlength="130" required placeholder="Official company contact page"></label><label>Source link<input id="hours-source-url" type="url" maxlength="2000" required placeholder="https://company.com/contact"></label><label class="sale-check"><input id="hours-checked" type="checkbox" required> I checked this source and these hours.</label><p id="hours-state" class="booking-hint" role="status"></p><p id="hours-error" role="alert"></p><button type="submit" class="primary">Save hours</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=reliability-1"></script>
 <script src="/crm-assets/outreach_table.js?v=reliability-1"></script>
-<script src="/crm-assets/crm.js?v=scripts-tab-20261130"></script>
+<script src="/crm-assets/crm.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/followups.js?v=reliability-1"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
@@ -305,7 +309,7 @@ Black Mountain Technologies
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
 <script src="/crm-assets/presentation.js?v=sales-flow-20261130"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
-<script src="/crm-assets/calling.js?v=scripts-tab-20261130"></script>
+<script src="/crm-assets/calling.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_call.js?v=sales-flow-20261130"></script>
