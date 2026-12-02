@@ -5,7 +5,7 @@
   const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, newClients: 300, churn: 2, cac: null});
   // bookingRate is the share of total dials booked, not the share of answers.
   const constants = Object.freeze({targetValue: 100000000, answerRate: .5, bookingRate: .05, showRate: .75, closeRate: .3, workDays: 22, dialsPerCallerDay: 300, heldCallsPerCloserDay: 5, grossMargin: .6});
-  const rampGross = Object.freeze([5, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300]);
+  const rampGross = Object.freeze([25, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300]);
   const rampLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const bounds = Object.freeze({clients: [0, 1000000], fee: [0, 1000000], margin: [0, 100], multiple: [0, 100], newClients: [0, 1000000], churn: [0, 100], cac: [0, 1000000000]});
   const fields = Object.freeze({clients: 'vision-clients', fee: 'vision-fee', margin: 'vision-margin', multiple: 'vision-multiple', newClients: 'vision-new', churn: 'vision-churn', cac: 'vision-cac'});
