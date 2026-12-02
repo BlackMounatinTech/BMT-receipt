@@ -2,13 +2,13 @@
 (function () {
   'use strict';
 
-  const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, newClients: 300, churn: 2, cac: null});
+  const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, month: 1, newClients: 25, churn: 2, cac: null});
   // bookingRate is the share of total dials booked, not the share of answers.
   const constants = Object.freeze({targetValue: 100000000, answerRate: .5, bookingRate: .05, showRate: .75, closeRate: .3, workDays: 22, dialsPerCallerDay: 300, heldCallsPerCloserDay: 5, grossMargin: .6});
   const rampGross = Object.freeze([25, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300]);
   const rampLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const bounds = Object.freeze({clients: [0, 1000000], fee: [0, 1000000], margin: [0, 100], multiple: [0, 100], newClients: [0, 1000000], churn: [0, 100], cac: [0, 1000000000]});
-  const fields = Object.freeze({clients: 'vision-clients', fee: 'vision-fee', margin: 'vision-margin', multiple: 'vision-multiple', newClients: 'vision-new', churn: 'vision-churn', cac: 'vision-cac'});
+  const bounds = Object.freeze({clients: [0, 1000000], fee: [0, 1000000], margin: [0, 100], multiple: [0, 100], month: [1, 12], newClients: [0, 1000000], churn: [0, 100], cac: [0, 1000000000]});
+  const fields = Object.freeze({clients: 'vision-clients', fee: 'vision-fee', margin: 'vision-margin', multiple: 'vision-multiple', month: 'vision-month', newClients: 'vision-new', churn: 'vision-churn', cac: 'vision-cac'});
   const milestones = [1, 3, 6, 9, 12];
   const bindings = new WeakMap();
 
@@ -29,12 +29,13 @@
   function normalize(input) {
     const source = input && typeof input === 'object' ? input : {};
     const values = {};
+    const month = Math.round(number(source.month, defaults.month, 1, 12));
     for (const key of Object.keys(defaults)) {
       const supplied = key === 'newClients' && source[key] === undefined ? source.new : source[key];
       if (key === 'cac') {
         const absent = supplied === null || supplied === undefined || (typeof supplied === 'string' && supplied.trim() === '');
         values[key] = absent || !Number.isFinite(Number(supplied)) ? null : number(supplied, 0, bounds[key][0], bounds[key][1]);
-      } else values[key] = number(supplied, defaults[key], bounds[key][0], bounds[key][1]);
+      } else values[key] = key === 'month' ? month : number(supplied, key === 'newClients' ? rampGross[month - 1] : defaults[key], bounds[key][0], bounds[key][1]);
     }
     return values;
   }
@@ -63,21 +64,25 @@
     const ebitda = annual * values.margin / 100;
     const value = ebitda * values.multiple;
     const perClientValue = values.fee * 12 * values.margin / 100 * values.multiple;
-    const held = values.newClients / constants.closeRate;
-    const booked = held / constants.showRate;
-    const dials = booked / constants.bookingRate;
+    const ramp = ramp2027(values);
+    const selected = ramp.months[values.month - 1];
+    const openingClients = values.month === 1 ? 0 : ramp.months[values.month - 2].clients;
+    const selectedClients = openingClients * (1 - churnRate) + values.newClients;
+    const selectedMrr = selectedClients * values.fee;
+    const held = Math.ceil(values.newClients / constants.closeRate);
+    const booked = Math.ceil(held / constants.showRate);
+    const dials = Math.ceil(booked / constants.bookingRate);
     const answered = dials * constants.answerRate;
     const grossProfit = values.fee * constants.grossMargin;
-    const churned = values.clients * churnRate;
+    const churned = openingClients * churnRate;
     const acquisitionSpend = values.cac === null ? null : values.newClients * values.cac;
-    const overheadBudget = acquisitionSpend === null ? null : mrr * constants.grossMargin - acquisitionSpend - ebitda / 12;
+    const overheadBudget = acquisitionSpend === null ? null : selectedMrr * constants.grossMargin - acquisitionSpend - selectedMrr * values.margin / 100;
     const months = [];
     let active = 0;
     for (let month = 1; month <= 12; month++) {
       active = active * (1 - churnRate) + values.newClients;
       months.push({month, clients: active, mrr: active * values.fee, annual: active * values.fee * 12});
     }
-    const ramp = ramp2027(values);
     return {
       input: values, mrr, annual, ebitda, value,
       targetClients: perClientValue > 0 ? Math.ceil(constants.targetValue / perClientValue) : null,
@@ -85,6 +90,13 @@
       callers: Math.ceil(dials / (constants.workDays * constants.dialsPerCallerDay)),
       closers: Math.ceil(held / (constants.workDays * constants.heldCallsPerCloserDay)),
       newClients: values.newClients,
+      selectedMonth: selected.label,
+      acquisitionContext: (values.newClients === selected.grossNew ? selected.label : 'Custom goal for ' + selected.label),
+      openingClients, selectedClients, selectedMrr,
+      acquisitionLow: values.newClients * 1000, acquisitionHigh: values.newClients * 1500,
+      launchesPerDay: values.newClients / constants.workDays,
+      onboardingHours: values.newClients * 6,
+      onboardingFte: values.newClients * 6 / 120,
       acquisitionSpend, overheadBudget,
       budgetNote: values.cac === null
         ? 'Enter a CAC scenario to compare acquisition spending with the selected margin.'
@@ -107,7 +119,7 @@
   const decimal = new Intl.NumberFormat('en-US', {maximumFractionDigits: 1});
   const compact = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
   const money = value => 'US$' + (Math.abs(value) >= 1000000 ? compact : whole).format(value);
-  const moneyKeys = new Set(['mrr', 'annual', 'ebitda', 'value', 'acquisitionSpend', 'grossProfit', 'rampMrr', 'rampAnnual', 'rampEbitda']);
+  const moneyKeys = new Set(['mrr', 'annual', 'ebitda', 'value', 'acquisitionSpend', 'grossProfit', 'rampMrr', 'rampAnnual', 'rampEbitda', 'selectedMrr', 'acquisitionLow', 'acquisitionHigh']);
   const optionalCostKeys = new Set(['acquisitionSpend', 'payback', 'overheadBudget']);
   const volumeKeys = new Set(['dials', 'answered', 'booked', 'held', 'newClients', 'callers', 'closers', 'targetClients']);
 
@@ -135,17 +147,18 @@
     if (!svg) return;
     const document = svg.ownerDocument;
     const measured = svg.getBoundingClientRect ? svg.getBoundingClientRect().width : 0;
-    const width = Math.max(280, measured || 700), height = 300;
+    const width = Math.max(220, measured || 700), height = width < 440 ? 260 : 300;
     const left = width < 440 ? 46 : 58, right = 20, top = 44, bottom = 50;
     const plotWidth = width - left - right, plotHeight = height - top - bottom;
-    const highest = Math.max(10, ...result.months.map(point => point.clients));
+    const points = result.rampMonths;
+    const highest = Math.max(10, ...points.map(point => point.clients));
     const unit = Math.pow(10, Math.floor(Math.log10(highest)));
     const ceiling = [1, 2, 5, 10].find(step => step * unit >= highest) * unit;
     const x = month => left + (month - 1) / 11 * plotWidth;
     const y = clients => top + (1 - clients / ceiling) * plotHeight;
     const children = [
-      svgNode(document, 'title', {id: 'vision-chart-title'}, 'Illustrative active clients over twelve months'),
-      svgNode(document, 'desc', {id: 'vision-chart-description'}, `Starts at zero clients. Adds ${whole.format(result.newClients)} gross clients every month with ${result.input.churn}% monthly churn. Month twelve has ${whole.format(result.months[11].clients)} active clients. Exact milestone values are provided in the accompanying table.`)
+      svgNode(document, 'title', {id: 'vision-chart-title'}, 'The Story’s January to December 2027 client roadmap'),
+      svgNode(document, 'desc', {id: 'vision-chart-description'}, `January targets 25 active clients. Gross monthly additions increase through the year and first reach 300 in December. At ${result.input.churn}% monthly churn, December ends with ${whole.format(points[11].clients)} expected active clients. This is an illustrative ramp, not recorded results. Monthly figures appear in the accompanying table.`)
     ];
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.setAttribute('role', 'img');
@@ -155,17 +168,17 @@
       children.push(svgNode(document, 'line', {x1: left, x2: width - right, y1: py, y2: py, class: 'vision-chart-grid'}));
       children.push(svgNode(document, 'text', {x: left - 9, y: py + 4, 'text-anchor': 'end', class: 'vision-chart-tick'}, compact.format(value)));
     }
-    const line = result.months.map((point, index) => `${index ? 'L' : 'M'}${x(point.month)},${y(point.clients)}`).join(' ');
+    const line = points.map((point, index) => `${index ? 'L' : 'M'}${x(point.month)},${y(point.clients)}`).join(' ');
     children.push(svgNode(document, 'path', {d: line + ` L${x(12)},${y(0)} L${x(1)},${y(0)} Z`, class: 'vision-chart-area'}));
     children.push(svgNode(document, 'path', {d: line, class: 'vision-chart-line'}));
     for (const month of milestones) {
-      const point = result.months[month - 1], px = x(month), py = y(point.clients);
+      const point = points[month - 1], px = x(month), py = y(point.clients);
       children.push(svgNode(document, 'circle', {cx: px, cy: py, r: 4, class: 'vision-chart-point'}));
       children.push(svgNode(document, 'text', {x: px, y: py - 11, 'text-anchor': month === 1 ? 'start' : month === 12 ? 'end' : 'middle', class: 'vision-chart-value'}, compact.format(point.clients)));
-      children.push(svgNode(document, 'text', {x: px, y: height - bottom + 23, 'text-anchor': 'middle', class: 'vision-chart-tick'}, String(month)));
+      children.push(svgNode(document, 'text', {x: px, y: height - bottom + 23, 'text-anchor': month === 1 ? 'start' : month === 12 ? 'end' : 'middle', class: 'vision-chart-tick'}, rampLabels[month - 1]));
     }
     children.push(svgNode(document, 'text', {x: left, y: 15, class: 'vision-chart-axis'}, 'Active clients'));
-    children.push(svgNode(document, 'text', {x: left + plotWidth / 2, y: height - 5, 'text-anchor': 'middle', class: 'vision-chart-axis'}, 'Month'));
+    children.push(svgNode(document, 'text', {x: left + plotWidth / 2, y: height - 5, 'text-anchor': 'middle', class: 'vision-chart-axis'}, '2027'));
     svg.replaceChildren(...children);
   }
 
@@ -173,9 +186,9 @@
     if (!table) return;
     const document = table.ownerDocument;
     const rows = milestones.map(month => {
-      const point = result.months[month - 1], row = document.createElement('tr');
+      const point = result.rampMonths[month - 1], row = document.createElement('tr');
       const label = document.createElement('th');
-      label.scope = 'row'; label.textContent = 'Month ' + month; row.append(label);
+      label.scope = 'row'; label.textContent = point.label; row.append(label);
       for (const value of [whole.format(point.clients), money(point.annual)]) {
         const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
       }
@@ -231,12 +244,17 @@
       drawChart(chart, current); drawTable(table, current); drawRampTable(rampTable, current);
       return current;
     }
-    for (const input of Object.values(controls)) input.addEventListener('input', update);
+    function handleMonth() {
+      const month = Math.round(number(controls.month.value, 1, 1, 12));
+      if (controls.newClients) controls.newClients.value = String(rampGross[month - 1]);
+      update();
+    }
+    for (const [key, input] of Object.entries(controls)) input.addEventListener(key === 'month' ? 'change' : 'input', key === 'month' ? handleMonth : update);
     const view = document.defaultView;
     const observer = chart && view && view.ResizeObserver ? new view.ResizeObserver(() => {if (current) drawChart(chart, current);}) : null;
     if (observer) observer.observe(chart);
     const binding = {update, destroy() {
-      for (const input of Object.values(controls)) input.removeEventListener('input', update);
+      for (const [key, input] of Object.entries(controls)) input.removeEventListener(key === 'month' ? 'change' : 'input', key === 'month' ? handleMonth : update);
       if (observer) observer.disconnect();
       bindings.delete(page);
     }};

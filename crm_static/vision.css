@@ -80,3 +80,89 @@
 #vision-page .vision-story-audio-footer a{flex-shrink:0;font-size:13px;line-height:1.65;color:#2f604a;text-decoration:underline;text-underline-offset:3px}
 #vision-page .vision-story-audio button:focus-visible,#vision-page .vision-story-audio select:focus-visible,#vision-page .vision-story-audio a:focus-visible{outline:2px solid #769967;outline-offset:3px}
 @media(max-width:600px){#vision-page .vision-story-audio{padding:17px}#vision-page .vision-story-audio-actions{align-items:stretch}#vision-page #story-audio-play{flex:1;min-width:180px}#vision-page .vision-story-audio-actions label{margin:5px 0 0;width:100%}#vision-page .vision-story-audio-footer{flex-direction:column;gap:8px}}
+
+/* The dated launch plan and phone reading layout. */
+#vision-page,#vision-page .stats-section,#vision-page details,
+#vision-page .title-row>div,#vision-page .vision-table-scroll{min-width:0}
+#vision-page .vision-controls select{width:100%;max-width:100%;min-height:44px;margin-top:7px;font-variant-numeric:tabular-nums}
+#vision-page .vision-controls select:focus-visible{outline:2px solid #769967;outline-offset:2px}
+#vision-page .vision-launch-summary{padding:18px 20px;margin:18px 0 24px;border:1px solid #cbdcc0;border-radius:10px;background:#eff5e9}
+#vision-page .vision-launch-summary h2,#vision-page .vision-launch-summary h3{margin:0 0 10px;color:#2f604a}
+#vision-page .vision-launch-summary p{margin:8px 0;font-size:15px;line-height:1.75}
+#vision-page .vision-ramp-context{font-size:14px;line-height:1.75;color:#536b49;padding:12px 16px;border-left:3px solid #9cb98b;background:#f4f7ef;margin:16px 0}
+#vision-page .vision-scroll-hint{display:none}
+
+@media(max-width:700px){
+ #vision-page{width:100%;margin:26px auto;padding:0 16px}
+ #vision-page .title-row{align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+ #vision-page h1,#vision-page h2,#vision-page h3{word-break:normal;overflow-wrap:break-word}
+ #vision-page h1{font-size:30px;line-height:1.2;letter-spacing:-.8px}
+ #vision-page h2{font-size:21px;line-height:1.4;letter-spacing:-.35px}
+ #vision-page h3{line-height:1.45}
+ #vision-page p,#vision-page li{font-size:16px;line-height:1.7;word-break:normal;overflow-wrap:break-word}
+ #vision-page .stats-section{padding:16px;margin-top:20px}
+ #vision-page .vision-hero p{font-size:16px}
+ #vision-page .vision-note{font-size:14px!important;line-height:1.7!important}
+ #vision-page .vision-controls{gap:18px;margin:20px 0}
+ #vision-page .vision-controls label{font-size:14px;min-width:0}
+ #vision-page .vision-controls input,#vision-page .vision-controls select{font-size:16px;max-width:100%;min-width:0}
+ #vision-page .vision-controls small{font-size:13px}
+ #vision-page .vision-summary>*{padding:16px}
+ #vision-page .vision-summary>div>span,#vision-page .vision-summary h3{font-size:14px;line-height:1.55}
+ #vision-page .vision-summary strong,#vision-page .vision-summary output{word-break:normal;overflow-wrap:normal;font-size:28px;line-height:1.25}
+ #vision-page .vision-stage{padding:16px}
+ #vision-page .vision-stage p,#vision-page .vision-stage li{font-size:16px;line-height:1.7}
+ #vision-page .vision-stage h3{font-size:17px}
+ #vision-page .vision-two-col,#vision-page .vision-path{gap:18px}
+ #vision-page .vision-two-col ul{padding-left:21px}
+ #vision-page .vision-flow-step{grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:14px}
+ #vision-page .vision-flow-step span,#vision-page .vision-flow-step small{font-size:14px;line-height:1.55;word-break:normal;overflow-wrap:break-word}
+ #vision-page .vision-flow-step strong,#vision-page .vision-flow-step output{font-size:25px;word-break:normal;overflow-wrap:normal;text-align:right;white-space:nowrap}
+ #vision-page .vision-table-scroll{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ #vision-page .vision-scroll-hint{display:block;font-size:13px;color:#65775b;margin:10px 0 0;line-height:1.6}
+ #vision-page .vision-numeric-table{min-width:480px;font-size:14px}
+ #vision-page .vision-numeric-table th,#vision-page .vision-numeric-table td{padding:12px;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ #vision-page .vision-numeric-table thead th{font-size:12px;white-space:normal;min-width:110px;line-height:1.5}
+ #vision-page .vision-prose-table{display:block;width:100%;min-width:0;table-layout:auto;border-collapse:separate;padding:10px;background:#f4f7f0}
+ #vision-page .vision-prose-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #vision-page .vision-prose-table tbody{display:block;width:100%;min-width:0}
+ #vision-page .vision-prose-table tbody tr{display:block;min-width:0;margin:0 0 12px;padding:15px;background:#fff;border:1px solid #dce5d5;border-radius:8px}
+ #vision-page .vision-prose-table tbody tr:last-child{margin-bottom:0}
+ #vision-page .vision-prose-table tbody th,#vision-page .vision-prose-table tbody td{display:block;width:100%;max-width:none;min-width:0;padding:0;border:0;white-space:normal;word-break:normal;overflow-wrap:break-word;text-align:left;font-size:16px;line-height:1.7}
+ #vision-page .vision-prose-table tbody th+td,#vision-page .vision-prose-table tbody td+td{margin-top:15px}
+ #vision-page .vision-prose-table tbody th:first-child,#vision-page .vision-prose-table tbody td:first-child{font-weight:650;color:#315b40}
+ #vision-page .vision-prose-table tbody th[data-label]::before,#vision-page .vision-prose-table tbody td[data-label]::before{content:attr(data-label);display:block;margin-bottom:5px;color:#6a7e60;font:600 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:0}
+ #vision-page #vision-growth-chart{width:100%;height:260px;max-width:100%;overflow:visible}
+ #vision-page .vision-launch-summary{padding:16px;margin:18px 0 22px}
+ #vision-page .vision-launch-summary p,#vision-page .vision-ramp-context{font-size:15px;line-height:1.7}
+ #vision-page .vision-story{padding:14px}
+ #vision-page .vision-story>summary{margin-left:16px;padding:3px 0}
+ #vision-page .vision-story-title{font-size:28px;line-height:1.3}
+ #vision-page .vision-story-subtitle{font-size:14px;line-height:1.6;margin-top:9px}
+ #vision-page .vision-story-reading{width:100%;min-width:0;margin-top:20px}
+ #vision-page .vision-story-context{padding:11px 12px;font-size:14px;line-height:1.7}
+ #vision-page .vision-story-prose{margin-top:24px}
+ #vision-page .vision-story-prose p{font-size:17px;line-height:1.8;word-break:normal;overflow-wrap:break-word}
+ #vision-page .vision-story-prose p:first-child::first-letter{float:none;font-size:inherit;line-height:inherit;padding:0;color:inherit}
+ #vision-page .vision-story-audio{width:100%;min-width:0;padding:12px;margin-bottom:22px}
+ #vision-page .vision-story-audio-heading h3{font-size:23px;line-height:1.35}
+ #vision-page .vision-story-audio-heading>span{font-size:13px;line-height:1.6}
+ #vision-page .vision-story-audio-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:10px;margin:17px 0 14px}
+ #vision-page .vision-story-audio-actions button{width:100%;min-width:0;min-height:46px;font-size:15px;padding:10px}
+ #vision-page #story-audio-play{grid-column:1/-1;min-width:0;width:100%;font-size:16px;white-space:normal}
+ #vision-page .vision-story-audio-actions label{width:100%;min-width:0;margin:0;font-size:14px;line-height:1.5}
+ #vision-page #story-audio-speed{min-width:0;min-height:46px;font-size:16px;padding:9px}
+ #vision-page #story-audio{width:100%;max-width:100%;min-width:0}
+ #vision-page .vision-story-audio-footer{flex-direction:column;gap:10px}
+ #vision-page .vision-story-audio-footer p,#vision-page .vision-story-audio-footer a{font-size:14px;line-height:1.6}
+}
+@media(max-width:380px){
+ #vision-page{padding-left:12px;padding-right:12px}
+ #vision-page .stats-section{padding:14px}
+ #vision-page .vision-story{padding:12px}
+ #vision-page .vision-prose-table{padding:8px}
+ #vision-page .vision-prose-table tbody tr{padding:12px}
+ #vision-page .vision-story-audio-actions{grid-template-columns:minmax(0,1fr)}
+ #vision-page #story-audio-play{grid-column:auto}
+ #vision-page .vision-summary strong,#vision-page .vision-summary output{font-size:26px}
+}
