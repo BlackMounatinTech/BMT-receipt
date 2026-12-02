@@ -67,7 +67,7 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(plan['plan_date'],'2026-12-02')
         for period in plan['periods'].values():
             self.assertEqual(set(period),{'period','tasks'})
-            self.assertEqual([t['key'] for t in period['tasks']],['call_goal'])
+            self.assertEqual([t['key'] for t in period['tasks']],['call_goal','priority_action'])
             self.assertEqual(period['tasks'][0]['selected_option'],'minimum')
             self.assertEqual(len(period['tasks'][0]['options']),3)
             self.assertEqual(period['tasks'][0]['text'],period['tasks'][0]['options'][0]['text'])
@@ -178,7 +178,9 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(second['periods']['week']['gap_bookings'],0)
         self.assertEqual(second['periods']['week']['tasks'],week['tasks'])
         self.manual(weekly_focus='Review delivery costs')
-        self.assertEqual(priorities.read(NOW)['periods']['week']['tasks'],week['tasks'])
+        focused=priorities.read(NOW)['periods']['week']
+        self.assertEqual(focused['tasks'][0],week['tasks'][0])
+        self.assertEqual(focused['tasks'][1],{'key':'priority_action','text':'Review delivery costs'})
         changed = self.manual(target_clients=30)
         self.assertEqual(changed['effective_goal']['target_clients'],30)
         self.assertEqual(changed['effective_goal']['source'],'manual')
@@ -194,11 +196,12 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(current['periods']['today']['generated_at'],first['periods']['tomorrow']['generated_at'])
         self.assertEqual(current['periods']['today']['label'],'Today')
         for period in ('week','month'):
-            self.assertEqual(current['periods'][period]['tasks'],first['periods'][period]['tasks'])
+            self.assertEqual(current['periods'][period]['tasks'][0],first['periods'][period]['tasks'][0])
+            self.assertNotEqual(current['periods'][period]['tasks'][1],first['periods'][period]['tasks'][1])
             self.assertEqual(current['periods'][period]['generated_at'],first['periods'][period]['generated_at'])
         self.assertNotEqual(current['periods']['tomorrow']['period'],first['periods']['tomorrow']['period'])
 
-    def test_custom_focus_and_due_actions_do_not_create_extra_automatic_goals(self):
+    def test_custom_focus_is_one_plain_action_without_replanning_call_goal(self):
         initial=priorities.read(NOW)
         callback=self.lead('Callback','Follow-up')
         self.lead('Sales call','Call booked',start='2026-12-02T18:00:00Z')
@@ -209,10 +212,85 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(result['periods']['today']['due_followups'],1)
         self.assertEqual(result['periods']['today']['upcoming_sales_calls'],1)
         for key in result['periods']:
-            self.assertEqual(result['periods'][key]['tasks'],initial['periods'][key]['tasks'])
-            self.assertEqual(len(result['periods'][key]['tasks']),1)
+            self.assertEqual(result['periods'][key]['tasks'][0],initial['periods'][key]['tasks'][0])
+            self.assertEqual(result['periods'][key]['generated_at'],initial['periods'][key]['generated_at'])
+            self.assertEqual(len(result['periods'][key]['tasks']),2)
+        self.assertEqual(result['periods']['today']['tasks'][1]['text'],'Practise the pricing discussion')
+        self.assertEqual(result['periods']['tomorrow']['tasks'][1]['text'],'Practise the pricing discussion')
+        self.assertEqual(result['periods']['week']['tasks'][1]['text'],'Review costs')
         self.assertEqual(result['settings']['daily_focus'],'BMT: Practise the pricing discussion')
         self.assertEqual(store.list_leads(),before)
+
+    def test_live_actions_match_due_followups_and_actual_booked_pipeline(self):
+        initial=priorities.read(NOW)
+        for i in range(25):
+            self.lead('Due callback '+str(i),'Follow-up')
+        for i in range(3):
+            self.lead('Tomorrow meeting '+str(i),'Call booked',start='2026-12-03T18:00:00Z')
+        self.lead('Excluded test meeting','Call booked',start='2026-12-02T18:00:00Z',test=True)
+        self.lead('Past meeting','Call booked',start='2026-12-02T12:00:00Z')
+        before=store.list_leads()
+        result=priorities.read(NOW)
+        expected=dict(
+            today='Call 5 due follow-ups and record the next step.',
+            tomorrow='Prepare for the 3 booked sales meetings. Review each prospect and rehearse the key questions.',
+            week='Practise the sales presentation and objection handling for the booked meetings.',
+            month='Turn a booked sales conversation into a paying client.')
+        for name,text in expected.items():
+            with self.subTest(period=name):
+                period=result['periods'][name]
+                self.assertEqual(period['tasks'][1],{'key':'priority_action','text':text})
+                self.assertEqual(period['tasks'][0],initial['periods'][name]['tasks'][0])
+                self.assertEqual(period['generated_at'],initial['periods'][name]['generated_at'])
+        with store.connect() as con:
+            snapshots=con.execute('SELECT data FROM crm_priority_plans').fetchall()
+        self.assertEqual(len(snapshots),4)
+        self.assertTrue(all([t['key'] for t in json.loads(row['data'])['tasks']] == ['call_goal'] for row in snapshots))
+        self.assertEqual(result['action_plan_version'],priorities.ACTION_PLAN_VERSION)
+        self.assertEqual(result['goal_plan_version'],initial['goal_plan_version'])
+        self.assertEqual(store.list_leads(),before)
+
+    def test_daily_meeting_takes_precedence_then_followup_then_practice(self):
+        future=self.lead('Future follow-up','Follow-up')
+        with store.connect() as con:
+            con.execute("UPDATE crm_leads SET follow_up='2026-12-04' WHERE id=?",(future,))
+        first=priorities.read(NOW)
+        self.assertEqual(first['periods']['today']['tasks'][1]['text'],
+                         'Practise the sales call for 20 minutes. Rehearse one concern to handle better.')
+        callback=self.lead('Undated follow-up','Follow-up')
+        followup=priorities.read(NOW)
+        self.assertEqual(followup['periods']['today']['tasks'][1]['text'],
+                         'Call 1 due follow-up and record the next step.')
+        self.lead('Actual meeting','Call booked',start='2026-12-02T18:00:00Z')
+        meeting=priorities.read(NOW)
+        self.assertEqual(meeting['periods']['today']['tasks'][1]['text'],
+                         'Prepare for the booked sales meeting. Review the prospect and rehearse the key questions.')
+        self.assertEqual(meeting['periods']['today']['tasks'][0],first['periods']['today']['tasks'][0])
+
+    def test_week_month_actions_use_pipeline_or_verified_payment_not_forecasts(self):
+        self.lead('Manual Won without payment','Won')
+        result=priorities.read(NOW)
+        self.assertGreater(result['periods']['week']['expected_bookings'],0)
+        self.assertEqual(result['periods']['week']['tasks'][1]['text'],
+                         'Research 25 U.S. contractor companies and send the saved outreach to the strongest fits.')
+        self.assertEqual(result['periods']['month']['tasks'][1]['text'],
+                         'Research 50 U.S. contractor companies and send the saved outreach to the strongest fits.')
+        self.lead('Confirmed paid','Won',paid='2026-12-01')
+        paid=priorities.read(NOW)
+        self.assertEqual(paid['periods']['week']['tasks'][1]['text'],
+                         'Check client campaigns and qualified leads. Fix any delivery issue before increasing outreach.')
+        self.assertEqual(paid['periods']['month']['tasks'][1]['text'],
+                         'Follow up with clients on lead quality and agreed work before increasing outreach.')
+
+    def test_explicit_focus_wins_and_legacy_invalid_focus_cannot_break_plain_action(self):
+        self.lead('Booked meeting','Call booked',start='2026-12-02T18:00:00Z')
+        focused=self.manual(daily_focus='Find a qualified closer')
+        self.assertEqual(focused['periods']['today']['tasks'][1]['text'],'Find a qualified closer')
+        self.assertEqual(focused['periods']['tomorrow']['tasks'][1]['text'],'Find a qualified closer')
+        for value in ('Bad\nfocus','x'*161,True,{},'  BMT:  '):
+            with self.subTest(value=value):
+                action=priorities._priority_action('today',{'daily_focus':value},dict(paying={}),0,0)
+                self.assertEqual(action,'Practise the sales call for 20 minutes. Rehearse one concern to handle better.')
 
     def test_reporting_day_uses_vancouver_winter_boundary(self):
         midnight=datetime(2026,12,2,tzinfo=priorities.LOCAL).astimezone(timezone.utc)
@@ -348,7 +426,8 @@ class PriorityTests(unittest.TestCase):
         self.assertEqual(revised['planned_target_calls'],300);self.assertEqual(revised['min_calls'],300)
         self.assertEqual(revised['founder_capacity_calls'],187);self.assertEqual(revised['capacity_shortfall_calls'],113)
         self.assertEqual(revised['additional_expected_bookings'],15)
-        self.assertEqual(revised['tasks'],initial['tasks'])
+        self.assertEqual(revised['tasks'][0],initial['tasks'][0])
+        self.assertIn('6 booked sales meetings',revised['tasks'][1]['text'])
 
     def test_three_forty_minute_slots_fit_the_fourteen_hour_day(self):
         budget=priorities._workload(date(2026,12,3),priorities.DEFAULTS,3)
@@ -422,11 +501,17 @@ class PriorityTests(unittest.TestCase):
             self.assertGreaterEqual(result['periods']['week']['min_calls'],750)
             self.assertGreaterEqual(result['periods']['tomorrow']['min_calls'],150)
 
-    def test_notes_contract_has_one_task_with_three_bounded_plain_text_choices(self):
+    def test_notes_contract_has_one_call_choice_and_one_plain_priority_action(self):
         for now in (NOW,datetime(2027,5,3,16,tzinfo=timezone.utc)):
             dashboard=priorities.read(now);plan=priorities.plan(now)
             for name,period in plan['periods'].items():
-                self.assertEqual(len(period['tasks']),1)
+                self.assertEqual(len(period['tasks']),2)
+                action=period['tasks'][1]
+                self.assertEqual(set(action),{'key','text'})
+                self.assertEqual(action['key'],'priority_action')
+                self.assertTrue(action['text'])
+                self.assertNotIn('BMT:',action['text'])
+                self.assertEqual(action,dashboard['periods'][name]['tasks'][1])
                 task=period['tasks'][0]
                 self.assertEqual(set(task),{'key','text','options','selected_option'})
                 self.assertEqual(task['key'],'call_goal');self.assertEqual(task['selected_option'],'minimum')
@@ -477,19 +562,24 @@ class PriorityTests(unittest.TestCase):
         with patch.object(priorities,'_now',return_value=NOW+timedelta(minutes=3)):
             focus=self.manual(daily_focus='Pricing practice',weekly_focus='Review quotes',monthly_focus='Review retention')
         for key in first['periods']:
-            self.assertEqual(focus['periods'][key]['tasks'],first['periods'][key]['tasks'])
+            self.assertEqual(focus['periods'][key]['tasks'][0],first['periods'][key]['tasks'][0])
+            expected={'today':'Pricing practice','tomorrow':'Pricing practice',
+                      'week':'Review quotes','month':'Review retention'}[key]
+            self.assertEqual(focus['periods'][key]['tasks'][1]['text'],expected)
             self.assertEqual(focus['periods'][key]['generated_at'],first['periods'][key]['generated_at'])
 
-    def test_followups_remain_metrics_without_extra_auto_tasks(self):
+    def test_followups_produce_one_bounded_action_without_changing_call_choice(self):
         for i in range(12):
             lid=self.lead('Follow-up '+str(i),'Follow-up')
             with store.connect() as con:con.execute("UPDATE crm_leads SET follow_up='2026-12-02' WHERE id=?",(lid,))
         result=priorities.read(NOW)
         self.assertEqual(result['periods']['today']['due_followups'],12)
         for period in result['periods'].values():
-            self.assertEqual(len(period['tasks']),1)
+            self.assertEqual(len(period['tasks']),2)
             self.assertEqual(period['tasks'][0]['key'],'call_goal')
             self.assertNotIn('follow-up',period['tasks'][0]['text'])
+        self.assertEqual(result['periods']['today']['tasks'][1]['text'],
+                         'Call 5 due follow-ups and record the next step.')
 
     def test_workload_reserves_only_actual_slots_and_keeps_one_choice_task(self):
         empty=priorities._workload(date(2026,12,3),priorities.DEFAULTS,0)
@@ -499,7 +589,7 @@ class PriorityTests(unittest.TestCase):
         result=priorities.read(NOW)['periods']['today']
         self.assertEqual(result['workload']['scheduled_meetings'],1)
         self.assertAlmostEqual(result['workload']['meetings_hours'],40/60)
-        self.assertEqual(len(result['tasks']),1)
+        self.assertEqual(len(result['tasks']),2)
         for key in ('generated_at','next_refresh_at'):
             self.assertIsNotNone(datetime.fromisoformat(result[key]).tzinfo)
         weekend=priorities._workload(date(2026,12,5),priorities.DEFAULTS,2)
