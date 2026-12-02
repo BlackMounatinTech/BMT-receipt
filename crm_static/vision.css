@@ -64,3 +64,19 @@
 #vision-page .vision-story-prose p{font:18px/1.85 Georgia,serif;color:#304334;max-width:none;margin:0 0 1.3em}
 #vision-page .vision-story-prose p:first-child::first-letter{font-size:3.3em;line-height:.9;float:left;padding:6px 9px 0 0;color:#41644a}
 @media(max-width:700px){#vision-page .vision-story-title{font-size:27px}#vision-page .vision-story-prose p{font-size:17px;line-height:1.8}#vision-page .vision-story-reading{margin-top:20px}#vision-page .vision-story-context{padding:12px}}
+/* Recorded narration controls for The Story. */
+#vision-page .vision-story-audio{padding:22px;background:#edf3e7;border:1px solid #d2dec7;border-radius:10px;margin:0 0 26px}
+#vision-page .vision-story-audio-heading h3{font:normal 24px/1.35 Georgia,serif;color:#2f604a;margin:0 0 5px}
+#vision-page .vision-story-audio-heading>span{display:block;font-size:12px;line-height:1.6;color:#607358}
+#vision-page .vision-story-audio-actions{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:20px 0 16px}
+#vision-page .vision-story-audio-actions button{min-height:44px;padding:10px 16px;border:1px solid #acbea0;border-radius:7px;background:#fff;color:#2f604a;font-size:14px;line-height:1.5;cursor:pointer}
+#vision-page #story-audio-play{background:#2f604a;border-color:#2f604a;color:#fff;font-weight:600;min-width:180px}
+#vision-page #story-audio-play:hover{background:#244d3b}
+#vision-page .vision-story-audio-actions label{font-size:12px;line-height:1.4;color:#566e4d;margin:0 0 0 auto;min-width:125px}
+#vision-page #story-audio-speed{display:block;width:100%;min-height:44px;margin-top:5px;padding:8px 12px;border:1px solid #acbea0;border-radius:7px;background:#fff;color:#2f604a;font-size:14px}
+#vision-page #story-audio{display:block;width:100%;max-width:100%;height:44px}
+#vision-page .vision-story-audio-footer{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:12px}
+#vision-page .vision-story-audio-footer p{font-size:12px;line-height:1.65;color:#607358;margin:0;max-width:50ch}
+#vision-page .vision-story-audio-footer a{flex-shrink:0;font-size:13px;line-height:1.65;color:#2f604a;text-decoration:underline;text-underline-offset:3px}
+#vision-page .vision-story-audio button:focus-visible,#vision-page .vision-story-audio select:focus-visible,#vision-page .vision-story-audio a:focus-visible{outline:2px solid #769967;outline-offset:3px}
+@media(max-width:600px){#vision-page .vision-story-audio{padding:17px}#vision-page .vision-story-audio-actions{align-items:stretch}#vision-page #story-audio-play{flex:1;min-width:180px}#vision-page .vision-story-audio-actions label{margin:5px 0 0;width:100%}#vision-page .vision-story-audio-footer{flex-direction:column;gap:8px}}

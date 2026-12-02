@@ -2,9 +2,13 @@
 import os
 import secrets
 import hmac
+import mimetypes
 from datetime import date
 from flask import Flask, jsonify, render_template, request, session, send_file
 import crm_store as store
+
+# Use the standard MPEG-4 audio type consistently on macOS and Linux.
+mimetypes.add_type('audio/mp4', '.m4a')
 
 def session_secret():
     configured=os.environ.get('CRM_SESSION_SECRET')
