@@ -4,7 +4,7 @@
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
-<link rel="stylesheet" href="/crm-assets/vision.css?v=january-25-20261201">
+<link rel="stylesheet" href="/crm-assets/vision.css?v=the-story-20261202-january-25-20261201">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -239,6 +239,7 @@ Black Mountain Technologies
   <p>Serve established U.S. concrete, excavation, landscaping, deck and fence contractors. Acquire clients predictably, deliver qualified project enquiries, retain profitable accounts, and build a leadership team that owns the operation.</p>
   <p class="vision-note">All amounts are USD. This is a planning model, not live CRM results or a promised sale price. The US$100 million goal means enterprise value, before debt, transaction costs, taxes, ownership dilution and any earnout or rollover terms affect Michael’s proceeds.</p>
  </section>
+ {% include "vision_story.html" %}
  <section class="stats-section">
   <h2>1. Work backwards from the exit</h2>
   <p><strong>Annual management-fee revenue × EBITDA margin × buyer’s multiple = indicative enterprise value.</strong> EBITDA is operating earnings before interest, tax, depreciation and amortization. The margin must include ongoing sales, delivery, management and the cost of replacing Michael’s work.</p>

@@ -52,3 +52,15 @@
 #vision-page .vision-chart-axis{fill:#617557;font-size:11px;font-weight:550}
 @media(max-width:900px){#vision-page .vision-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#vision-page .vision-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){#vision-page .vision-summary,#vision-page .vision-controls,#vision-page .vision-two-col,#vision-page .vision-path{grid-template-columns:minmax(0,1fr)}#vision-page .stats-section{padding:18px}#vision-page .vision-summary{gap:10px}#vision-page .vision-stage{padding:18px}#vision-page .vision-summary>*{padding:18px}#vision-page .vision-controls{gap:16px;margin:18px 0}#vision-page .vision-two-col{gap:16px}#vision-page .vision-flow{grid-template-columns:minmax(0,1fr)}#vision-page .vision-flow-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}#vision-page .vision-flow-step span,#vision-page .vision-flow-step small{margin-top:0}#vision-page .vision-hero p{font-size:14px}#vision-page #vision-growth-chart{aspect-ratio:auto;max-height:none}}
+/* The imagined founder narrative stays separate from the planning model. */
+#vision-page .vision-story{margin-bottom:28px;border:1px solid #d6dfcd;border-radius:12px;background:#f8faf4}
+#vision-page .vision-story>summary{cursor:pointer;list-style-position:outside;margin-left:18px;padding:3px 0;color:#2f604a}
+#vision-page .vision-story-title{font:normal 30px/1.25 Georgia,serif;letter-spacing:-.4px}
+#vision-page .vision-story-subtitle{display:block;margin:7px 0 0;font-size:13px;line-height:1.6;color:#64765d}
+#vision-page .vision-story>summary:focus-visible{outline:2px solid #769967;outline-offset:7px;border-radius:3px}
+#vision-page .vision-story-reading{max-width:760px;margin:24px auto 8px}
+#vision-page .vision-story-context{padding:15px 18px;border-left:3px solid #b2c39f;background:#edf2e6;font:13px/1.65 Arial,sans-serif;color:#607056;max-width:none}
+#vision-page .vision-story-prose{margin-top:30px}
+#vision-page .vision-story-prose p{font:18px/1.85 Georgia,serif;color:#304334;max-width:none;margin:0 0 1.3em}
+#vision-page .vision-story-prose p:first-child::first-letter{font-size:3.3em;line-height:.9;float:left;padding:6px 9px 0 0;color:#41644a}
+@media(max-width:700px){#vision-page .vision-story-title{font-size:27px}#vision-page .vision-story-prose p{font-size:17px;line-height:1.8}#vision-page .vision-story-reading{margin-top:20px}#vision-page .vision-story-context{padding:12px}}
