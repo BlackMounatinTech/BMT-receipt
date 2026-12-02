@@ -618,6 +618,37 @@ def abandon_booking(job_id):
         return jsonify(error=str(e)),400
 
 
+def priorities_snapshot():
+    import crm_priorities, crm_priorities_sync
+    result=crm_priorities.read()
+    result['notes_sync']=crm_priorities_sync.status(settings=result['settings'])
+    return result
+
+
+@app.get('/api/priorities')
+def priorities_read():
+    return jsonify(priorities_snapshot())
+
+
+@app.post('/api/priorities/settings')
+def priorities_settings():
+    import crm_priorities
+    try:
+        crm_priorities.save(request.get_json(silent=True))
+        return jsonify(priorities_snapshot())
+    except store.Conflict as error:return jsonify(error=str(error)),409
+    except (ValueError,TypeError) as error:return jsonify(error=str(error)),400
+
+
+@app.post('/api/priorities/sync')
+def priorities_sync():
+    import crm_priorities_sync
+    if not isinstance(request.get_json(silent=True),dict):
+        return jsonify(error='Provide a sync request.'),400
+    crm_priorities_sync.run_due(force=True)
+    return jsonify(priorities_snapshot())
+
+
 @app.get('/api/stats')
 def stats_report():
     import crm_stats
