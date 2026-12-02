@@ -4,6 +4,7 @@
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
 <link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
+<link rel="stylesheet" href="/crm-assets/sales_coach.css?v=live-checkins-1">
 <link rel="stylesheet" href="/crm-assets/vision.css?v=story-audio-20261202">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-outreach">Outreach</button><button id="nav-system">Outreach System</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-customers">Customers</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
@@ -114,6 +115,7 @@ Black Mountain Technologies
 <main id="sales-call-page" class="sales-playbook" hidden>
  <div class="title-row"><h1>Sales Call</h1><button id="sales-prospects-refresh" type="button">Refresh prospects</button></div>
  <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
+ <p class="sales-coaching-intro">As the call progresses, rate each section 1–3 and flag anything to revisit. Refresh the later questions to use what they have told you. Warmth is your assessment, not an agreement to buy.</p>
  <p id="sales-prospect-error" role="alert" hidden></p><div id="sales-booked-details" class="booking-hint"></div><div id="sales-research-brief"></div>
  <div id="sales-prospect-context" hidden>
   <details class="sales-email"><summary>Company research · check or update the facts</summary>
@@ -131,14 +133,18 @@ Black Mountain Technologies
  </div>
  <section class="stats-section"><h2>1. Opening</h2>
   <p id="sales-ryan-launch" hidden><a class="practice-launch" href="http://127.0.0.1:4318/?call=1&amp;scenario=concrete" target="_blank" rel="noopener">Open Ryan practice beside CRM</a><br><small>Fictional practice buyer. Open Ryan in a separate window and keep this worksheet alongside it. Answers save here. Test mode does not create real payments, customers, or meetings.</small></p><div id="sales-opening"><p class="booking-hint">Choose a booked prospect above to load their opening.</p></div>
+  <div data-sales-checkin="opening" hidden></div>
  </section>
  <section class="stats-section"><h2>2. Questions</h2>
+ <div data-sales-guidance="questions" hidden></div>
  <div id="sales-questions-empty" class="booking-hint">Choose a prospect to start their worksheet.</div>
  <form id="sales-questions-form" hidden><label>Contractor type<select id="sales-trade"></select></label>
+ <details id="sales-standard-discovery" open><summary>Standard discovery questions and answers</summary>
  <div class="onboarding-column-head"><span>What to ask</span><span>Their answer</span></div>
  <div id="sales-common-questions"></div><h3 id="sales-trade-heading">Details about the jobs you want</h3><p class="booking-hint">These questions change with the contractor type. Use them to understand a typical job and what we should check before sending a customer to them. Skip anything they have already answered.</p><div id="sales-trade-questions"></div>
- <button type="submit" class="primary">Save answers</button><button id="sales-answers-reload" type="button">Load saved answers</button><p id="sales-answer-state" role="status"></p></form></section>
+ </details><button type="submit" class="primary">Save answers</button><button id="sales-answers-reload" type="button">Load saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-checkin="questions" hidden></div></section>
  <section class="stats-section"><h2>3. Presentation</h2>
+  <div data-sales-guidance="presentation" hidden></div>
   <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 8-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
   <p>“I’m going to share my screen for a few minutes. I’ll show you how we used advertising for our own contracting company, how the process works and what it could look like for you. We’ll pause for questions as we go.”</p>
   <details id="sales-presentation-guide"><summary>Brief guide to the eight slides</summary>
@@ -160,19 +166,26 @@ Black Mountain Technologies
    <p>“Our guarantee is six qualified leads in the first 30 days from launch, with up to $1,500 USD in ad spend. Six is the minimum we’re committing to, not a limit on what we’ll try to achieve. We could bring you more, or reach six with less ad spend. But I’m not going to promise nine leads or say each one will turn into a $12,000 job. Those are possibilities, not guarantees. We commit to six qualified leads, and if we don’t deliver them, we refund the management fees you’ve paid. The ad spend isn’t refundable. You still quote and close the jobs. We’ll get to the management fee at the end.”</p>
   </details>
   <div id="sales-presentation-editor" hidden></div>
+  <div data-sales-checkin="presentation" hidden></div>
  </section>
  <section class="stats-section"><h2>4. Questions back and forth and objection handling</h2>
   <p class="booking-hint">Stop sharing your screen. Find out how they feel about the approach, what is holding them back and whether it solves the problems they described. Ask a question, listen and write down their answer before moving on.</p>
+  <div id="sales-open-concerns" class="sales-concerns" hidden></div>
+  <div data-sales-guidance="objections" hidden></div>
   <details id="sales-warmth-script"><summary>Recap their situation and test the waters</summary>
    <p>“Based on what you’ve told me, you want more of those ideal projects over the next three to six months. Do you feel that what you’re doing now will get you there?”</p>
    <p id="sales-opportunity-recap">“Let’s come back to the example we just looked at. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”</p>
    <p>“If you keep doing the same thing, what do you think the next six to twelve months will look like? And if other companies in your service area improve their advertising while you don’t, could that put you further behind?”</p>
    <p>Let them explain the gap in their own words. Work through each concern together, confirm that it has been answered and move to the close when they are ready.</p>
   </details>
-  <div id="sales-followup-questions"></div>
+  <details id="sales-standard-followup" open><summary>Standard follow-up questions and answers</summary><div id="sales-followup-questions"></div></details>
+  <div data-sales-checkin="objections" hidden></div>
  </section>
  <section class="stats-section"><h2>5. The close</h2>
+  <div data-sales-checkin="close" hidden></div>
+  <div data-sales-guidance="close" hidden></div>
   <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
+  <details id="sales-close-tools" open><summary>Payment and onboarding tools</summary>
   <div id="sales-close-workspace" hidden>
    <p id="sales-close-error" role="alert" hidden></p><p id="sales-close-test-mode" class="booking-hint" hidden>Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
    <h3>1. Email the Stripe link</h3>
@@ -204,7 +217,7 @@ Black Mountain Technologies
    <div id="sales-close-preview" class="sales-email" hidden><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button id="sales-close-send" type="button" class="primary">Send email</button></div>
    <p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
    <p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
-  </div>
+  </div></details>
  </section>
 </main>
 <main id="procedures-page" class="sales-playbook" hidden>
@@ -488,7 +501,9 @@ Black Mountain Technologies
 <script src="/crm-assets/calling.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
-<script src="/crm-assets/sales_call.js?v=sales-flow-20261130"></script>
+<script src="/crm-assets/sales_coach.js?v=live-checkins-1"></script>
+<script src="/crm-assets/sales_coach_ui.js?v=live-checkins-1"></script>
+<script src="/crm-assets/sales_call.js?v=live-checkins-1"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=reliability-1"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

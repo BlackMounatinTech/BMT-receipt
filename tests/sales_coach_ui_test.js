@@ -1,0 +1,246 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const engine = require('../crm_static/sales_coach.js');
+const source = fs.readFileSync('crm_static/sales_coach_ui.js', 'utf8');
+const plain = value => JSON.parse(JSON.stringify(value));
+let passed = 0;
+function test(name, run) { run(); passed++; console.log('PASS:', name); }
+
+class Element {
+ constructor(tag = 'div') {
+  this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = {};
+  this.value = ''; this.checked = false; this.disabled = false; this.hidden = false; this.className = ''; this.replaceCount = 0; this._text = '';
+ }
+ set textContent(value) { this._text = String(value); this.children = []; }
+ get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+ set innerHTML(_) { throw Error('The coach must render plain text, never HTML.'); }
+ append(...children) { for (const child of children) { child.parentNode = this; this.children.push(child); } }
+ replaceChildren(...children) { this.children.forEach(child => { child.parentNode = null; }); this.children = []; this._text = ''; this.replaceCount++; this.append(...children); }
+ setAttribute(key, value) { this.attributes[key] = String(value); }
+ querySelector(selector) { return all(this).find(node => selector === 'input' ? node.tagName === 'INPUT' : selector.startsWith('#') ? node.id === selector.slice(1) : node.tagName.toLowerCase() === selector) || null; }
+}
+function all(root) { return root.children.flatMap(child => [child, ...all(child)]); }
+function find(root, predicate) { const node = all(root).find(predicate); assert(node, 'Expected matching DOM node'); return node; }
+function inputs(root) { return all(root).filter(node => node.tagName === 'TEXTAREA'); }
+function activeAnswers(host) { return host.children.filter(node => node.className === 'sales-coach-answer').map(row => row.querySelector('textarea')); }
+function prompt(input) { return input.parentNode.querySelector('label').textContent; }
+function type(input, value) { input.value = value; input.oninput(); }
+function check(input, value) { input.checked = value; input.onchange(); }
+const facts = {ideal_jobs:'Septic installations and house pads', goals:'Add a second crew', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Bowie', current_leads:'Referrals', ad_history:'Boosted posts', lead_quality:'Right location and project', follow_up:'Owner calls back', decision:'Owner only', fit:'Value discussed'};
+
+function harness(initial = {}) {
+ const roots = {}, controls = {}, document = {createElement: tag => new Element(tag), querySelector: selector => roots[selector] || controls[selector] || null};
+ for (const id of ['sales-close-tools','sales-standard-discovery','sales-standard-followup']) {
+  controls['#' + id] = new Element('details'); controls['#' + id].open = true;
+ }
+ for (const stage of engine.STAGES) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
+ for (const stage of engine.STAGES.filter(stage => stage !== 'opening')) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
+ roots['#sales-open-concerns'] = new Element();
+ const state = {data:{leadId:1, company:'Example Excavation', status:'Call booked', customer:null, booking:{id:7}, outcomes:[], answers:{}, coaching:{}, ...plain(initial)}, changes:[], answers:[], externalCalls:0};
+ const forbidden = () => { state.externalCalls++; throw Error('No API or provider action is permitted in the coach UI.'); };
+ const context = {window:{BMTSalesCoach:engine, document, fetch:forbidden, api:forbidden}, fetch:forbidden, api:forbidden};
+ vm.runInNewContext(source, context);
+ const ui = context.window.BMTSalesCoachUI.create({document, engine, read:() => state.data,
+  onChange:coaching => { state.data = {...state.data, coaching}; state.changes.push(plain(coaching)); ui.markChanged(); },
+  onAnswer:(key, value) => { state.answers.push([key, value]); state.data.answers = {...state.data.answers, [key]:value}; return true; }
+ });
+ ui.load();
+ return {state, ui, roots, controls, checkin:stage => roots['[data-sales-checkin="' + stage + '"]'], guide:stage => roots['[data-sales-guidance="' + stage + '"]'], queue:roots['#sales-open-concerns']};
+}
+
+test('all five sections load with an unset warmth rating and no automatic state changes', () => {
+ const h = harness();
+ for (const stage of engine.STAGES) {
+  const radios = all(h.checkin(stage)).filter(node => node.type === 'radio');
+  assert.equal(h.checkin(stage).hidden, false);
+  assert.deepEqual(radios.map(node => node.value), ['', '1', '2', '3']);
+  assert.deepEqual(radios.filter(node => node.checked).map(node => node.value), ['']);
+ }
+ assert.equal(h.state.changes.length, 0); assert.equal(h.state.answers.length, 0); assert.equal(h.state.externalCalls, 0);
+});
+
+test('unset and 1–3 ratings, discussed state and topic flags update only coaching', () => {
+ const h = harness(), before = plain(h.state.data);
+ const host = h.checkin('opening'), radios = all(host).filter(node => node.type === 'radio');
+ for (const value of [1, 2, 3, null]) {
+  const radio = radios.find(node => node.value === (value === null ? '' : String(value)));
+  radios.forEach(node => { node.checked = false; }); check(radio, true);
+  assert.equal(h.state.data.coaching.opening.warmth, value);
+ }
+ check(find(host, node => node.type === 'checkbox' && !node.dataset.coachConcern), true);
+ check(find(host, node => node.dataset.coachConcern === 'budget'), true);
+ assert.equal(h.state.data.coaching.opening.discussed, true);
+ assert.deepEqual(plain(h.state.data.coaching.opening.concerns), ['budget']);
+ check(find(host, node => node.dataset.coachConcern === 'budget'), false);
+ assert.deepEqual(plain(h.state.data.coaching.opening.concerns), []);
+ for (const key of ['status','customer','booking','outcomes','answers']) assert.deepEqual(plain(h.state.data[key]), before[key]);
+ assert.equal(h.state.externalCalls, 0);
+});
+
+test('resolving and reopening one queued topic preserves the other topic and all section context', () => {
+ const coaching = {opening:{warmth:1, discussed:true, concerns:['budget','trust'], resolved:[], notes:'Need cost detail', responses:{old:{prompt:'Original',answer:'Kept'}}}, questions:{warmth:2, discussed:true, concerns:['budget'], resolved:[], notes:'Keep both sources'}};
+ const h = harness({coaching});
+ check(find(h.queue, node => node.dataset.coachResolved === 'budget'), true);
+ assert.deepEqual(engine.openConcerns(h.state.data.coaching).map(item => item.kind), ['trust']);
+ for (const stage of ['opening','questions']) assert(h.state.data.coaching[stage].resolved.includes('budget'));
+ assert.equal(h.state.data.coaching.opening.notes, coaching.opening.notes);
+ assert.deepEqual(plain(h.state.data.coaching.opening.responses), coaching.opening.responses);
+ check(find(h.queue, node => node.dataset.coachResolved === 'budget'), false);
+ assert.deepEqual(engine.openConcerns(h.state.data.coaching).map(item => item.kind), ['budget','trust']);
+ assert.equal(h.state.data.coaching.opening.warmth, 1);
+ assert.equal(h.state.data.coaching.questions.notes, 'Keep both sources');
+});
+
+test('typing does not replace question or notes inputs and canonical discovery invokes its answer callback', () => {
+ const h = harness(), host = h.guide('questions'), first = activeAnswers(host)[0], originalPrompt = prompt(first), replacements = host.replaceCount;
+ type(first, 'Patios and retaining walls');
+ assert.deepEqual(h.state.answers, [['ideal_jobs','Patios and retaining walls']]);
+ assert.equal(h.state.data.answers.ideal_jobs, 'Patios and retaining walls');
+ assert.equal(activeAnswers(host)[0], first); assert.equal(host.replaceCount, replacements);
+ assert.equal(prompt(first), originalPrompt);
+ const notes = find(h.checkin('opening'), node => node.dataset.coachNotes === 'opening');
+ type(notes, 'Keep this exact draft');
+ assert.equal(find(h.checkin('opening'), node => node.dataset.coachNotes === 'opening'), notes);
+ assert.equal(activeAnswers(host)[0], first);
+ assert.match(host.textContent, /New notes available/);
+});
+
+test('refresh retains the original question and answer as read-only history after canonical facts change', () => {
+ const h = harness(), host = h.guide('questions'), first = activeAnswers(host)[0], oldPrompt = prompt(first);
+ type(first, 'Patios and retaining walls'); h.ui.refreshFrom('opening');
+ const history = find(host, node => node.className === 'sales-coach-history');
+ assert.match(history.textContent, /Patios and retaining walls/); assert(history.textContent.includes(oldPrompt));
+ assert.equal(inputs(history).length, 0);
+ assert(!activeAnswers(host).some(input => prompt(input) === oldPrompt));
+ assert.equal(h.state.answers.length, 1);
+});
+
+test('the same concern key with a changed contextual prompt keeps both exact responses without relabelling', () => {
+ const h = harness({answers:{...facts}, coaching:{questions:{concerns:['lead_quality'], resolved:[]}}});
+ const host = h.guide('presentation'), original = activeAnswers(host)[0], oldPrompt = prompt(original);
+ type(original, 'Need the acreage and access first');
+ assert.equal(h.state.answers.length, 0);
+ h.state.data.answers.ideal_jobs = 'Stamped concrete patios'; h.ui.markChanged();
+ assert.equal(activeAnswers(host)[0], original);
+ h.ui.refreshFrom('questions');
+ const current = activeAnswers(host)[0]; assert.notEqual(prompt(current), oldPrompt); assert.match(prompt(current), /Stamped concrete patios/);
+ const history = find(host, node => node.className === 'sales-coach-history');
+ assert(history.textContent.includes(oldPrompt)); assert(history.textContent.includes('Need the acreage and access first')); assert.equal(inputs(history).length, 0);
+ type(current, 'Need photos and patio measurements');
+ const saved = Object.values(h.state.data.coaching.presentation.responses);
+ assert.equal(saved.length, 2); assert(saved.some(value => value.prompt === oldPrompt && value.answer === 'Need the acreage and access first'));
+ assert(saved.some(value => value.prompt === prompt(current) && value.answer === 'Need photos and patio measurements'));
+ assert.equal(h.state.answers.length, 0);
+});
+
+test('budget clarifications never invoke canonical answer updates or overwrite the saved budget', () => {
+ const h = harness({answers:{...facts, budget:'$3,000 management fee; $1,500 ad budget'}, coaching:{presentation:{concerns:['budget'], resolved:[]}}});
+ const first = activeAnswers(h.guide('close'))[0];
+ type(first, 'Please explain the fee and payment terms');
+ assert.equal(h.state.data.answers.budget, '$3,000 management fee; $1,500 ad budget');
+ assert.deepEqual(h.state.answers, []);
+ assert.equal(Object.values(h.state.data.coaching.close.responses)[0].answer, 'Please explain the fee and payment terms');
+});
+
+test('explicit no and not-now positions remove active close prompts without changing CRM outcomes', () => {
+ for (const position of ['no','not_now']) {
+  const h = harness({answers:{...facts}, coaching:{objections:{warmth:3, discussed:true}}});
+  assert.equal(prompt(activeAnswers(h.guide('close'))[0]), engine.FINAL_FIT);
+  const select = find(h.checkin('close'), node => node.id === 'sales-close-position'); select.value = position; select.onchange();
+  for (const stage of ['questions','presentation','objections','close']) {
+   const active = activeAnswers(h.guide(stage));
+   assert.equal(active.length, 1); assert.match(prompt(active[0]), /follow-up/);
+   assert(!active.some(input => [engine.FIRST_FIT, engine.FINAL_FIT].includes(prompt(input))));
+  }
+  assert.equal(h.controls['#sales-close-tools'].open, false);
+  assert.equal(h.state.data.status, 'Call booked'); assert.equal(h.state.data.customer, null); assert.deepEqual(h.state.data.outcomes, []);
+  assert.equal(h.state.externalCalls, 0);
+ }
+});
+
+test('saved no position folds close tools on load and an explicit open position can reopen them', () => {
+ const h = harness({coaching:{close:{position:'no'}}});
+ assert.equal(h.controls['#sales-close-tools'].open, false);
+ const select = find(h.checkin('close'), node => node.id === 'sales-close-position'); select.value = 'open'; select.onchange();
+ assert.equal(h.controls['#sales-close-tools'].open, true);
+ assert.equal(h.state.data.customer, null); assert.equal(h.state.externalCalls, 0);
+});
+
+test('refresh folds standard question sections without removing their editable facts', () => {
+ const h = harness(), discovery = h.controls['#sales-standard-discovery'], followup = h.controls['#sales-standard-followup'];
+ const savedFact = new Element('textarea'); savedFact.value = 'Saved base answer'; discovery.append(savedFact);
+ const savedFollowup = new Element('textarea'); savedFollowup.value = 'Saved follow-up'; followup.append(savedFollowup);
+ h.ui.markChanged(); assert.equal(discovery.open, true); assert.equal(followup.open, true);
+ h.ui.refreshFrom('opening');
+ assert.equal(discovery.open, false); assert.equal(followup.open, false);
+ assert.equal(discovery.children[0], savedFact); assert.equal(savedFact.value, 'Saved base answer');
+ assert.equal(followup.children[0], savedFollowup); assert.equal(savedFollowup.value, 'Saved follow-up');
+ discovery.open = true;
+ find(h.guide('questions'), node => node.tagName === 'BUTTON' && node.textContent === 'Refresh').onclick();
+ assert.equal(discovery.open, false); assert.equal(discovery.children[0], savedFact);
+});
+
+test('notes, questions and answers stay literal plain text, including potential HTML payloads', () => {
+ const payload = '<img src=x onerror="window.untrusted=true"> & do not close';
+ const h = harness({answers:{...facts, ideal_jobs:payload}, coaching:{questions:{concerns:['lead_quality'], notes:payload}}});
+ const input = activeAnswers(h.guide('presentation'))[0]; assert(prompt(input).includes(payload));
+ type(input, payload);
+ assert.equal(Object.values(h.state.data.coaching.presentation.responses)[0].answer, payload);
+ assert(h.queue.textContent.includes(payload));
+ for (const root of Object.values(h.roots)) assert(!all(root).some(node => ['IMG','SCRIPT'].includes(node.tagName)));
+ assert.equal(h.state.externalCalls, 0);
+});
+
+test('the 30-response cap rejects a new answer explicitly while existing active answers remain editable', () => {
+ const h = harness(), host = h.guide('questions'), first = activeAnswers(host)[0];
+ type(first, 'Driveways');
+ const section = h.state.data.coaching.questions;
+ for (let i = 0; i < 29; i++) section.responses['old_' + i] = {prompt:'Earlier question ' + i, answer:'Earlier answer ' + i};
+ assert.equal(Object.keys(section.responses).length, 30);
+ type(first, 'Driveways and patios');
+ assert.equal(h.state.data.answers.ideal_jobs, 'Driveways and patios');
+ assert.equal(Object.keys(h.state.data.coaching.questions.responses).length, 30);
+ const newAnswer = activeAnswers(host)[1], callbackCount = h.state.answers.length;
+ assert.equal(newAnswer.disabled, true); assert.match(newAnswer.placeholder, /section notes/);
+ type(newAnswer, 'Do not silently save a 31st response');
+ assert.equal(Object.keys(h.state.data.coaching.questions.responses).length, 30);
+ assert.equal(h.state.answers.length, callbackCount); assert.match(host.textContent, /Keep additional detail in the section notes/);
+ assert(!Object.values(h.state.data.coaching.questions.responses).some(value => value.answer === 'Do not silently save a 31st response'));
+});
+
+test('30 responses at load disable all new fields while retaining read-only history', () => {
+ const responses = Object.fromEntries(Array.from({length:30}, (_, i) => ['old_' + i, {prompt:'Question ' + i, answer:'Answer ' + i}]));
+ const h = harness({coaching:{questions:{responses}}}), host = h.guide('questions');
+ for (const input of activeAnswers(host)) { assert.equal(input.disabled, true); assert.match(input.placeholder, /section notes/); }
+ const history = find(host, node => node.className === 'sales-coach-history');
+ assert.equal(inputs(history).length, 0); assert(history.textContent.includes('Question 29')); assert(history.textContent.includes('Answer 29'));
+ assert.equal(h.state.changes.length, 0);
+});
+
+test('saving response 30 immediately disables other new fields and leaves the saved field editable', () => {
+ const responses = Object.fromEntries(Array.from({length:29}, (_, i) => ['old_' + i, {prompt:'Question ' + i, answer:'Answer ' + i}]));
+ const h = harness({coaching:{questions:{responses}}}), host = h.guide('questions'), active = activeAnswers(host);
+ assert(active.every(input => !input.disabled));
+ type(active[0], 'Patios');
+ assert.equal(Object.keys(h.state.data.coaching.questions.responses).length, 30);
+ assert.equal(active[0].disabled, false); assert(active.slice(1).every(input => input.disabled));
+ assert.equal(activeAnswers(host)[0], active[0]);
+ type(active[0], 'Patios and walls');
+ assert.equal(h.state.data.answers.ideal_jobs, 'Patios and walls');
+ assert.equal(Object.keys(h.state.data.coaching.questions.responses).length, 30);
+});
+
+test('lead reset clears and hides all coach content, then loads a different lead without old drafts', () => {
+ const h = harness(); type(activeAnswers(h.guide('questions'))[0], 'Private first-lead draft');
+ check(find(h.checkin('opening'), node => node.dataset.coachConcern === 'budget'), true);
+ h.state.data = null; h.ui.load();
+ for (const root of Object.values(h.roots)) { assert.equal(root.hidden, true); assert.equal(root.children.length, 0); }
+ h.state.data = {leadId:2, company:'Second lead', answers:{}, coaching:{}}; h.ui.load();
+ assert.equal(activeAnswers(h.guide('questions'))[0].value, '');
+ assert(!Object.values(h.roots).some(root => root.textContent.includes('Private first-lead draft')));
+ assert.deepEqual(engine.openConcerns(h.state.data.coaching), []); assert.equal(h.state.externalCalls, 0);
+});
+
+console.log('PASS:', passed, 'sales coach DOM/VM checks');
