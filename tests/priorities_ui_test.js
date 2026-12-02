@@ -172,6 +172,15 @@ function visibleText(node) { if(node.hidden)return ''; const children=node.tagNa
   h.get('priorities-tab-week').onclick(); assert.equal(h.get('priorities-scope').hidden,true);
   const week = all(h.host).find(node => node.dataset.priorityMetric === 'week'); assert.doesNotMatch(week.children[0].textContent,/shared team/);
  });
+ await test('weekly roadmap requirement is explained beside the server-calculated quota in Planning details', async () => {
+  const h = harness(); Object.assign(h.server.data.periods.week,{required_calls:4200,min_calls:4200,max_calls:5250});
+  await h.ui.load(); h.get('priorities-tab-week').onclick();
+  const week = all(h.host).find(node => node.dataset.priorityMetric === 'week');
+  assert.match(week.textContent,/Min 4,200 · Max 5,250/);
+  assert.match(h.get('priorities-workload').textContent,/require at least 4,200 calls this period; the minimum option includes that requirement/);
+  assert(inside(h.get('priorities-workload'),h.get('priorities-planning')));
+  assert.doesNotMatch(visibleText(h.host),/require at least 4,200/);
+ });
  await test('only actual upcoming sales meetings are shown, with no invented daily meeting-hours allocation', async()=>{
   const h=harness();h.server.data.periods.today.workload={available_hours:10,meetings_hours:2,calling_hours:6};await h.ui.load();
   assert.equal(h.get('priorities-meetings').hidden,true);assert.equal(h.get('priorities-meetings').textContent,'');
