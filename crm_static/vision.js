@@ -2,8 +2,11 @@
 (function () {
   'use strict';
 
-  const defaults = Object.freeze({clients: 1500, fee: 3000, margin: 25, multiple: 8, newClients: 300, churn: 2, cac: 1500});
+  const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, newClients: 300, churn: 2, cac: null});
+  // bookingRate is the share of total dials booked, not the share of answers.
   const constants = Object.freeze({targetValue: 100000000, answerRate: .5, bookingRate: .05, showRate: .75, closeRate: .3, workDays: 22, dialsPerCallerDay: 300, heldCallsPerCloserDay: 5, grossMargin: .6});
+  const rampGross = Object.freeze([5, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300]);
+  const rampLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const bounds = Object.freeze({clients: [0, 1000000], fee: [0, 1000000], margin: [0, 100], multiple: [0, 100], newClients: [0, 1000000], churn: [0, 100], cac: [0, 1000000000]});
   const fields = Object.freeze({clients: 'vision-clients', fee: 'vision-fee', margin: 'vision-margin', multiple: 'vision-multiple', newClients: 'vision-new', churn: 'vision-churn', cac: 'vision-cac'});
   const milestones = [1, 3, 6, 9, 12];
@@ -23,13 +26,37 @@
     return Math.max(1, Math.ceil(Math.log1p(-target / ceiling) / Math.log1p(-churnRate) - 1e-10));
   }
 
-  function compute(input) {
+  function normalize(input) {
     const source = input && typeof input === 'object' ? input : {};
     const values = {};
     for (const key of Object.keys(defaults)) {
       const supplied = key === 'newClients' && source[key] === undefined ? source.new : source[key];
-      values[key] = number(supplied, defaults[key], bounds[key][0], bounds[key][1]);
+      if (key === 'cac') {
+        const absent = supplied === null || supplied === undefined || (typeof supplied === 'string' && supplied.trim() === '');
+        values[key] = absent || !Number.isFinite(Number(supplied)) ? null : number(supplied, 0, bounds[key][0], bounds[key][1]);
+      } else values[key] = number(supplied, defaults[key], bounds[key][0], bounds[key][1]);
     }
+    return values;
+  }
+
+  function ramp2027(input) {
+    const values = normalize(input);
+    const months = [];
+    let active = 0, approxAnnualFeeRevenue = 0;
+    for (let index = 0; index < rampGross.length; index++) {
+      active = active * (1 - values.churn / 100) + rampGross[index];
+      const mrr = active * values.fee;
+      approxAnnualFeeRevenue += mrr;
+      months.push({month: index + 1, year: 2027, label: rampLabels[index] + ' 2027', grossNew: rampGross[index], clients: active, mrr, annual: mrr * 12});
+    }
+    const ending = months[months.length - 1];
+    return {months, endingClients: ending.clients, endingMrr: ending.mrr, endingAnnual: ending.annual,
+      endingEbitda: ending.annual * values.margin / 100, approxAnnualFeeRevenue,
+      annualFeeRevenueBasis: 'Proxy: sum of month-end active clients × monthly fee; not actual earned annual revenue.'};
+  }
+
+  function compute(input) {
+    const values = normalize(input);
     const churnRate = values.churn / 100;
     const mrr = values.clients * values.fee;
     const annual = mrr * 12;
@@ -38,18 +65,19 @@
     const perClientValue = values.fee * 12 * values.margin / 100 * values.multiple;
     const held = values.newClients / constants.closeRate;
     const booked = held / constants.showRate;
-    const answered = booked / constants.bookingRate;
-    const dials = answered / constants.answerRate;
+    const dials = booked / constants.bookingRate;
+    const answered = dials * constants.answerRate;
     const grossProfit = values.fee * constants.grossMargin;
     const churned = values.clients * churnRate;
-    const acquisitionSpend = values.newClients * values.cac;
-    const overheadBudget = mrr * constants.grossMargin - acquisitionSpend - ebitda / 12;
+    const acquisitionSpend = values.cac === null ? null : values.newClients * values.cac;
+    const overheadBudget = acquisitionSpend === null ? null : mrr * constants.grossMargin - acquisitionSpend - ebitda / 12;
     const months = [];
     let active = 0;
     for (let month = 1; month <= 12; month++) {
       active = active * (1 - churnRate) + values.newClients;
       months.push({month, clients: active, mrr: active * values.fee, annual: active * values.fee * 12});
     }
+    const ramp = ramp2027(values);
     return {
       input: values, mrr, annual, ebitda, value,
       targetClients: perClientValue > 0 ? Math.ceil(constants.targetValue / perClientValue) : null,
@@ -58,14 +86,20 @@
       closers: Math.ceil(held / (constants.workDays * constants.heldCallsPerCloserDay)),
       newClients: values.newClients,
       acquisitionSpend, overheadBudget,
-      budgetNote: overheadBudget >= 0
+      budgetNote: values.cac === null
+        ? 'Enter a CAC scenario to compare acquisition spending with the selected margin.'
+        : overheadBudget >= 0
         ? 'Available for all other monthly operating overhead at these assumptions.'
         : 'Acquisition spending alone leaves insufficient gross profit for the selected EBITDA margin, even before other overhead.',
       churned, netAdds: values.newClients - churned,
-      grossProfit, payback: grossProfit > 0 ? values.cac / grossProfit : null,
+      grossProfit, payback: values.cac !== null && grossProfit > 0 ? values.cac / grossProfit : null,
       retention: Math.pow(1 - churnRate, 12),
       months, monthsTo1000: monthsTo(1000, values.newClients, churnRate),
-      monthsTo1500: monthsTo(1500, values.newClients, churnRate)
+      monthsTo1500: monthsTo(1500, values.newClients, churnRate),
+      rampMonths: ramp.months, rampClients: ramp.endingClients, rampMrr: ramp.endingMrr,
+      rampAnnual: ramp.endingAnnual, rampEbitda: ramp.endingEbitda,
+      rampApproxAnnualFeeRevenue: ramp.approxAnnualFeeRevenue,
+      rampAnnualFeeRevenueBasis: ramp.annualFeeRevenueBasis
     };
   }
 
@@ -73,14 +107,16 @@
   const decimal = new Intl.NumberFormat('en-US', {maximumFractionDigits: 1});
   const compact = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
   const money = value => 'US$' + (Math.abs(value) >= 1000000 ? compact : whole).format(value);
-  const moneyKeys = new Set(['mrr', 'annual', 'ebitda', 'value', 'acquisitionSpend', 'grossProfit']);
+  const moneyKeys = new Set(['mrr', 'annual', 'ebitda', 'value', 'acquisitionSpend', 'grossProfit', 'rampMrr', 'rampAnnual', 'rampEbitda']);
+  const optionalCostKeys = new Set(['acquisitionSpend', 'payback', 'overheadBudget']);
   const volumeKeys = new Set(['dials', 'answered', 'booked', 'held', 'newClients', 'callers', 'closers', 'targetClients']);
 
   function display(key, value) {
     if (typeof value === 'string') return value;
-    if (value === null || !Number.isFinite(value)) return 'Not reached';
+    if (value === null || !Number.isFinite(value)) return optionalCostKeys.has(key) ? 'Not set' : 'Not reached';
     if (key === 'overheadBudget') return 'US$' + whole.format(value);
     if (moneyKeys.has(key)) return money(value);
+    if (key === 'rampClients') return whole.format(value);
     if (key === 'retention') return (value * 100).toFixed(1) + '%';
     if (key === 'payback') return value.toFixed(2) + ' months';
     if (key === 'monthsTo1000' || key === 'monthsTo1500') return whole.format(value) + (value === 1 ? ' month' : ' months');
@@ -148,6 +184,20 @@
     table.replaceChildren(...rows);
   }
 
+  function drawRampTable(table, result) {
+    if (!table) return;
+    const document = table.ownerDocument;
+    const rows = result.rampMonths.map(point => {
+      const row = document.createElement('tr'), label = document.createElement('th');
+      label.scope = 'row'; label.textContent = point.label; row.append(label);
+      for (const value of [whole.format(point.grossNew), whole.format(point.clients), money(point.mrr)]) {
+        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      }
+      return row;
+    });
+    table.replaceChildren(...rows);
+  }
+
   function bind(document) {
     const page = document && document.querySelector('#vision-page');
     if (!page) return null;
@@ -157,16 +207,17 @@
       const input = page.querySelector('#' + id);
       if (input) {
         controls[key] = input;
-        if (input.value === '' && !input.hasAttribute('value')) input.value = String(defaults[key]);
+        if (key !== 'cac' && input.value === '' && !input.hasAttribute('value')) input.value = String(defaults[key]);
       }
     }
     const chart = page.querySelector('#vision-growth-chart');
     const table = page.querySelector('#vision-growth-table');
+    const rampTable = page.querySelector('#vision-ramp-table');
     let current;
     function update() {
       const values = {};
       for (const [key, input] of Object.entries(controls)) {
-        const value = input.value === '' ? NaN : Number(input.value);
+        const value = input.value.trim() === '' ? NaN : Number(input.value);
         if (!Number.isFinite(value)) continue;
         const min = input.min === '' ? -Infinity : Number(input.min);
         const max = input.max === '' ? Infinity : Number(input.max);
@@ -175,11 +226,9 @@
       current = compute(values);
       for (const output of page.querySelectorAll('[data-vision-output]')) {
         const key = output.getAttribute('data-vision-output');
-        if (typeof current[key] === 'string') output.textContent = current[key];
-        else if (Object.prototype.hasOwnProperty.call(current, key) && typeof current[key] !== 'object') output.textContent = display(key, current[key]);
-        else if (current[key] === null) output.textContent = 'Not reached';
+        if (Object.prototype.hasOwnProperty.call(current, key) && (current[key] === null || typeof current[key] !== 'object')) output.textContent = display(key, current[key]);
       }
-      drawChart(chart, current); drawTable(table, current);
+      drawChart(chart, current); drawTable(table, current); drawRampTable(rampTable, current);
       return current;
     }
     for (const input of Object.values(controls)) input.addEventListener('input', update);
@@ -195,7 +244,7 @@
     return binding;
   }
 
-  const api = Object.freeze({compute, bind, defaults, constants});
+  const api = Object.freeze({compute, ramp2027, bind, defaults, constants});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') {
     window.BMTVision = api;
