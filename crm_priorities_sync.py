@@ -7,7 +7,8 @@ from html.parser import HTMLParser
 
 import requests
 import crm_store as store
-from crm_stats import LOCAL
+from zoneinfo import ZoneInfo
+LOCAL = ZoneInfo('America/Vancouver')
 
 NOTES_BASE = 'https://bmdw-estimator.onrender.com/notes/'
 

@@ -1,5 +1,6 @@
 """Small, plain CRM. Shares the existing lead database and disk."""
 import os
+import json
 import secrets
 import hmac
 import mimetypes
@@ -42,7 +43,7 @@ def headers(response):
 @app.get('/')
 def index():
     session.setdefault('csrf', secrets.token_hex(24))
-    return render_template('crm.html', csrf=session['csrf'])
+    return render_template('crm.html', csrf=session['csrf'], roadmap=roadmap_snapshot())
 
 @app.get('/healthz')
 def health():
@@ -618,10 +619,25 @@ def abandon_booking(job_id):
         return jsonify(error=str(e)),400
 
 
+def roadmap_snapshot():
+    from crm_roadmap import roadmap
+    from pathlib import Path
+    data = roadmap()
+    financials = Path(__file__).parent / 'crm_static' / 'roadmap-financials.json'
+    if financials.exists():
+        forecast = json.loads(financials.read_text())
+        by_month = {row['month_key']: row for row in forecast['months']}
+        for row in data['months']:
+            row['financial'] = by_month.get(row['month_key'])
+        data['financial_metadata'] = forecast['metadata']
+    return data
+
+
 def priorities_snapshot():
     import crm_priorities, crm_priorities_sync
     result=crm_priorities.read()
     result['notes_sync']=crm_priorities_sync.status(settings=result['settings'])
+    result['roadmap']=roadmap_snapshot()
     return result
 
 

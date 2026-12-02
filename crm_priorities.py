@@ -9,15 +9,24 @@ import math
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import urlparse
+from pathlib import Path
 
 import crm_store as store
-from crm_stats import LOCAL
+from zoneinfo import ZoneInfo
+from crm_roadmap import RATES, PLAN_START, funnel, monthly_plan
 
-RATES = dict(booking_rate=.05, show_rate=.75, close_rate=.30)
-VISION_GROSS = (25, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300)
+LOCAL = ZoneInfo("America/Vancouver")
+
+PLAN_VERSION = 'frontloaded-capacity-20261202-v3'
+FINANCIAL_CALENDAR_PATH = Path(__file__).with_name('crm_static') / 'roadmap-financials.json'
+DIALS_PER_HOUR = 31.25
+MEETING_SLOT_MINUTES = 40
+BOOKING_TO_PAID_LEAD_DAYS = 7
+HELD_TO_PAID_LEAD_DAYS = 3
 DEFAULTS = dict(enabled=True, target_clients=25, target_date='2027-01-31',
                 push_time='04:45', daily_focus='', weekly_focus='',
-                monthly_focus='', follow_vision=True)
+                monthly_focus='', follow_vision=True, day_hours=10,
+                availability_date='2026-12-03', availability_hours=14)
 
 
 def _now(value=None):
@@ -84,6 +93,16 @@ def _validate(value, previous):
         if any(ord(c) < 32 or 127 <= ord(c) <= 159 or c in '\u2028\u2029' for c in result[key]):
             raise ValueError('Keep each focus on one line without control characters.')
         result[key] = result[key].strip()
+    for key in ('day_hours', 'availability_hours'):
+        hours = result[key]
+        if isinstance(hours, bool) or not isinstance(hours, (int, float)) or not math.isfinite(hours) or not 6 <= hours <= 16:
+            raise ValueError('Choose available hours from 6 to 16.')
+    try:
+        override = date.fromisoformat(result['availability_date'])
+        if override.isoformat() != result['availability_date'] or not 2026 <= override.year <= 2035:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise ValueError('Choose a valid availability date from 2026 through 2035.')
     changed = any(key in value and value[key] != previous[key]
                   for key in ('target_clients', 'target_date'))
     if changed and value.get('follow_vision') is not True:
@@ -109,24 +128,28 @@ def save(payload):
 
 
 def vision_milestones():
-    active = 0
+    """The same retained-client milestones and funnel used by the full roadmap."""
     result = []
-    for month, gross in enumerate(VISION_GROSS, 1):
-        active = active * .98 + gross
-        result.append(dict(target_clients=math.ceil(active - 1e-9),
-                           target_date=date(2027, month, calendar.monthrange(2027, month)[1]).isoformat(),
-                           label=date(2027, month, 1).strftime('%B %Y'),
-                           gross_new_clients=gross, projected_active_clients=round(active, 6),
-                           planning_churn=.02))
+    for row in monthly_plan():
+        if not row['month_start'].startswith('2027-'):
+            continue
+        result.append(dict(target_clients=row['target_clients'], target_date=row['target_date'],
+                           label=row['label'], gross_new_clients=row['gross_new_clients'],
+                           projected_active_clients=row.get('projected_active_clients', row['target_clients']),
+                           planning_churn=RATES['churn']))
     return result
 
 
-def _goal(settings, today):
+def _goal(settings, today, paying=0):
     if not settings['follow_vision']:
         return dict(target_clients=settings['target_clients'], target_date=settings['target_date'],
                     label='Manual goal', source='manual')
     milestones = vision_milestones()
-    selected = next((m for m in milestones if m['target_date'] >= today.isoformat()), milestones[-1])
+    eligible = [m for m in milestones if m['target_date'] >= today.isoformat()]
+    # Completing January early unlocks February; it must not switch off acquisition
+    # for the remainder of a month while the annual plan still needs customers.
+    selected = next((m for m in eligible if m['target_clients'] > paying),
+                    eligible[-1] if eligible else milestones[-1])
     return dict(target_clients=selected['target_clients'], target_date=selected['target_date'],
                 label=selected['label'] + ' Vision milestone', source='vision')
 
@@ -271,10 +294,16 @@ def _prefix(value):
     return 'BMT: ' + re.sub(r'^BMT:\s*', '', value.strip(), flags=re.I)
 
 
-def _quota(horizon, period, goal, proposed, freeze):
+def _quota(horizon, period, goal, proposed, freeze, settings=None):
     if not freeze:
         return proposed
-    signature = json.dumps({k: goal[k] for k in ('target_clients','target_date','source')}, sort_keys=True)
+    settings = settings or DEFAULTS
+    signature = json.dumps(dict(version=PLAN_VERSION,
+        goal={k: goal[k] for k in ('target_clients','target_date','source')},
+        rates=RATES, monthly_plan=[(r['month_start'],r['dials'],r['gross_new_clients'],r['target_clients']) for r in monthly_plan()],
+        execution_calendar_version=(_financial_calendar() or {}).get('plan_version') if settings['follow_vision'] else None,
+        availability={k:settings[k] for k in
+            ('day_hours','availability_date','availability_hours')}), sort_keys=True)
     with store.connect() as con:
         schema(con)
         key = (horizon, period, signature)
@@ -286,6 +315,114 @@ def _quota(horizon, period, goal, proposed, freeze):
         return json.loads(row['data'])
 
 
+def calls_for_bookings(bookings):
+    """Expected-volume conversion, never a promise of a booked meeting."""
+    return math.ceil(max(0, bookings) / RATES['booking_rate'] - 1e-9)
+
+
+def _days(first, last):
+    return [first + timedelta(days=n) for n in range(max(0, (last-first).days+1))]
+
+
+def _workload(day, settings, scheduled=0):
+    override = day.isoformat() == settings['availability_date']
+    hours = float(settings['availability_hours'] if override else settings['day_hours']) if day.weekday() < 5 or override else 0.
+    if not hours:
+        return dict(available_hours=0., calling_hours=0., meetings_hours=0., follow_up_hours=0.,
+                    onboarding_hours=0., prep_hours=0., review_hours=0., break_hours=0.,
+                    capacity_calls=0, scheduled_meetings=scheduled, meeting_slot_minutes=MEETING_SLOT_MINUTES, overbooked_hours=round(scheduled*MEETING_SLOT_MINUTES/60, 2))
+    # Scheduled meetings are known appointments, not the expected held meetings
+    # generated by today's dials. The latter may be held on later dates.
+    meetings = max(2., scheduled*MEETING_SLOT_MINUTES/60)
+    fixed = dict(meetings_hours=meetings, follow_up_hours=.75, onboarding_hours=1.,
+                 prep_hours=.5, review_hours=.5, break_hours=1.25)
+    non_calling = sum(fixed.values())
+    calling = min(8., max(0., hours-non_calling))
+    fixed['onboarding_hours'] += max(0., hours-non_calling-calling)
+    return dict(available_hours=hours, calling_hours=round(calling, 2), **fixed,
+                capacity_calls=math.floor(calling*DIALS_PER_HOUR+1e-9), scheduled_meetings=scheduled,
+                meeting_slot_minutes=MEETING_SLOT_MINUTES,
+                overbooked_hours=round(max(0., non_calling-hours), 2))
+
+
+def _allocated(total, days):
+    """Integer monthly volume: earlier workdays carry twice the later weight."""
+    if not days:
+        return {}
+    front = math.ceil(len(days)*.6)
+    weights = [2 if index < front else 1 for index in range(len(days))]
+    denominator = sum(weights)
+    raw = [total*weight/denominator for weight in weights]
+    values = [math.floor(value) for value in raw]
+    for index in sorted(range(len(days)), key=lambda i: (-(raw[i]-values[i]), i))[:total-sum(values)]:
+        values[index] += 1
+    return dict(zip(days, values))
+
+
+def _financial_calendar():
+    """Read the workbook's exported execution calendar when it is available.
+
+    The canonical scenario remains a usable fallback before the financial
+    workbook is exported. This file is application data, never CRM actuals.
+    """
+    try:
+        payload = json.loads(FINANCIAL_CALENDAR_PATH.read_text())
+        if not isinstance(payload, dict) or not isinstance(payload.get('plan_version'), str) or not payload['plan_version']:
+            return None
+        weeks = payload.get('weeks')
+        if not isinstance(weeks, list) or not weeks:
+            return None
+        for week in weeks:
+            start, end = date.fromisoformat(week['start']), date.fromisoformat(week['end'])
+            workdays, dials = week['workdays'], week['execution_dials']
+            if end < start or isinstance(workdays, bool) or not isinstance(workdays, int) or workdays < 0:
+                return None
+            if isinstance(dials, bool) or not isinstance(dials, (int, float)) or not math.isfinite(dials) or dials < 0:
+                return None
+        return payload
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def _execution_targets(first, last):
+    """Workbook execution dials allocated by calendar-week working-day overlap."""
+    calendar = _financial_calendar()
+    if calendar is None:
+        return None
+    total = 0.
+    for week in calendar['weeks']:
+        start = max(PLAN_START, date.fromisoformat(week['start']))
+        end = date.fromisoformat(week['end'])
+        overlap = _weekdays(max(first, start), min(last, end))
+        if overlap and week['workdays']:
+            total += week['execution_dials']*overlap/week['workdays']
+    return total
+
+
+def _roadmap_targets(first, last):
+    totals = dict(calls=0, bookings=0, held=0, clients=0)
+    for row in monthly_plan():
+        start, end = date.fromisoformat(row['month_start']), date.fromisoformat(row['month_end'])
+        if end < first or start-timedelta(days=BOOKING_TO_PAID_LEAD_DAYS) > last:
+            continue
+        workdays = [day for day in _days(max(start, PLAN_START), end) if day.weekday() < 5]
+        for field, source in (('calls','dials'),('bookings','bookings'),('held','held'),('clients','gross_new_clients')):
+            allocation = _allocated(int(row[source]), workdays)
+            lead = BOOKING_TO_PAID_LEAD_DAYS if field in ('calls','bookings') else HELD_TO_PAID_LEAD_DAYS if field == 'held' else 0
+            # The funnel belongs to the paid cohort; execution starts earlier.
+            # Startup activity cannot precede the actual December 2 launch.
+            totals[field] += sum(value for day, value in allocation.items()
+                if first <= max(PLAN_START, day-timedelta(days=lead)) <= last)
+    execution = _execution_targets(first, last)
+    if execution is not None:
+        totals['calls'] = math.ceil(execution-1e-9)
+    return totals
+
+
+def _fmt(value):
+    return f'{value:,.2f}'.rstrip('0').rstrip('.')
+
+
 def _build(now=None):
     instant = _now(now)
     today = instant.date()
@@ -295,78 +432,122 @@ def _build(now=None):
             con.execute('BEGIN')
         activity = _activity(con, instant)
         revision = row['revision']
-    goal = _goal(settings, today)
+    goal = _goal(settings, today, len(activity['paying']))
     deadline = date.fromisoformat(goal['target_date'])
     remaining = max(0, goal['target_clients'] - len(activity['paying']))
     upcoming = [s for s in activity['upcoming'] if s.astimezone(LOCAL).date() <= deadline]
-    needed_bookings = max(0, math.ceil(remaining / (RATES['show_rate'] * RATES['close_rate'])) - len(upcoming))
+    needed_bookings = max(0, funnel(remaining)['bookings'] - len(upcoming))
     remaining_days = _weekdays(today, deadline)
     monday = today - timedelta(days=today.weekday())
-    month_first = today.replace(day=1)
     windows = dict(today=(today, today), tomorrow=(today+timedelta(days=1), today+timedelta(days=1)),
                    week=(monday, monday+timedelta(days=6)),
-                   month=(month_first, today.replace(day=calendar.monthrange(today.year, today.month)[1])))
+                   month=(today.replace(day=1), today.replace(day=calendar.monthrange(today.year, today.month)[1])))
     periods = {}
     for name, (first, last) in windows.items():
-        available = _weekdays(max(today, first), min(last, deadline))
-        share = available / remaining_days if remaining_days else 0
-        additional_bookings = math.ceil(needed_bookings * share - 1e-9)
         actual = lambda values: sum(first <= value <= last for value in values if value)
         actual_calls, actual_bookings = actual(activity['calls']), actual(activity['bookings'])
         actual_clients = actual(activity['paying'].values())
-        quota = _quota(name, first.isoformat(), goal,
-                       dict(target_bookings=actual_bookings+additional_bookings,
-                            target_calls=actual_calls+math.ceil(additional_bookings/RATES['booking_rate']),
-                            target_clients=actual_clients+math.ceil(remaining*share-1e-9)),
-                       first <= today <= last)
-        target_calls, target_bookings, target_clients = (quota[k] for k in ('target_calls','target_bookings','target_clients'))
-        gap_calls, gap_bookings = max(0,target_calls-actual_calls), max(0,target_bookings-actual_bookings)
+        current_calls = sum(day == today for day in activity['calls'])
         due_calls = sum(first <= s.astimezone(LOCAL).date() <= last for s in activity['upcoming'])
         due_followups = sum(value <= last for value in activity['followups'])
+        days = _days(max(today, first), min(last, deadline))
+        workloads = [_workload(day, settings, sum(s.astimezone(LOCAL).date() == day for s in activity['upcoming'])) for day in days]
+        capacity = sum(w['capacity_calls'] for w in workloads)
+        if first <= today <= last:
+            capacity = max(0, capacity-current_calls)
+        roadmap = _roadmap_targets(first, last)
+        # Team periods retain the annual requirement while exposing the founder's
+        # own capacity and any extra coverage the hiring plan needs to provide.
+        calls = actual_calls + capacity
+        if name in ('week','month') and settings['follow_vision']:
+            calls = max(calls, roadmap['calls'])
+        if not remaining or deadline < today:
+            calls = actual_calls
+        expected = calls*RATES['booking_rate']
+        quota = _quota(name, first.isoformat(), goal,
+            dict(target_calls=calls, target_bookings=math.floor(expected+1e-9),
+                 target_clients=roadmap['clients'] if name in ('week','month') and settings['follow_vision'] else 0,
+                 founder_capacity_calls=actual_calls+capacity,
+                 roadmap_target_calls=roadmap['calls'], roadmap_target_bookings=roadmap['bookings'],
+                 roadmap_target_held=roadmap['held']), first <= today <= last, settings)
+        target_calls, target_bookings, target_clients = (quota[k] for k in ('target_calls','target_bookings','target_clients'))
+        live_founder_capacity = actual_calls+capacity
+        planned_target_calls = target_calls
+        if name in ('today','tomorrow'):
+            # Keep the original execution quota for the audit trail, but new
+            # appointments must not create an impossible day after it freezes.
+            target_calls = min(target_calls, live_founder_capacity)
+            target_bookings = math.floor(target_calls*RATES['booking_rate']+1e-9)
+        gap_calls, gap_bookings = max(0,target_calls-actual_calls), max(0,target_bookings-actual_bookings)
+        additional_expected = gap_calls*RATES['booking_rate']
         focus = settings['daily_focus' if name in ('today', 'tomorrow') else name+'ly_focus']
         if not remaining:
             main = f'Protect service and follow-through for the {len(activity["paying"])} confirmed paying clients.'
         elif deadline < today:
             main = f'Recover the overdue {goal["target_date"]} client milestone: {remaining} more confirmed paying clients needed. Review the current sales pipeline.'
-        elif remaining_days == 0:
-            main = f'Work the current sales pipeline and review the {goal["target_date"]} deadline: {remaining} paying clients still needed. No calling weekdays remain.'
-        elif needed_bookings == 0 or (target_bookings > 0 and actual_bookings >= target_bookings):
-            main = f'Convert the booked sales pipeline toward {goal["target_clients"]} paying clients by {goal["target_date"]}.'
+        elif not days or not any(w['available_hours'] for w in workloads):
+            main = f'Work the current sales pipeline and review the {goal["target_date"]} deadline: {remaining} paying clients still needed. No calling hours are scheduled.'
+        elif needed_bookings == 0:
+            main = f'Convert the booked sales pipeline toward {goal["target_clients"]} paying clients by {goal["target_date"]}. Forecast wins are not confirmed clients. Keep {gap_calls:,} additional dials for the next cohort (about {_fmt(additional_expected)} bookings at 5%), within the available hours.'
         elif gap_calls:
-            main = f'Aim for {gap_calls} more calls and {gap_bookings} more bookings toward {goal["target_clients"]} paying clients by {goal["target_date"]}.'
+            owner = 'Team execution target' if live_founder_capacity < target_calls else 'Front-loaded execution target'
+            main = f'{owner}: make {gap_calls:,} more dials. At 5%, about {_fmt(additional_expected)} additional bookings are expected, not guaranteed. Work toward {goal["target_clients"]} paying clients by {goal["target_date"]}.'
+            if live_founder_capacity < target_calls:
+                main += f' Founder capacity is {max(0,live_founder_capacity-actual_calls):,} remaining dials. Assign the coverage gap to the hiring plan.'
         elif gap_bookings:
-            main = f'Progress the current pipeline toward {gap_bookings} more bookings. Review the {actual_calls} calls already logged toward {goal["target_date"]}.'
+            main = f'Calling target complete: {actual_calls:,} calls already logged. Booking forecast shortfall: {gap_bookings}. Review conversion and follow-up. At 5%, another {calls_for_bookings(gap_bookings):,} dials would be needed on average, subject to available hours.'
         else:
-            main = f'Prepare the next weekday calling block toward {goal["target_clients"]} paying clients by {goal["target_date"]}.'
+            main = f'Calling target complete: {actual_calls:,} calls already logged. Progress the booked meetings toward held calls, closed deals and confirmed payment.'
         followup_words = f'{due_followups} due follow-up' + ('' if due_followups == 1 else 's')
         if due_calls:
             due_support = f'Prepare and complete {due_calls} booked sales call' + ('' if due_calls == 1 else 's')
             due_support += (' and handle '+followup_words if due_followups else '') + '.'
         else:
             due_support = 'Complete '+followup_words+'.' if due_followups else ''
-        fallback = ('Practise the sales call for 20 minutes. Review one concern to handle better.'
-                    if name in ('today','tomorrow') else
-                    'Review this week’s calls and sales meetings. Improve the weakest step for next week.'
-                    if name == 'week' else
-                    'Review client results, retention and capacity. Decide what to delegate next.')
-        support = focus or due_support or fallback
+        if name in ('today','tomorrow') and workloads:
+            work = workloads[0]
+            budget = (f'{_fmt(work["available_hours"])}h budget: {_fmt(work["calling_hours"])}h dialing, '
+                      f'{_fmt(work["meetings_hours"])}h sales meetings, 0.75h follow-up, '
+                      f'{_fmt(work["onboarding_hours"])}h delivery, 0.5h preparation, 0.5h review and 1.25h breaks.') if work['available_hours'] else 'Review the pipeline and prepare the next working day.'
+            fallback = budget + ' Practise one sales concern during preparation.'
+        else:
+            fallback = ('Review this week’s calls and sales meetings. Improve the weakest step for next week.' if name == 'week' else
+                        'Review client results, retention and capacity. Decide what to delegate next.')
+        support = focus or ((due_support+' '+fallback).strip())
         periods[name] = dict(period=first.isoformat(), label={'today':'Today','tomorrow':'Tomorrow','week':'This week','month':'This month'}[name],
-                             target_calls=target_calls, actual_calls=actual_calls, gap_calls=gap_calls,
-                             target_bookings=target_bookings, actual_bookings=actual_bookings, gap_bookings=gap_bookings,
-                             target_clients=target_clients, actual_clients=actual_clients, gap_clients=max(0,target_clients-actual_clients),
-                             quota_basis='Fixed at first build: recorded period activity plus remaining planned pace. A new goal or period resets it.',
-                             actual_held=actual(activity['held']), upcoming_sales_calls=due_calls, due_followups=due_followups,
-                             tasks=[dict(key='main',text=_prefix(main)),dict(key='support',text=_prefix(support))])
+            target_calls=target_calls, actual_calls=actual_calls, gap_calls=gap_calls,
+            target_bookings=target_bookings, actual_bookings=actual_bookings, gap_bookings=gap_bookings,
+            target_clients=target_clients, actual_clients=actual_clients, gap_clients=max(0,target_clients-actual_clients),
+            expected_bookings=round(target_calls*RATES['booking_rate'], 3),
+            additional_expected_bookings=round(additional_expected, 3),
+            expected_held=round(target_calls*RATES['booking_rate']*RATES['show_rate'], 3),
+            expected_wins=round(target_calls*RATES['booking_rate']*RATES['show_rate']*RATES['close_rate'], 3),
+            forecast_basis='Expected eventual funnel outcomes, not same-day meetings, wins or payments.',
+            roadmap_activity_basis=('Dials follow the financial workbook weekly execution calendar, allocated by working-day overlap. Bookings remain paid-cohort minimums shifted 7 days earlier; held meetings shift 3 days earlier.'
+                if _financial_calendar() else 'Calendar workload: paid-cohort dials and bookings shifted 7 days earlier; held meetings shifted 3 days earlier. Startup work is clamped to December 2.'),
+            pipeline_covers_current_milestone=needed_bookings == 0 and remaining > 0,
+            minimum_booking_gap=needed_bookings, minimum_calls_for_booking_gap=calls_for_bookings(needed_bookings),
+            booking_shortfall_recovery_calls=calls_for_bookings(gap_bookings),
+            planned_target_calls=planned_target_calls, founder_capacity_calls=live_founder_capacity,
+            remaining_founder_capacity_calls=capacity, roadmap_target_calls=quota['roadmap_target_calls'],
+            roadmap_target_bookings=quota['roadmap_target_bookings'], roadmap_target_held=quota['roadmap_target_held'],
+            capacity_shortfall_calls=max(0,planned_target_calls-live_founder_capacity),
+            quota_basis='Frozen execution quota from available hours and the annual roadmap. Daily targets are capped by newly scheduled meetings. Plan or availability changes reset it.',
+            actual_held=actual(activity['held']), upcoming_sales_calls=due_calls, due_followups=due_followups,
+            workload=workloads[0] if name in ('today','tomorrow') and workloads else None,
+            tasks=[dict(key='main',text=_prefix(main)),dict(key='support',text=_prefix(support))])
     metrics = dict(paying_clients=len(activity['paying']), remaining_clients=remaining,
-                   unverified_won=activity['unverified_won'], upcoming_booked_calls=len(upcoming),
-                   remaining_booking_gap=needed_bookings, remaining_weekdays=remaining_days,
-                   overdue=deadline < today and remaining > 0,
-                   paying_basis='Distinct non-test Won customers with recorded initial-payment evidence. Recurring payment and retention status are not tracked.',
-                   held_basis='Manually recorded discovery calls other than No-show. Closed does not establish payment.')
+        unverified_won=activity['unverified_won'], upcoming_booked_calls=len(upcoming),
+        remaining_booking_gap=needed_bookings, minimum_calls_for_booking_gap=calls_for_bookings(needed_bookings),
+        remaining_weekdays=remaining_days, overdue=deadline < today and remaining > 0,
+        paying_basis='Distinct non-test Won customers with recorded initial-payment evidence. This acquisition proxy does not establish retained active clients or recurring payment.',
+        held_basis='Manually recorded discovery calls other than No-show. Closed does not establish payment.')
     return dict(revision=revision, settings=settings, metrics=metrics, periods=periods,
-                effective_goal=goal, vision_milestones=vision_milestones(),
-                assumptions={**RATES,'basis':'Planning assumptions, not measured conversion rates.'},
-                plan_date=today.isoformat(), generated_at=instant.astimezone(timezone.utc).isoformat(), timezone='America/Vancouver')
+        effective_goal=goal, vision_milestones=vision_milestones(), roadmap=monthly_plan(), plan_version=PLAN_VERSION,
+        execution_calendar_version=(_financial_calendar() or {}).get('plan_version'),
+        assumptions={**RATES, 'dials_per_hour':DIALS_PER_HOUR, 'meeting_slot_minutes':MEETING_SLOT_MINUTES,
+            'booking_to_paid_lead_days':BOOKING_TO_PAID_LEAD_DAYS, 'held_to_paid_lead_days':HELD_TO_PAID_LEAD_DAYS, 'basis':'Planning assumptions, not measured conversion rates.'},
+        plan_date=today.isoformat(), generated_at=instant.astimezone(timezone.utc).isoformat(), timezone='America/Vancouver')
 
 
 def read(now=None):
