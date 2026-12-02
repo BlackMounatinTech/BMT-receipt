@@ -49,12 +49,20 @@ class PriorityRoutesTests(unittest.TestCase):
         self.assertEqual(data['periods']['month']['roadmap_target_calls'], 2875)
         tomorrow = data['periods']['tomorrow']
         self.assertEqual(tomorrow['target_calls'], tomorrow['min_calls'])
-        self.assertGreaterEqual(tomorrow['min_calls'], 150)
-        self.assertGreaterEqual(tomorrow['max_calls'], max(500, 2 * tomorrow['min_calls']))
+        self.assertEqual(tomorrow['min_calls'], 150)
+        self.assertEqual(tomorrow['max_calls'], 300)
         self.assertEqual(tomorrow['founder_capacity_calls'], 250)
         self.assertEqual(tomorrow['workload']['available_hours'], 14)
-        self.assertEqual([task['key'] for task in tomorrow['tasks']],
-                         ['main', 'main_max', 'support', 'support_max'])
+        self.assertEqual(tomorrow['workload']['scheduled_meetings'], 0)
+        self.assertEqual(tomorrow['workload']['meetings_hours'], 0)
+        self.assertEqual([task['key'] for task in tomorrow['tasks']], ['call_goal'])
+        goal = tomorrow['tasks'][0]
+        self.assertEqual(goal['selected_option'], 'minimum')
+        self.assertEqual([option['key'] for option in goal['options']],
+                         ['minimum', 'standard', 'maximum'])
+        self.assertEqual([option['calls'] for option in goal['options']], [150, 225, 300])
+        self.assertEqual([(option['bookings_low'], option['bookings_high']) for option in goal['options']],
+                         [(5, 7), (8, 10), (10, 12)])
         self.assertAlmostEqual(data['roadmap']['financial_metadata']['minimum_opening_cash'], 14001.442636986296)
         download = self.client.get('/crm-assets/downloads/BMT-Exit-Roadmap.xlsx')
         self.assertEqual(download.status_code, 200)
