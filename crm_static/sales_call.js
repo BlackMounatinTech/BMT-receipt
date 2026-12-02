@@ -1,7 +1,18 @@
 (() => {
  const $=s=>document.querySelector(s),picker=$('#sales-prospect'),form=$('#sales-facts-form'),opening=$('#sales-opening'),questions=$('#sales-questions-form');
  const keys=['services','service_areas','google_reviews','project_photos','sources'];
- let record=null,ticket=0,saving=null,refreshTicket=0,definition=null,answerData={},dirty=false,stale=false,timer=null,skipOpenRefresh=false;
+ let record=null,ticket=0,choiceTicket=0,saving=null,refreshTicket=0,definition=null,answerData={},coachData={},dirty=false,stale=false,timer=null,skipOpenRefresh=false;
+ const coachUI=window.BMTSalesCoachUI?.create({
+  read:()=>record?{leadId:record.lead_id,company:record.practice_company||record.company,answers:collect(),coaching:coachData}:null,
+  onChange:next=>{coachData=next;changed();},
+  onAnswer:(key,value)=>{
+   if(!definition)return false;
+   const allowed=new Set(['budget',...definition.common.map(r=>r[0]),...Object.values(definition.specific).flat().map(r=>r[0]),...definition.follow_up.map(r=>r[0])]);
+   if(!allowed.has(key))return false;
+   answerData[key]=value;for(const input of document.querySelectorAll('[data-sales-answer]'))if(input.dataset.salesAnswer===key)input.value=value;
+   return true;
+  }
+ });
  const storageKey=id=>'bmt-sales-facts:'+id;
  const error=message=>{const e=$('#sales-prospect-error');e.textContent=message||'';e.hidden=!message;};
  const state=t=>{$('#sales-facts-state').textContent=t;$('#sales-answer-state').textContent=t;};
@@ -26,8 +37,8 @@
   paragraph('But I do need to ask you more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. That’ll give me a better understanding of your business so I can see what actually helps.');
   paragraph('Because when I give you our guarantee, I don’t want to be blowing smoke up your ass. I want you to understand your situation and be confident that we can deliver. Does that sound fair?”');
  }
- function draft(){if(record&&dirty){try{localStorage.setItem(storageKey(record.lead_id),JSON.stringify({data:values(),answers:collect(),revision:record.revision}));}catch(_){}}}
- function changed(){dirty=true;draw();draft();state(stale?'Older local draft. Load saved answers before saving.':'Saving answers…');clearTimeout(timer);if(!stale)timer=setTimeout(save,900);}
+ function draft(){if(record&&dirty){try{localStorage.setItem(storageKey(record.lead_id),JSON.stringify({data:values(),answers:collect(),coaching:coachData,revision:record.revision}));}catch(_){}}}
+ function changed(){dirty=true;draw();coachUI?.markChanged();draft();state(stale?'Older local draft. Load saved answers before saving.':'Saving answers…');clearTimeout(timer);if(!stale)timer=setTimeout(save,900);}
  function renderRows(root,items){
   root.replaceChildren();for(const [key,prompt] of items){
    const row=document.createElement('div');row.className='onboarding-row';const label=document.createElement('label');label.textContent=prompt;label.htmlFor='sales-answer-'+key;
@@ -61,32 +72,38 @@
   const history=(data.history||[]).map(n=>n.text).join('\n\n');$('#sales-saved-research').textContent=[data.research,data.call_notes,history].filter(Boolean).join('\n\n');
  }
  async function save(){
-  clearTimeout(timer);if(saving){await saving;if(dirty&&!stale)return save();return true;}
+  clearTimeout(timer);if(saving){const ok=await saving;if(!ok)return false;if(dirty&&!stale)return save();return !stale;}
   if(!record||!dirty)return true;if(stale){error('Your local draft is older than the saved worksheet. Load saved answers to review the current record.');return false;}
-  const active=record,payload={revision:active.revision,data:values(),answers:collect()},snapshot=JSON.stringify([payload.data,payload.answers]);
+  const active=record,activeTicket=ticket,payload={revision:active.revision,data:values(),answers:collect(),coaching:JSON.parse(JSON.stringify(coachData))},snapshot=JSON.stringify([payload.data,payload.answers,payload.coaching]);
   saving=(async()=>{try{
    const result=await api('/api/leads/'+active.lead_id+'/sales-call',{method:'POST',body:JSON.stringify(payload)});
-   if(record?.lead_id===active.lead_id){record=result;dirty=JSON.stringify([values(),collect()])!==snapshot;
-    if(dirty){draft();timer=setTimeout(save,900);}else{localStorage.removeItem(storageKey(active.lead_id));state('Saved to '+result.company+'.');}}
+   if(record?.lead_id===active.lead_id&&ticket===activeTicket){record=result;dirty=JSON.stringify([values(),collect(),coachData])!==snapshot;
+    if(dirty){draft();}else{coachData=result.coaching||coachData;localStorage.removeItem(storageKey(active.lead_id));state('Saved to '+result.company+'.');error('');}}
    return true;
-  }catch(e){error(e.message);draft();state('Not saved to the CRM. Draft kept on this device.');return false;}finally{saving=null;}})();
-  return saving;
+  }catch(e){if(record?.lead_id===active.lead_id&&ticket===activeTicket){if(e.status===409)stale=true;error(e.message);draft();state('Not saved to the CRM. Draft kept on this device.');}return false;}finally{saving=null;}})();
+  const ok=await saving;
+  if(ok&&record?.lead_id===active.lead_id&&ticket===activeTicket&&dirty&&!stale)return save();
+  return ok;
  }
  async function choose(id,{reload=false}={}){
+  const intent=++choiceTicket;
   clearTimeout(timer);
-  if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){picker.value=String(record.lead_id);return false;}
-  const current=++ticket;record=null;dirty=false;stale=false;answerData={};form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
+  if(reload&&saving)await saving;
+  if(!reload&&record&&(!(await save())||!(await window.BMTPresentation.save()))){if(intent===choiceTicket&&record)picker.value=String(record.lead_id);return false;}
+  if(intent!==choiceTicket)return false;
+  clearTimeout(timer);
+  const current=++ticket;record=null;dirty=false;stale=false;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
   $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
    const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return false;
-   definition=defs;record=data;$('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';let d=data.data;answerData={...(data.answers||{})};
-   try{const saved=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(saved&&!reload){d=saved.data;answerData=saved.answers||answerData;dirty=true;stale=saved.revision!==data.revision;}}catch(_){}
+   definition=defs;record=data;$('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';let d=data.data;answerData={...(data.answers||{})};coachData=JSON.parse(JSON.stringify(data.coaching||{}));
+   try{const saved=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(saved&&!reload){d=saved.data;answerData=saved.answers||answerData;if(saved.coaching&&typeof saved.coaching==='object'&&!Array.isArray(saved.coaching))coachData=saved.coaching;dirty=true;stale=saved.revision!==data.revision;}}catch(_){}
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
    if(!answerData.trade){const text=[data.company,d.services,data.research].join(' ');answerData.trade=/excavat|grading/i.test(text)?'Excavation':/concrete/i.test(text)?'Concrete':/deck|fenc|gazebo|pergola|carpentry/i.test(text)?'Carpentry':/landscap|hardscap|paver/i.test(text)?'Landscaping':'';}
    $('#sales-prospect-context').hidden=false;questions.hidden=false;$('#sales-questions-empty').hidden=true;$('#sales-prospect-summary').textContent=[data.company,data.contact,data.location].filter(Boolean).join(' · ');
    const launch=$('#sales-ryan-launch');launch.hidden=!data.practice_scenario;
-   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();state(stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
+   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();coachUI?.load();state(stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
    localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();return true;
   }catch(e){if(current===ticket)error(e.message);return false;}
  }

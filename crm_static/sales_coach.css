@@ -1,0 +1,37 @@
+#sales-call-page .sales-coaching-intro{max-width:76ch;color:#60745b;margin:16px 0 26px}
+#sales-call-page .sales-checkin,#sales-call-page .sales-guidance,#sales-call-page .sales-concerns{min-width:0;border:1px solid #d8e2d0;border-radius:12px;padding:20px;margin:24px 0;background:#f6f8f2}
+#sales-call-page .sales-guidance{background:#fff;border-left:4px solid #73966a}
+#sales-call-page .sales-concerns{background:#f9f7ef;border-color:#e5dec8}
+#sales-call-page .sales-checkin-heading,#sales-call-page .sales-guidance-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#sales-call-page .sales-checkin h3,#sales-call-page .sales-guidance h3,#sales-call-page .sales-concerns h3{font-size:17px;line-height:1.45;margin:0}
+#sales-call-page .sales-coach-check{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.5;margin:0;font-weight:500;cursor:pointer}
+#sales-call-page .sales-coach-check input{width:17px;height:17px;flex:0 0 17px;min-height:0;padding:0;margin:3px 0 0;accent-color:#527c45}
+#sales-call-page .sales-warmth{border:0;padding:0;margin:20px 0;min-width:0}
+#sales-call-page .sales-warmth legend{font-size:14px;font-weight:600;margin-bottom:10px}
+#sales-call-page .sales-warmth-options{display:flex;gap:8px;flex-wrap:wrap}
+#sales-call-page .sales-warmth-choice{display:flex;align-items:center;gap:7px;margin:0;padding:10px 12px;background:#fff;border:1px solid #dce4d6;border-radius:8px;font-size:14px;line-height:1.5;cursor:pointer;min-height:44px}
+#sales-call-page .sales-warmth-choice:has(input:checked){border-color:#6f9262;background:#eaf1e4;color:#315c31}
+#sales-call-page .sales-warmth-choice input{width:16px;height:16px;min-height:0;padding:0;margin:0;accent-color:#527c45;flex:0 0 16px}
+#sales-call-page .sales-coach-topics{margin:18px 0}
+#sales-call-page .sales-coach-topics summary,#sales-call-page .sales-coach-history summary,#sales-call-page .sales-coach-answered summary{font-size:14px;line-height:1.65;font-weight:600;cursor:pointer}
+#sales-call-page .sales-coach-topic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:16px 0}
+#sales-call-page .sales-checkin>label{display:block;font-size:14px;font-weight:600;margin:16px 0 8px}
+#sales-call-page .sales-checkin>textarea,#sales-call-page .sales-checkin>select{display:block;width:100%;max-width:100%;min-width:0;margin-bottom:16px}
+#sales-call-page .sales-checkin>button{margin-top:6px}
+#sales-call-page .sales-guidance .sales-coach-focus{margin:16px 0 10px;color:#365a31}
+#sales-call-page .sales-coach-hint,#sales-call-page .sales-coach-why{font-size:13px;line-height:1.65;color:#6d7c62;overflow-wrap:anywhere}
+#sales-call-page .sales-coach-answer{margin:22px 0;padding-top:18px;border-top:1px solid #e2e8dc;min-width:0}
+#sales-call-page .sales-coach-answer label{display:block;font-size:15px;line-height:1.65;font-weight:600;margin:0 0 10px;overflow-wrap:anywhere}
+#sales-call-page .sales-coach-answer textarea{display:block;min-height:80px;width:100%;max-width:100%;min-width:0;margin:0 0 8px}
+#sales-call-page .sales-coach-answer small{display:block}
+#sales-call-page .sales-coach-history,#sales-call-page .sales-coach-answered{margin-top:20px}
+#sales-call-page #sales-standard-discovery>summary,#sales-call-page #sales-standard-followup>summary,#sales-call-page #sales-close-tools>summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.7;margin:18px 0}
+#sales-call-page .sales-coach-answer textarea:disabled{background:#f3f5ef;color:#6d7c62}
+#sales-call-page .sales-coach-previous{padding:14px 0;border-top:1px solid #e2e8dc}
+#sales-call-page .sales-coach-previous p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:14px}
+#sales-call-page .sales-coach-previous-prompt{font-weight:600}
+#sales-call-page .sales-concern-item{padding:16px 0;border-top:1px solid #e6e0cf;min-width:0}
+#sales-call-page .sales-concern-item>small{display:block;margin:6px 0 0 26px;font-size:12px;line-height:1.6;color:#7d785f}
+#sales-call-page .sales-concern-notes{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;margin:10px 0 0 26px}
+#sales-call-page [data-sales-checkin][hidden],#sales-call-page [data-sales-guidance][hidden],#sales-call-page #sales-open-concerns[hidden]{display:none}
+@media(max-width:600px){#sales-call-page .sales-checkin,#sales-call-page .sales-guidance,#sales-call-page .sales-concerns{padding:16px}#sales-call-page .sales-warmth-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#sales-call-page .sales-warmth-choice{padding:10px 8px;font-size:13px}#sales-call-page .sales-coach-topic-grid{grid-template-columns:1fr}#sales-call-page .sales-checkin>button{width:100%}}

@@ -1,43 +1,188 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const ids={},storage=new Map(),handlers={},docHandlers={};
-class Element{constructor(){this.value='';this.children=[];this.hidden=false;this.dataset={};}replaceChildren(...x){this.children=x;}append(...x){this.children.push(...x);}add(x){this.children.push(x);}}
-class Option{constructor(text,value){this.text=text;this.value=String(value);}}
-const $=q=>ids[q]||(ids[q]=new Element());
-function answerNodes(){const all=new Set();function visit(n){if(!n||all.has(n))return;all.add(n);for(const c of n.children||[])visit(c);}Object.values(ids).forEach(visit);return [...all].filter(n=>n.dataset?.salesAnswer);}
-const fields=Object.fromEntries(['services','service_areas','google_reviews','project_photos','sources'].map(k=>[k,new Element()]));
-const form=$('#sales-facts-form');form.elements={namedItem:k=>fields[k]};form.reset=()=>Object.values(fields).forEach(x=>x.value='');
-const server={1:{services:'Excavation',service_areas:'Phoenix',google_reviews:'',project_photos:'',sources:''},2:{services:'Pavers',service_areas:'Mesa',google_reviews:'4.8 stars from 20 reviews',project_photos:'Before-and-after photos verified',sources:''},5:{services:'Customer service',service_areas:'Mesa',google_reviews:'',project_photos:'',sources:''}},answers={1:{},2:{},5:{goals:'Saved customer goal'}};
-const rev={1:0,2:0,5:0};let fail=false;
-const defs={trades:['Excavation','Concrete','Landscaping','Carpentry'],common:[['goals','Goals?']],specific:{Excavation:[['excavation_work','Excavation work?']],Landscaping:[['landscape_work','Landscape work?']]},follow_up:[['concerns','Concerns?']]};
-const context={Option,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout(){},confirm:()=>true,document:{querySelector:$,querySelectorAll:answerNodes,createElement:()=>new Element(),dispatchEvent(){},addEventListener:(k,v)=>docHandlers[k]=v},window:{BMTPresentation:{save:async()=>true},addEventListener:(k,v)=>handlers[k]=v},location:{hash:'#sales-call'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},api:async(path,opts)=>{
- if(path==='/api/sales-call/ryan-test')return {lead:{id:100,company:'TEST — Ryan AI · Cedar Ridge Concrete',is_test:1,email:'michael@blackmountaintechnologies.ca'}};
- if(path==='/api/sales-call/test')return {lead:{id:99,company:'TEST — Sales Call',is_test:1,email:'michael@blackmountaintechnologies.ca'}};
- if(path==='/api/sales-call/questions')return defs;
- if(path==='/api/leads')return{leads:[{id:1,company:'One',status:'Call booked',call_start_utc:'2030-01-01'},{id:2,company:'Two',status:'Call booked',call_start_utc:'2030-01-02'},{id:3,company:'Cold',status:'New',call_start_utc:null},{id:4,company:'Test',status:'Call booked',call_start_utc:'2030-01-01',is_test:1},{id:5,company:'Customer',status:'Won',call_start_utc:'2030-01-01'}]};
- const id=Number(path.split('/')[3]);if(opts){if(fail)throw Error('Save failed');const p=JSON.parse(opts.body);assert.equal(p.revision,rev[id]);server[id]=p.data;answers[id]=p.answers;rev[id]++;}
- return{lead_id:id,company:id===1?'One':id===5?'Customer':'Two',location:'Arizona',data:{...server[id]},answers:{...answers[id]},revision:rev[id]};
+'use strict';
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const source = fs.readFileSync('crm_static/sales_call.js', 'utf8');
+const clone = value => JSON.parse(JSON.stringify(value));
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return {promise, resolve}; };
+async function until(predicate, message) { for (let i = 0; i < 30 && !predicate(); i++) await flush(); assert(predicate(), message); }
+const firstCoach = {opening:{warmth:2, discussed:true, concerns:['budget'], resolved:[], notes:'Compare the fee', responses:{}}};
+const secondCoach = {questions:{warmth:3, discussed:true, concerns:['capacity'], resolved:[], notes:'One additional patio', responses:{}}};
+
+function harness({withCoach = true} = {}) {
+ const ids = {}, storage = new Map(), handlers = {}, docHandlers = {};
+ class Element {
+  constructor() { this.value = ''; this.children = []; this.hidden = false; this.dataset = {}; this.attributes = {}; }
+  replaceChildren(...children) { this.children = children; }
+  append(...children) { this.children.push(...children); }
+  add(child) { this.children.push(child); }
+  setAttribute(key, value) { this.attributes[key] = String(value); }
+  getAttribute(key) { return this.attributes[key] ?? null; }
+  removeAttribute(key) { delete this.attributes[key]; }
+ }
+ class Option { constructor(text, value) { this.text = text; this.value = String(value); } }
+ const $ = selector => ids[selector] || (ids[selector] = new Element());
+ function answerNodes() {
+  const all = new Set();
+  function visit(node) { if (!node || all.has(node)) return; all.add(node); for (const child of node.children || []) visit(child); }
+  Object.values(ids).forEach(visit);
+  return [...all].filter(node => node.dataset?.salesAnswer);
+ }
+ const fields = Object.fromEntries(['services','service_areas','google_reviews','project_photos','sources'].map(key => [key, new Element()]));
+ const form = $('#sales-facts-form');
+ form.elements = {namedItem:key => fields[key]};
+ form.reset = () => Object.values(fields).forEach(field => { field.value = ''; });
+ const server = {
+  1:{services:'Excavation', service_areas:'Phoenix', google_reviews:'', project_photos:'', sources:''},
+  2:{services:'Pavers', service_areas:'Mesa', google_reviews:'4.8 stars from 20 reviews', project_photos:'Before-and-after photos verified', sources:''},
+  5:{services:'Customer service', service_areas:'Mesa', google_reviews:'', project_photos:'', sources:''}
+ };
+ const answers = {1:{}, 2:{}, 5:{goals:'Saved customer goal'}}, coaching = {1:clone(firstCoach), 2:clone(secondCoach), 5:{}};
+ const rev = {1:0, 2:0, 5:0};
+ const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0};
+ const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
+ const context = {
+  Option, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+  setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
+  document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
+  window:{BMTPresentation:{save:async () => true}, addEventListener:(name, callback) => { handlers[name] = callback; }},
+  location:{hash:'#sales-call'},
+  localStorage:{getItem:key => storage.get(key) || null, setItem:(key, value) => { storage.set(key, value); }, removeItem:key => { storage.delete(key); }},
+  api:async (path, options) => {
+   if (path === '/api/sales-call/ryan-test') return {lead:{id:100, company:'TEST — Ryan AI · Cedar Ridge Concrete', is_test:1, email:'michael@blackmountaintechnologies.ca'}};
+   if (path === '/api/sales-call/test') return {lead:{id:99, company:'TEST — Sales Call', is_test:1, email:'michael@blackmountaintechnologies.ca'}};
+   if (path === '/api/sales-call/questions') return defs;
+   if (path === '/api/leads') return {leads:[{id:1, company:'One', status:'Call booked', call_start_utc:'2030-01-01'}, {id:2, company:'Two', status:'Call booked', call_start_utc:'2030-01-02'}, {id:3, company:'Cold', status:'New', call_start_utc:null}, {id:4, company:'Test', status:'Call booked', call_start_utc:'2030-01-01', is_test:1}, {id:5, company:'Customer', status:'Won', call_start_utc:'2030-01-01'}]};
+   const id = Number(path.split('/')[3]);
+   if (options) {
+    const payload = JSON.parse(options.body);
+    state.posts.push({id, payload:clone(payload)});
+    if (state.beforePost) await state.beforePost({id, payload});
+    if (state.failure) throw state.failure;
+    if (payload.revision !== rev[id]) { const error = Error('These company facts changed elsewhere. Reload before saving.'); error.status = 409; throw error; }
+    server[id] = clone(payload.data); answers[id] = clone(payload.answers);
+    if (Object.hasOwn(payload, 'coaching')) coaching[id] = clone(payload.coaching);
+    rev[id]++;
+   }
+   return {lead_id:id, company:id === 1 ? 'One' : id === 5 ? 'Customer' : 'Two', location:'Arizona', data:clone(server[id]), answers:clone(answers[id]), coaching:clone(coaching[id]), revision:rev[id]};
+  }
+ };
+ if (withCoach) context.window.BMTSalesCoachUI = {create:callbacks => {
+  state.coach = callbacks;
+  return {load() { state.loads++; }, markChanged() { state.marked++; }};
  }};
-vm.runInNewContext(fs.readFileSync('crm_static/sales_call.js','utf8'),context);
-const flush=()=>new Promise(r=>setImmediate(r)),picker=$('#sales-prospect'),text=()=>$('#sales-opening').children.map(p=>p.textContent).join('\n');
-(async()=>{
- await flush();assert.deepEqual(picker.children.map(x=>x.value),['','100','99','5','1','2']);
- picker.value='1';await picker.onchange();assert.match(text(),/Excavation/);assert.match(text(),/not checked/);assert.doesNotMatch(text(),/definitely have/);
- assert.equal($('#sales-trade-heading').textContent,'Details about their excavation jobs');
- const exampleChanged=docHandlers['crm-presentation-example-changed'];
- exampleChanged({detail:{id:1,settings:{job_low:8000,job_high:12000,basis:'confirmed'}}});
- assert.match($('#sales-opportunity-recap').textContent,/\$24,000 to \$36,000 USD/);assert.match($('#sales-opportunity-recap').textContent,/job values you confirmed/);
- exampleChanged({detail:{id:2,settings:{job_low:5000,job_high:10000,basis:'illustrative'}}});
- assert.match($('#sales-opportunity-recap').textContent,/\$24,000 to \$36,000 USD/);
- const goal=answerNodes().find(n=>n.dataset.salesAnswer==='goals');goal.value='More septic jobs';goal.oninput();
- fields.services.value='Foundation excavation';form.oninput();
- picker.value='2';await picker.onchange();assert.match(text(),/Pavers/);assert.equal(answers[1].goals,'More septic jobs');assert.match(text(),/definitely have some before-and-after photos/);assert.doesNotMatch(text(),/Foundation excavation/);
- assert.doesNotMatch($('#sales-opportunity-recap').textContent,/\$24,000/);
- exampleChanged({detail:{id:2,settings:{job_low:5000,job_high:10000,basis:'illustrative'}}});assert.match($('#sales-opportunity-recap').textContent,/illustrative job values/);assert.match($('#sales-opportunity-recap').textContent,/\$15,000 to \$30,000 USD/);
- assert.equal($('#sales-trade').value,'Landscaping');assert(answerNodes().some(n=>n.dataset.salesAnswer==='landscape_work'));
- picker.value='1';await picker.onchange();assert.equal(fields.services.value,'Foundation excavation');assert.equal(answerNodes().find(n=>n.dataset.salesAnswer==='goals').value,'More septic jobs');
- fields.services.value='Septic excavation';form.oninput();fail=true;form.onsubmit({preventDefault(){}});await flush();assert.match($('#sales-prospect-error').textContent,/Save failed/);assert(storage.has('bmt-sales-facts:1'));
- picker.value='2';await picker.onchange();assert.equal(picker.value,'1');
- fail=false;form.onsubmit({preventDefault(){}});await flush();assert.equal(server[1].services,'Septic excavation');assert.equal(server[2].services,'Pavers');assert(!storage.has('bmt-sales-facts:1'));
- context.location.hash='#customers';storage.delete('bmt-sales-prospect');assert.equal(await context.window.BMTSalesCall.open(5),true);assert.equal(picker.value,'5');assert.equal(context.location.hash,'#sales-call');assert.match($('#sales-prospect-summary').textContent,/Customer/);assert.equal(answerNodes().find(n=>n.dataset.salesAnswer==='goals').value,'Saved customer goal');
- console.log('PASS: booked/customer selection, Ryan fixture, trade questions, saved answers, prospect isolation, save-before-switch and failed-save recovery');
-})().catch(e=>{console.error(e);process.exitCode=1;});
+ vm.runInNewContext(source, context);
+ const picker = $('#sales-prospect');
+ const answer = key => answerNodes().find(node => node.dataset.salesAnswer === key);
+ const editAnswer = (key, value) => { const node = answer(key); assert(node, 'Missing canonical answer ' + key); node.value = value; node.oninput(); };
+ const editCoach = value => { assert(state.coach, 'Optional coaching UI was not attached'); state.coach.onChange(clone(value)); };
+ const view = () => { assert(state.coach); return clone(state.coach.read()); };
+ const select = async id => { picker.value = String(id); return picker.onchange(); };
+ const submit = async () => { form.onsubmit({preventDefault() {}}); await flush(); await flush(); };
+ const text = () => $('#sales-opening').children.map(node => node.textContent).join('\n');
+ const draft = id => JSON.parse(storage.get('bmt-sales-facts:' + id) || 'null');
+ return {$, context, fields, form, picker, storage, state, server, answers, coaching, rev, answer, editAnswer, editCoach, view, select, submit, text, draft, docHandlers};
+}
+
+let passed = 0;
+async function test(name, run) { await run(); passed++; console.log('PASS:', name); }
+(async () => {
+ await test('existing worksheet works without the optional coaching UI', async () => {
+  const h = harness({withCoach:false}); await flush();
+  assert.deepEqual(h.picker.children.map(option => option.value), ['', '100', '99', '5', '1', '2']);
+  await h.select(1); assert.match(h.text(), /Excavation/); assert.match(h.text(), /not checked/); assert.doesNotMatch(h.text(), /definitely have/);
+  assert.equal(h.$('#sales-trade-heading').textContent, 'Details about their excavation jobs');
+  const exampleChanged = h.docHandlers['crm-presentation-example-changed'];
+  exampleChanged({detail:{id:1, settings:{job_low:8000, job_high:12000, basis:'confirmed'}}});
+  assert.match(h.$('#sales-opportunity-recap').textContent, /\$24,000 to \$36,000 USD/); assert.match(h.$('#sales-opportunity-recap').textContent, /job values you confirmed/);
+  exampleChanged({detail:{id:2, settings:{job_low:5000, job_high:10000, basis:'illustrative'}}});
+  assert.match(h.$('#sales-opportunity-recap').textContent, /\$24,000 to \$36,000 USD/);
+  h.editAnswer('goals', 'More septic jobs'); h.fields.services.value = 'Foundation excavation'; h.form.oninput();
+  await h.select(2); assert.match(h.text(), /Pavers/); assert.equal(h.answers[1].goals, 'More septic jobs'); assert.match(h.text(), /definitely have some before-and-after photos/); assert.doesNotMatch(h.text(), /Foundation excavation/);
+  assert.doesNotMatch(h.$('#sales-opportunity-recap').textContent, /\$24,000/);
+  exampleChanged({detail:{id:2, settings:{job_low:5000, job_high:10000, basis:'illustrative'}}}); assert.match(h.$('#sales-opportunity-recap').textContent, /illustrative job values/); assert.match(h.$('#sales-opportunity-recap').textContent, /\$15,000 to \$30,000 USD/);
+  assert.equal(h.$('#sales-trade').value, 'Landscaping'); assert(h.answer('landscape_work'));
+  await h.select(1); assert.equal(h.fields.services.value, 'Foundation excavation'); assert.equal(h.answer('goals').value, 'More septic jobs');
+  h.fields.services.value = 'Septic excavation'; h.form.oninput(); h.state.failure = Error('Save failed'); await h.submit();
+  assert.match(h.$('#sales-prospect-error').textContent, /Save failed/); assert(h.draft(1));
+  await h.select(2); assert.equal(h.picker.value, '1');
+  h.state.failure = null; await h.submit(); assert.equal(h.server[1].services, 'Septic excavation'); assert.equal(h.server[2].services, 'Pavers'); assert.equal(h.draft(1), null);
+  h.context.location.hash = '#customers'; h.storage.delete('bmt-sales-prospect');
+  assert.equal(await h.context.window.BMTSalesCall.open(5), true); assert.equal(h.picker.value, '5'); assert.equal(h.context.location.hash, '#sales-call'); assert.match(h.$('#sales-prospect-summary').textContent, /Customer/); assert.equal(h.answer('goals').value, 'Saved customer goal');
+ });
+ await test('coaching is included in local recovery drafts, POSTs and per-prospect readback', async () => {
+  const h = harness(); await flush(); await h.select(1); assert.equal(h.view().leadId, 1); assert.deepEqual(h.view().coaching, firstCoach);
+  const changed = {opening:{...firstCoach.opening, warmth:1, notes:'Needs proof before deciding', responses:{trust:{prompt:'What would you like to verify?', answer:'Actual reporting examples'}}}, close:{position:'considering'}};
+  h.editAnswer('goals', 'Two profitable house pads'); h.editCoach(changed);
+  assert.deepEqual(h.draft(1).coaching, changed); assert.equal(h.draft(1).answers.goals, 'Two profitable house pads');
+  await h.select(2); assert.deepEqual(h.state.posts[0].payload.coaching, changed); assert.deepEqual(h.coaching[1], changed); assert.equal(h.draft(1), null);
+  assert.equal(h.view().leadId, 2); assert.deepEqual(h.view().coaching, secondCoach);
+  const other = {questions:{...secondCoach.questions, notes:'Second company only'}}; h.editCoach(other); await h.select(1);
+  assert.deepEqual(h.view().coaching, changed); assert.deepEqual(h.coaching[2], other); assert.equal(h.answer('goals').value, 'Two profitable house pads');
+  assert(h.state.loads >= 3, 'Coaching UI is reloaded on prospect selection');
+ });
+ await test('legacy local draft without coaching preserves the current server coaching', async () => {
+  const h = harness(); await flush();
+  h.storage.set('bmt-sales-facts:1', JSON.stringify({revision:0, data:h.server[1], answers:{trade:'Excavation', goals:'Recovered legacy goal'}}));
+  await h.select(1); assert.equal(h.answer('goals').value, 'Recovered legacy goal'); assert.deepEqual(h.view().coaching, firstCoach);
+  await h.submit(); assert.equal(h.answers[1].goals, 'Recovered legacy goal'); assert.deepEqual(h.coaching[1], firstCoach); assert.deepEqual(h.state.posts[0].payload.coaching, firstCoach);
+ });
+ await test('older-revision legacy draft keeps server coaching and cannot overwrite a newer worksheet', async () => {
+  const h = harness(); await flush();
+  const current = {opening:{...firstCoach.opening, warmth:3, notes:'Newer server check-in'}};
+  h.coaching[1] = clone(current); h.answers[1] = {goals:'Current saved goal'}; h.rev[1] = 1;
+  h.storage.set('bmt-sales-facts:1', JSON.stringify({revision:0, data:h.server[1], answers:{trade:'Excavation', goals:'Old local goal'}}));
+  await h.select(1); assert.equal(h.answer('goals').value, 'Old local goal'); assert.deepEqual(h.view().coaching, current);
+  await h.select(2); assert.equal(h.picker.value, '1'); assert.equal(h.state.posts.length, 0); assert.deepEqual(h.coaching[1], current);
+  assert.equal(h.draft(1).answers.goals, 'Old local goal');
+  h.$('#sales-answers-reload').onclick(); await until(() => h.answer('goals')?.value === 'Current saved goal', 'Reload must replace the explicitly discarded older draft');
+  assert.deepEqual(h.view().coaching, current); assert.equal(h.draft(1), null);
+ });
+ await test('canonical coaching answers sync only known worksheet keys', async () => {
+  const h = harness(); await flush(); await h.select(1);
+  assert.equal(h.state.coach.onAnswer('goals', 'Three additional site-preparation jobs'), true);
+  assert.equal(h.answer('goals').value, 'Three additional site-preparation jobs');
+  assert.equal(h.state.coach.onAnswer('invented_key', 'Must not become a worksheet answer'), false);
+  h.editCoach(h.view().coaching); await h.submit();
+  assert.equal(h.answers[1].goals, 'Three additional site-preparation jobs'); assert(!Object.hasOwn(h.answers[1], 'invented_key'));
+ });
+ await test('switch waits through repeated in-flight edits until latest answers and coaching are saved', async () => {
+  const h = harness(); await flush(); await h.select(1);
+  const first = deferred(), second = deferred(); let claimed = 0, finished = false;
+  h.state.beforePost = async ({id}) => { if (id !== 1) return; claimed++; if (claimed === 1) await first.promise; if (claimed === 2) await second.promise; };
+  h.editAnswer('goals', 'First answer'); h.editCoach({opening:{...firstCoach.opening, notes:'First check-in'}});
+  const switching = h.select(2).then(result => { finished = true; return result; });
+  await until(() => claimed === 1, 'Initial save must start before navigation');
+  h.editAnswer('goals', 'Second answer typed during save'); h.editCoach({opening:{...firstCoach.opening, notes:'Second check-in'}}); first.resolve();
+  await until(() => claimed === 2, 'Navigation must flush edits made during the first save');
+  assert.equal(finished, false, 'Cannot switch while the second save is pending'); assert.equal(h.view().leadId, 1);
+  h.editAnswer('goals', 'Latest answer typed during second save'); const latest = {opening:{...firstCoach.opening, warmth:3, notes:'Latest check-in', responses:{budget:{prompt:'What is still unclear?', answer:'Ad spend is separate'}}}};
+  h.editCoach(latest); second.resolve(); await switching;
+  assert.equal(h.picker.value, '2'); assert.equal(h.answers[1].goals, 'Latest answer typed during second save'); assert.deepEqual(h.coaching[1], latest); assert.equal(h.rev[1], 3); assert.equal(h.draft(1), null);
+  assert.deepEqual(h.coaching[2], secondCoach); assert.deepEqual(h.view().coaching, secondCoach);
+ });
+ await test('failed in-flight save keeps full draft and blocks switch without silently retrying', async () => {
+  const h = harness(); await flush(); await h.select(1);
+  const gate = deferred(); let claimed = false;
+  h.state.beforePost = async () => { claimed = true; await gate.promise; };
+  const local = {opening:{...firstCoach.opening, warmth:1, notes:'Unsent concern'}};
+  h.editAnswer('goals', 'Unsaved goal'); h.editCoach(local); h.form.onsubmit({preventDefault() {}});
+  await until(() => claimed, 'Save must be in flight'); const switching = h.select(2);
+  h.state.failure = Error('Save failed'); gate.resolve(); await switching;
+  assert.equal(h.picker.value, '1'); assert.equal(h.state.posts.length, 1, 'A failed save must not be silently retried by a waiting switch');
+  assert.equal(h.draft(1).answers.goals, 'Unsaved goal'); assert.deepEqual(h.draft(1).coaching, local); assert.deepEqual(h.coaching[1], firstCoach); assert.deepEqual(h.coaching[2], secondCoach);
+  assert.match(h.$('#sales-answer-state').textContent, /Not saved|Draft/i);
+ });
+ await test('409 preserves coaching draft and blocks navigation until explicit reload', async () => {
+  const h = harness(); await flush(); await h.select(1);
+  const external = {opening:{...firstCoach.opening, notes:'Updated in another session'}};
+  h.coaching[1] = clone(external); h.answers[1] = {goals:'Other session goal'}; h.rev[1]++;
+  const local = {opening:{...firstCoach.opening, notes:'Local unresolved concern'}}; h.editAnswer('goals', 'Local goal'); h.editCoach(local);
+  await h.select(2); assert.equal(h.picker.value, '1'); assert.match(h.$('#sales-prospect-error').textContent, /changed elsewhere|older|Reload/i);
+  assert.deepEqual(h.draft(1).coaching, local); assert.equal(h.draft(1).revision, 0); assert.deepEqual(h.coaching[1], external);
+  const attempts = h.state.posts.length; h.editAnswer('goals', 'Latest local goal'); await h.select(2);
+  assert.equal(h.state.posts.length, attempts, 'Conflict must remain stale rather than retry the old revision'); assert.equal(h.draft(1).answers.goals, 'Latest local goal');
+  h.$('#sales-answers-reload').onclick(); await until(() => h.answer('goals')?.value === 'Other session goal', 'Explicit reload must load the current server answers');
+  assert.deepEqual(h.view().coaching, external); assert.equal(h.draft(1), null); await h.select(2); assert.equal(h.picker.value, '2');
+ });
+ console.log('PASS:', passed, 'sales-call UI checks');
+})().catch(error => { console.error(error); process.exitCode = 1; });

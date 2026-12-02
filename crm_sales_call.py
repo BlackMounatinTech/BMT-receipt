@@ -1,8 +1,62 @@
 """Saved company facts for the live sales-call opening."""
 import json
+import re
+import sqlite3
 import crm_store as store
 
 FIELDS=('services','service_areas','google_reviews','project_photos','sources')
+COACHING_SECTIONS=('opening','questions','presentation','objections','close')
+COACHING_CONCERNS=('fit','lead_quality','budget','trust','capacity','decision','timing')
+CLOSE_POSITIONS=('','open','considering','not_now','no')
+
+def validate_coaching(value):
+    if not isinstance(value,dict) or set(value)-set(COACHING_SECTIONS):
+        raise ValueError('Check the meeting section check-ins.')
+    result={}
+    for section,item in value.items():
+        fields={'warmth','discussed','concerns','resolved','notes','responses'}
+        if section=='close':fields.add('position')
+        if not isinstance(item,dict) or set(item)-fields:
+            raise ValueError('Check the meeting section check-in fields.')
+        warmth=item.get('warmth')
+        if warmth is not None and (type(warmth) is not int or warmth not in (1,2,3)):
+            raise ValueError('Choose warmth 1, 2 or 3, or leave it unrated.')
+        discussed=item.get('discussed',False)
+        if type(discussed) is not bool:
+            raise ValueError('Check whether the section was discussed.')
+        flags={}
+        for key in ('concerns','resolved'):
+            values=item.get(key,[])
+            if (not isinstance(values,list) or len(values)>len(COACHING_CONCERNS)
+                    or any(not isinstance(v,str) or v not in COACHING_CONCERNS for v in values)
+                    or len(set(values))!=len(values)):
+                raise ValueError('Choose each concern or resolved concern once from the available options.')
+            flags[key]=list(values)
+        if not set(flags['resolved']).issubset(flags['concerns']):
+            raise ValueError('A resolved concern must also be selected as a concern.')
+        notes=item.get('notes','')
+        if not isinstance(notes,str) or len(notes)>3000:
+            raise ValueError('Keep each section note under 3,000 characters.')
+        responses=item.get('responses',{})
+        if not isinstance(responses,dict) or len(responses)>30:
+            raise ValueError('Keep at most 30 saved follow-up questions per section.')
+        clean_responses={}
+        for key,response in responses.items():
+            if (not isinstance(key,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,79}',key)
+                    or not isinstance(response,dict) or set(response)!={'prompt','answer'}):
+                raise ValueError('Check the saved follow-up questions and answers.')
+            if (not isinstance(response['prompt'],str) or len(response['prompt'])>1500
+                    or not isinstance(response['answer'],str) or len(response['answer'])>5000):
+                raise ValueError('Keep each follow-up question under 1,500 characters and its answer under 5,000.')
+            clean_responses[key]=dict(prompt=response['prompt'],answer=response['answer'])
+        clean=dict(warmth=warmth,discussed=discussed,**flags,notes=notes.strip(),responses=clean_responses)
+        if section=='close':
+            position=item.get('position','')
+            if not isinstance(position,str) or position not in CLOSE_POSITIONS:
+                raise ValueError('Choose the current closing position.')
+            clean['position']=position
+        result[section]=clean
+    return result
 
 TEST_NAME='TEST — Sales Call'
 TEST_EMAIL='michael@blackmountaintechnologies.ca'
@@ -39,8 +93,14 @@ def schema(con):
     con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_call_facts (
         lead_id INTEGER PRIMARY KEY REFERENCES crm_leads(id),
         data TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL)''')
-    if 'answers' not in {r[1] for r in con.execute('PRAGMA table_info(crm_sales_call_facts)')}:
-        con.execute("ALTER TABLE crm_sales_call_facts ADD COLUMN answers TEXT NOT NULL DEFAULT '{}'")
+    columns={r[1] for r in con.execute('PRAGMA table_info(crm_sales_call_facts)')}
+    for field in ('answers','coaching'):
+        if field not in columns:
+            try:
+                con.execute(f"ALTER TABLE crm_sales_call_facts ADD COLUMN {field} TEXT NOT NULL DEFAULT '{{}}'")
+            except sqlite3.OperationalError:
+                if field not in {r[1] for r in con.execute('PRAGMA table_info(crm_sales_call_facts)')}:
+                    raise
 
 def read(lead_id):
     from crm_booked_research import status
@@ -59,6 +119,7 @@ def read(lead_id):
             phone=lead['phone'],email=lead['email'],website=lead['website'],research=lead['need'],call_start_utc=lead['call_start_utc'],
             lead_timezone=lead['lead_timezone'],call_zone=lead['call_zone'],status=lead['status'],
             answers=json.loads(row['answers']) if row else {},
+            coaching=json.loads(row['coaching']) if row else {},
             data=json.loads(row['data']) if row else {key:'' for key in FIELDS},
             revision=row['revision'] if row else 0,updated_at=row['updated_at'] if row else None)
 
@@ -66,6 +127,7 @@ def save(lead_id,payload):
     if not isinstance(payload,dict) or type(payload.get('revision')) is not int:raise ValueError('Refresh the company facts before saving.')
     from crm_sales_questions import validate
     answers=validate(payload['answers']) if 'answers' in payload else None
+    coaching=validate_coaching(payload['coaching']) if 'coaching' in payload else None
     data=payload.get('data')
     if not isinstance(data,dict) or set(data)-set(FIELDS):raise ValueError('Check the company facts.')
     if any(not isinstance(v,str) or len(v)>2000 for v in data.values()):raise ValueError('Keep each company fact under 2,000 characters.')
@@ -76,9 +138,10 @@ def save(lead_id,payload):
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead:raise LookupError('Prospect not found.')
         if not is_sales_test(dict(lead)) and (lead['is_test'] or lead['status'] not in ('Call booked','Won') or not store.appointment_start(dict(lead))):raise ValueError('Choose a prospect from Booked.')
-        row=con.execute('SELECT revision,answers FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
+        row=con.execute('SELECT revision,answers,coaching FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
         rev=row['revision'] if row else 0
         if rev!=payload['revision']:raise store.Conflict('These company facts changed elsewhere. Reload before saving.')
-        con.execute('INSERT OR REPLACE INTO crm_sales_call_facts(lead_id,data,revision,updated_at,answers) VALUES(?,?,?,?,?)',
-            (lead_id,json.dumps(clean),rev+1,store.now(),json.dumps(answers) if answers is not None else row['answers'] if row else '{}'))
+        con.execute('INSERT OR REPLACE INTO crm_sales_call_facts(lead_id,data,revision,updated_at,answers,coaching) VALUES(?,?,?,?,?,?)',
+            (lead_id,json.dumps(clean),rev+1,store.now(),json.dumps(answers) if answers is not None else row['answers'] if row else '{}',
+             json.dumps(coaching) if coaching is not None else row['coaching'] if row else '{}'))
     return read(lead_id)
