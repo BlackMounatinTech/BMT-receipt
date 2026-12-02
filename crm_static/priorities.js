@@ -1,0 +1,231 @@
+(function (root, factory) {
+ 'use strict';
+ const api = factory(root);
+ if (typeof module === 'object' && module.exports) module.exports = api;
+ else {
+  root.BMTPriorities = api;
+  const ready = () => api.bind(root.document);
+  if (root.document?.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', ready, {once:true});
+  else ready();
+ }
+})(typeof window !== 'undefined' ? window : globalThis, function (root) {
+ 'use strict';
+ const PERIODS = Object.freeze({today:'Today', tomorrow:'Tomorrow', week:'This Week', month:'This Month'});
+ const NOTES = 'https://bmdw-estimator.onrender.com/notes/';
+ const bindings = new WeakMap();
+ const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? new Intl.NumberFormat('en-US', {maximumFractionDigits:0}).format(value) : '—';
+ const date = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'date not set';
+  const parsed = new Date(value + 'T12:00:00Z');
+  return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('en-US', {timeZone:'UTC', month:'short', day:'numeric', year:'numeric'}).format(parsed) : 'date not set';
+ };
+ const stamp = value => {
+  const parsed = value ? new Date(value) : null;
+  return parsed && Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('en-US', {timeZone:'Etc/GMT+7', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}).format(parsed) + ' Vancouver' : '';
+ };
+ const clock = value => {
+  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return 'time not set';
+  const [hours, minutes] = value.split(':').map(Number);
+  return (hours % 12 || 12) + ':' + String(minutes).padStart(2,'0') + (hours < 12 ? ' a.m.' : ' p.m.');
+ };
+
+ async function requestJSON(path, options = {}, {fetch:fetcher = root.fetch?.bind(root), document:doc = root.document} = {}) {
+  const writing = !['GET','HEAD'].includes((options.method || 'GET').toUpperCase());
+  function unavailable(status, unreadable = false) {
+   const detail = status >= 400 ? 'CRM is temporarily unavailable (HTTP ' + status + '). It may be restarting.' : unreadable ? 'CRM returned an unreadable response.' : 'Could not reach the CRM.';
+   const error = Error(detail + (writing ? ' Your request may already have completed. Refresh to check before trying again.' : ' Refresh to try again.'));
+   error.status = status; error.uncertain = writing; return error;
+  }
+  let response;
+  try {
+   response = await fetcher(path, {...options, headers:{'Content-Type':'application/json', 'X-CSRF-Token':doc?.querySelector('meta[name=csrf]')?.content || '', ...options.headers}});
+  } catch (_) { throw unavailable(null); }
+  let data;
+  try { data = JSON.parse(await response.text()); } catch (_) { throw unavailable(response.status, true); }
+  if (!response.ok) {
+   if (response.status >= 500) throw unavailable(response.status);
+   const error = Error(data?.error || 'Could not complete the request.'); error.status = response.status; error.uncertain = false; throw error;
+  }
+  return data;
+ }
+
+ function create({document:doc = root.document, host = doc?.querySelector('#vision-priorities'), request} = {}) {
+  if (!doc || !host) return null;
+  request = request || ((path, options) => requestJSON(path, options, {document:doc}));
+  let data = null, revision = null, dirty = false, stale = false, busy = false, loading = false, loadTicket = 0, edits = 0, period = 'today', destroyed = false;
+  const fields = {}, tabs = {}, cards = {};
+  function el(tag, text, cls) { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; }
+  function button(text, action, cls) { const node = el('button', text, cls); node.type = 'button'; node.onclick = action; return node; }
+  const header = el('div', undefined, 'priorities-heading'), heading = el('div'), title = el('h2', 'Goal tracker & next priorities'); title.id = 'priorities-title';
+  const goal = el('p', 'Loading your goal…', 'priorities-goal'); goal.id = 'priorities-goal'; heading.append(title, goal);
+  const actions = el('div', undefined, 'priorities-actions');
+  const refreshButton = button('Refresh', () => load()), syncButton = button('Sync now', () => sync(), 'primary');
+  refreshButton.id = 'priorities-refresh'; syncButton.id = 'priorities-sync'; actions.append(refreshButton, syncButton); header.append(heading, actions);
+  const intro = el('p', 'One or two major actions for each period. Automatic sync adds them to Mickey’s Notes; complete and move tasks there. Client count uses confirmed first payments recorded in the CRM.', 'priorities-hint');
+  const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
+  const metrics = el('div', undefined, 'priorities-metrics');
+  for (const key of ['today','week','month']) {
+   const card = el('div', undefined, 'priorities-metric'), label = el('h3', PERIODS[key]), calls = el('strong', '—'), bookings = el('span', '—'), clients = el('span', '—');
+   card.dataset.priorityMetric = key; card.append(label, calls, bookings, clients); cards[key] = {calls, bookings, clients}; metrics.append(card);
+  }
+  const navigation = el('div', undefined, 'priorities-tabs'); navigation.setAttribute('role','tablist'); navigation.setAttribute('aria-label','Priority period');
+  const tasksPanel = el('div', undefined, 'priorities-panel'); tasksPanel.id = 'priorities-tasks'; tasksPanel.setAttribute('role','tabpanel');
+  const tasksHeading = el('h3'), taskList = el('ol'); tasksPanel.append(tasksHeading, taskList);
+  for (const [key, label] of Object.entries(PERIODS)) {
+   const tab = button(label, () => selectPeriod(key)); tab.id = 'priorities-tab-' + key; tab.dataset.priorityPeriod = key;
+   tab.setAttribute('role','tab'); tab.setAttribute('aria-controls', tasksPanel.id);
+   tab.onkeydown = event => {
+    const keys = Object.keys(PERIODS), current = keys.indexOf(period); let next;
+    if (event.key === 'ArrowRight') next = keys[(current + 1) % keys.length];
+    else if (event.key === 'ArrowLeft') next = keys[(current + keys.length - 1) % keys.length];
+    else if (event.key === 'Home') next = keys[0]; else if (event.key === 'End') next = keys[keys.length - 1];
+    if (next) { event.preventDefault(); selectPeriod(next); tabs[next].focus(); }
+   };
+   tabs[key] = tab; navigation.append(tab);
+  }
+  const notesLink = el('a', 'Open Today in Mickey’s Notes ↗'); notesLink.className = 'priorities-notes-link'; notesLink.href = NOTES; notesLink.target = '_blank'; notesLink.rel = 'noopener noreferrer';
+  const schedule = el('p', 'Loading automatic sync status…', 'priorities-schedule'); schedule.id = 'priorities-schedule'; schedule.setAttribute('role','status');
+  const syncState = el('p', '', 'priorities-hint'); syncState.id = 'priorities-notes-state';
+  const error = el('p', '', 'priorities-error'); error.id = 'priorities-error'; error.hidden = true; error.setAttribute('role','alert');
+  const status = el('p', '', 'priorities-status'); status.id = 'priorities-state'; status.setAttribute('role','status');
+  const details = el('details', undefined, 'priorities-settings'); details.append(el('summary','Edit goal, schedule and focus'));
+  const form = el('form'); form.id = 'priorities-settings-form';
+  const enabledLabel = el('label', undefined, 'priorities-enabled'), enabled = el('input'); enabled.type = 'checkbox'; enabled.id = 'priorities-enabled'; enabled.name = 'enabled'; fields.enabled = enabled;
+  enabledLabel.append(enabled, el('span','Automatically sync daily priorities to Mickey’s Notes')); form.append(enabledLabel);
+  const visionLabel = el('label', undefined, 'priorities-enabled'), followVision = el('input'); followVision.type = 'checkbox'; followVision.id = 'priorities-follow-vision'; followVision.name = 'follow_vision'; fields.follow_vision = followVision;
+  visionLabel.append(followVision, el('span','Follow Vision milestones')); form.append(visionLabel);
+  const grid = el('div', undefined, 'priorities-fields');
+  function field(name, title, type, attrs = {}) {
+   const label = el('label', title), input = el('input'); input.name = name; input.id = 'priorities-' + name.replaceAll('_','-'); input.type = type;
+   Object.assign(input, attrs); fields[name] = input; label.htmlFor = input.id; label.append(input); grid.append(label); return input;
+  }
+  field('target_clients','Manual paying-client goal','number',{min:'1',max:'100000',step:'1',required:true});
+  field('target_date','Manual target date','date',{required:true}); field('push_time','Daily sync · Vancouver time','time',{required:true});
+  for (const [key,label] of [['daily_focus','Optional daily priority'],['weekly_focus','Optional weekly priority'],['monthly_focus','Optional monthly priority']]) {
+   field(key,label,'text',{maxLength:160,placeholder:'Leave blank for the generated priority'});
+  }
+  form.append(grid, el('p','Vision selects the current milestone automatically. Turn it off to use the saved manual goal and date. Focus is optional and limited to 160 characters. Sync now applies saved priorities to Notes.', 'priorities-hint'));
+  const formActions = el('div', undefined, 'priorities-actions'), saveButton = el('button','Save settings','primary'); saveButton.type = 'submit'; saveButton.id = 'priorities-save';
+  const reloadButton = button('Discard draft & load saved settings', () => load({replaceSettings:true})); reloadButton.id = 'priorities-reload'; formActions.append(saveButton,reloadButton); form.append(formActions); details.append(form);
+  host.replaceChildren(header,intro,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details);
+
+  function setError(message) { error.textContent = message || ''; error.hidden = !message; }
+  function buttons() {
+   refreshButton.disabled = busy || loading; syncButton.disabled = busy || loading || !data || dirty || stale;
+   saveButton.disabled = busy || loading || !data || !dirty || stale; reloadButton.disabled = busy || loading;
+   for (const [key,input] of Object.entries(fields)) input.disabled = !data || (fields.follow_vision.checked && ['target_clients','target_date'].includes(key));
+   reloadButton.hidden = !dirty && !stale;
+  }
+  function fill(settings) {
+   fields.enabled.checked = settings.enabled === true;
+   fields.follow_vision.checked = settings.follow_vision !== false;
+   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? '' : String(settings[key]);
+  }
+  function currentSettings() {
+   return {enabled:fields.enabled.checked, follow_vision:fields.follow_vision.checked, target_clients:Number(fields.target_clients.value), target_date:fields.target_date.value,
+    push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
+  }
+  function markDirty(key) { if (['target_clients','target_date'].includes(key)) fields.follow_vision.checked = false; dirty = true; edits++; status.textContent = stale ? 'Your settings draft is kept. Load saved settings before saving again.' : 'Unsaved settings. Save before syncing.'; buttons(); }
+  for (const [key,input] of Object.entries(fields)) { if (['enabled','follow_vision'].includes(key)) input.onchange = () => markDirty(key); else input.oninput = () => markDirty(key); }
+  form.onsubmit = event => { event.preventDefault(); return save(); };
+  function selectPeriod(key) {
+   period = key;
+   for (const [name,tab] of Object.entries(tabs)) { tab.setAttribute('aria-selected',String(name === key)); tab.tabIndex = name === key ? 0 : -1; }
+   tasksPanel.setAttribute('aria-labelledby',tabs[key].id);
+   tasksHeading.textContent = PERIODS[key] + ' · major priorities'; taskList.replaceChildren();
+   const tasks = Array.isArray(data?.periods?.[key]?.tasks) ? data.periods[key].tasks.filter(task => typeof task?.text === 'string' && task.text.trim()).slice(0,2) : [];
+   for (const task of tasks) taskList.append(el('li',task.text));
+   if (!tasks.length) taskList.append(el('li',data ? 'No priorities available for this period yet.' : 'Priorities will appear after loading.','priorities-empty'));
+   notesLink.href = NOTES + ({today:'',tomorrow:'tomorrow',week:'lists/week',month:'lists/month'}[key]);
+   notesLink.textContent = 'Open ' + PERIODS[key] + ' in Mickey’s Notes ↗';
+  }
+  function render() {
+   if (!data) return;
+   const settings = data.settings || {}, progress = data.metrics || {}, notes = data.notes_sync || {}, effective = data.effective_goal || settings;
+   goal.textContent = number(progress.paying_clients) + ' of ' + number(effective.target_clients) + ' paying clients · by ' + date(effective.target_date) + (effective.label ? ' · ' + effective.label : '');
+   for (const [key,card] of Object.entries(cards)) {
+    const values = data.periods?.[key] || {};
+    card.calls.textContent = number(values.actual_calls) + ' / ' + number(values.target_calls) + ' calls';
+    card.bookings.textContent = number(values.actual_bookings) + ' / ' + number(values.target_bookings) + ' bookings';
+    card.clients.hidden = typeof values.target_clients !== 'number' || typeof values.actual_clients !== 'number';
+    card.clients.textContent = number(values.actual_clients) + ' / ' + number(values.target_clients) + ' new paying clients';
+   }
+   schedule.textContent = settings.enabled === true ? 'Automatic daily sync: ' + clock(settings.push_time) + ' Vancouver.' : 'Automatic daily sync is paused.';
+   const parts = [];
+   if (notes.state) parts.push('Status: ' + notes.state + '.');
+   if (settings.enabled === true && stamp(notes.next_run_at)) parts.push('Next run: ' + stamp(notes.next_run_at) + '.');
+   if (stamp(notes.last_success_at)) parts.push('Last successful sync: ' + stamp(notes.last_success_at) + '.');
+   if (notes.error) parts.push('Sync error: ' + notes.error);
+   if (notes.result && typeof notes.result === 'object') {
+    const counts = [['added','Added'],['updated','Updated'],['skipped','Skipped']].filter(([key]) => typeof notes.result[key] === 'number').map(([key,label]) => label + ': ' + number(notes.result[key]));
+    if (counts.length) parts.push(counts.join(' · ') + '.');
+   }
+   syncState.textContent = parts.join(' ') || 'No successful sync has been recorded yet.';
+   syncState.className = notes.error ? 'priorities-error' : 'priorities-hint'; selectPeriod(period);
+  }
+  function validRecord(value) { return value && Number.isInteger(value.revision) && value.settings && typeof value.settings === 'object'; }
+  async function load({replaceSettings = false} = {}) {
+   if (busy || destroyed) return false;
+   const ticket = ++loadTicket; loading = true; buttons(); setError(''); status.textContent = 'Loading goal tracker…';
+   try {
+    const result = await request('/api/priorities');
+    if (destroyed || ticket !== loadTicket) return false;
+    if (!validRecord(result)) throw Error('The goal tracker returned an incomplete response. Your draft is kept.');
+    const preserve = dirty && !replaceSettings;
+    if (preserve && result.revision !== revision) stale = true;
+    data = result;
+    if (!preserve) { revision = result.revision; dirty = false; stale = false; fill(result.settings); }
+    render(); status.textContent = stale ? 'Settings changed elsewhere. Your draft is kept; load saved settings to review before saving.' : preserve ? 'Results refreshed. Your unsaved settings are kept.' : 'Saved goal and priorities loaded.';
+    return true;
+   } catch (failure) { if (!destroyed && ticket === loadTicket) { setError(failure.message); status.textContent = 'Could not refresh. Your current settings are kept.'; } return false; }
+   finally { if (!destroyed && ticket === loadTicket) { loading = false; buttons(); } }
+  }
+  async function save() {
+   if (busy || loading || destroyed || !data || !dirty || stale) return false;
+   if (typeof form.reportValidity === 'function' && !form.reportValidity()) return false;
+   const settings = currentSettings();
+   if (!Number.isInteger(settings.target_clients) || settings.target_clients < 1 || settings.target_clients > 100000 || !/^\d{4}-\d{2}-\d{2}$/.test(settings.target_date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.push_time) || ['daily_focus','weekly_focus','monthly_focus'].some(key => settings[key].length > 160)) { setError('Check the goal, date, daily sync time and focus lengths.'); return false; }
+   busy = true; ++loadTicket; const savedEdits = edits; buttons(); setError(''); status.textContent = 'Saving settings…';
+   try {
+    const result = await request('/api/priorities/settings',{method:'POST',body:JSON.stringify({revision,settings})});
+    if (destroyed) return false;
+    if (!validRecord(result)) { const failure = Error('Could not confirm the saved settings. Refresh to check before trying again.'); failure.uncertain = true; throw failure; }
+    data = result; revision = result.revision; dirty = edits !== savedEdits; stale = false;
+    if (!dirty) fill(result.settings); render(); status.textContent = dirty ? 'Settings saved. New edits are still unsaved.' : 'Settings saved. Automatic sync uses this schedule; Sync now applies the priorities immediately.'; return true;
+   } catch (failure) {
+    if (!destroyed) { if (failure.status === 409 || failure.uncertain) stale = true; setError(failure.message); status.textContent = stale ? 'Your draft is kept. Load saved settings to review before saving again.' : 'Settings were not saved. Your draft is kept.'; } return false;
+   } finally { if (!destroyed) { busy = false; buttons(); } }
+  }
+  async function sync() {
+   if (busy || loading || destroyed || !data) return false;
+   if (dirty || stale) { status.textContent = 'Save or reload your settings before syncing.'; return false; }
+   const previousSuccess = data.notes_sync?.last_success_at;
+   busy = true; ++loadTicket; buttons(); setError(''); status.textContent = 'Syncing saved priorities to Mickey’s Notes…';
+   try {
+    const result = await request('/api/priorities/sync',{method:'POST',body:'{}'});
+    if (destroyed) return false;
+    if (!validRecord(result)) throw Error('Could not confirm the sync result. Refresh to check before trying again.');
+    const preserve = dirty;
+    data = result;
+    if (preserve && result.revision !== revision) stale = true;
+    if (!preserve) { revision = result.revision; fill(result.settings); }
+    render();
+    const notes = result.notes_sync || {}, failed = Boolean(notes.error) || notes.state === 'error';
+    status.textContent = failed ? 'Sync needs attention. Saved CRM settings are unchanged.' : notes.state === 'syncing' ? 'Sync in progress.' : notes.state === 'synced' && stamp(notes.last_success_at) && notes.last_success_at !== previousSuccess ? 'Synced to Mickey’s Notes. Complete and move tasks there.' : 'Notes sync request finished. Review the saved status above.';
+    if (dirty) status.textContent += ' New settings edits are still unsaved.';
+    return !failed;
+   } catch (failure) { if (!destroyed) { setError(failure.message); status.textContent = 'Could not confirm the Notes sync. Refresh to check its status before trying again.'; } return false; }
+   finally { if (!destroyed) { busy = false; buttons(); } }
+  }
+  selectPeriod(period); buttons();
+  return {load,save,sync,destroy() { destroyed = true; ++loadTicket; }};
+ }
+ function bind(document = root.document) {
+  const host = document?.querySelector('#vision-priorities'); if (!host) return null;
+  if (bindings.has(host)) return bindings.get(host);
+  const ui = create({document,host}); bindings.set(host,ui); ui.load();
+  root.addEventListener?.('hashchange', () => { if (root.location?.hash === '#vision') ui.load(); });
+  return ui;
+ }
+ return Object.freeze({create,bind,requestJSON,PERIODS});
+});

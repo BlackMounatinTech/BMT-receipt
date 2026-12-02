@@ -1,0 +1,34 @@
+#vision-priorities{color:#2b4434}
+#vision-priorities [hidden]{display:none!important}
+#vision-priorities .priorities-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}
+#vision-priorities h2{margin:0 0 8px;font-size:22px;line-height:1.35}
+#vision-priorities .priorities-goal{margin:0;font-size:15px;color:#42654c;font-weight:550}
+#vision-priorities .priorities-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#vision-priorities button,#vision-priorities input{min-height:44px;font:inherit}
+#vision-priorities button{border:1px solid #bacab1;border-radius:7px;background:#fff;color:#315a40;padding:8px 13px;cursor:pointer}
+#vision-priorities button.primary,#vision-priorities [aria-selected=true]{background:#315f46;border-color:#315f46;color:#fff}
+#vision-priorities button:disabled{opacity:.55;cursor:default}
+#vision-priorities button:focus-visible,#vision-priorities input:focus-visible,#vision-priorities a:focus-visible,#vision-priorities summary:focus-visible{outline:2px solid #769967;outline-offset:3px}
+#vision-priorities .priorities-hint,#vision-priorities .priorities-schedule,#vision-priorities .priorities-status{font-size:12px;line-height:1.65;color:#687c60;margin:10px 0}
+#vision-priorities .priorities-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+#vision-priorities .priorities-metric{min-width:0;padding:14px 16px;background:#f5f8f0;border:1px solid #dbe5d3;border-radius:9px}
+#vision-priorities .priorities-metric h3{font-size:12px;font-weight:550;margin:0 0 7px;color:#687c60}
+#vision-priorities .priorities-metric strong{display:block;font-size:18px;line-height:1.4;color:#315f46;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#vision-priorities .priorities-metric span{display:block;font-size:12px;line-height:1.6;margin-top:4px;font-variant-numeric:tabular-nums}
+#vision-priorities .priorities-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 12px}
+#vision-priorities .priorities-tabs button{font-size:13px}
+#vision-priorities .priorities-panel{padding:14px 17px;border:1px solid #dbe5d3;border-radius:9px;background:#fff}
+#vision-priorities .priorities-panel h3{font-size:13px;margin:0 0 8px;color:#62785a}
+#vision-priorities .priorities-panel ol{margin:0;padding-left:21px}
+#vision-priorities .priorities-panel li{font-size:14px;line-height:1.7;padding:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#vision-priorities .priorities-empty{list-style:none;margin-left:-20px;color:#75826a}
+#vision-priorities .priorities-notes-link{display:inline-block;margin:12px 0 4px;font-size:13px;color:#315f46;text-decoration:underline;text-underline-offset:3px}
+#vision-priorities .priorities-error{color:#944631;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+#vision-priorities .priorities-settings{border-top:1px solid #e0e7d9;margin-top:17px;padding-top:14px}
+#vision-priorities .priorities-settings summary{font-size:13px;color:#42654c;cursor:pointer}
+#vision-priorities .priorities-enabled{display:flex;align-items:center;gap:9px;margin:18px 0;font-size:13px;line-height:1.55}
+#vision-priorities .priorities-enabled input{width:18px;min-height:18px;margin:0;flex-shrink:0}
+#vision-priorities .priorities-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}
+#vision-priorities .priorities-fields label{font-size:12px;line-height:1.5;color:#62785a;min-width:0}
+#vision-priorities .priorities-fields input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px 10px;border:1px solid #c8d5be;border-radius:6px;background:#fff;color:#2b4434;font-size:14px}
+@media(max-width:700px){#vision-priorities .priorities-heading{flex-direction:column;gap:12px}#vision-priorities .priorities-metrics,#vision-priorities .priorities-fields{grid-template-columns:minmax(0,1fr)}#vision-priorities .priorities-metric{padding:12px 14px}#vision-priorities .priorities-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#vision-priorities .priorities-tabs button{width:100%}#vision-priorities .priorities-actions button{flex-grow:1}#vision-priorities h2{font-size:21px}}
