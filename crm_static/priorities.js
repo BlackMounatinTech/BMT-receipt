@@ -57,12 +57,12 @@
   const fields = {}, tabs = {}, cards = {};
   function el(tag, text, cls) { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; }
   function button(text, action, cls) { const node = el('button', text, cls); node.type = 'button'; node.onclick = action; return node; }
-  const header = el('div', undefined, 'priorities-heading'), heading = el('div'), title = el('h2', 'Goal tracker & four goals'); title.id = 'priorities-title';
-  const goal = el('p', 'Loading your goal…', 'priorities-goal'); goal.id = 'priorities-goal'; heading.append(title, goal);
+  const header = el('div', undefined, 'priorities-heading'), heading = el('div'), title = el('h2', 'Call targets'); title.id = 'priorities-title';
+  const goal = el('p', 'Loading your goal…', 'priorities-goal'); goal.id = 'priorities-goal'; heading.append(title);
   const actions = el('div', undefined, 'priorities-actions');
   const refreshButton = button('Refresh', () => load()), syncButton = button('Sync now', () => sync(), 'primary');
   refreshButton.id = 'priorities-refresh'; syncButton.id = 'priorities-sync'; actions.append(refreshButton, syncButton); header.append(heading, actions);
-  const intro = el('p', 'Four goals for each period: Min and Max levels for Calling and Other priority. Automatic sync adds them to Mickey’s Notes; complete and move tasks there. Client count uses confirmed first payments recorded in the CRM.', 'priorities-hint');
+  const intro = el('p', 'Choose one option for the day. You only need to complete one.', 'priorities-hint'); intro.id = 'priorities-instruction';
   const cadence = el('p', 'Today/Tomorrow update daily; week goals weekly; month goals monthly.', 'priorities-hint');
   const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
   const metrics = el('div', undefined, 'priorities-metrics');
@@ -72,10 +72,11 @@
   }
   const navigation = el('div', undefined, 'priorities-tabs'); navigation.setAttribute('role','tablist'); navigation.setAttribute('aria-label','Priority period');
   const tasksPanel = el('div', undefined, 'priorities-panel'); tasksPanel.id = 'priorities-tasks'; tasksPanel.setAttribute('role','tabpanel');
-  const tasksHeading = el('h3'), levelHint = el('p', 'Choose one level for each priority. The max includes the min.', 'priorities-level-hint');
+  const tasksHeading = el('h3');
   const scopeHint = el('p', 'Shared team target: these call totals are for the team, not one person.', 'priorities-scope'); scopeHint.id = 'priorities-scope'; scopeHint.hidden = true;
   const planState = el('p','','priorities-plan-state'); planState.id = 'priorities-plan-state'; planState.hidden = true;
-  const taskList = el('div',undefined,'priorities-pairs'), workload = el('p', '', 'priorities-hint'); taskList.id = 'priorities-goals'; workload.id = 'priorities-workload'; tasksPanel.append(tasksHeading, planState, levelHint, scopeHint, taskList, workload);
+  const taskList = el('div',undefined,'priorities-options'), workload = el('p', '', 'priorities-hint'); taskList.id = 'priorities-goals'; taskList.setAttribute('role','list'); workload.id = 'priorities-workload';
+  const meetings = el('p','','priorities-meetings'); meetings.id = 'priorities-meetings'; meetings.hidden = true; tasksPanel.append(tasksHeading,taskList,meetings);
   for (const [key, label] of Object.entries(PERIODS)) {
    const tab = button(label, () => selectPeriod(key)); tab.id = 'priorities-tab-' + key; tab.dataset.priorityPeriod = key;
    tab.setAttribute('role','tab'); tab.setAttribute('aria-controls', tasksPanel.id);
@@ -88,7 +89,7 @@
    };
    tabs[key] = tab; navigation.append(tab);
   }
-  const notesLink = el('a', 'Open Today in Mickey’s Notes'); notesLink.className = 'priorities-notes-link'; notesLink.href = NOTES; notesLink.target = '_blank'; notesLink.rel = 'noopener noreferrer';
+  const notesLink = el('a', 'Choose one in Mickey’s Notes'); notesLink.className = 'priorities-notes-link'; notesLink.href = NOTES; notesLink.target = '_blank'; notesLink.rel = 'noopener noreferrer';
   const schedule = el('p', 'Loading automatic sync status…', 'priorities-schedule'); schedule.id = 'priorities-schedule'; schedule.setAttribute('role','status');
   const syncState = el('p', '', 'priorities-hint'); syncState.id = 'priorities-notes-state';
   const error = el('p', '', 'priorities-error'); error.id = 'priorities-error'; error.hidden = true; error.setAttribute('role','alert');
@@ -100,7 +101,9 @@
   annualIntro.textContent += ' Monthly funnel figures belong to each paid-client cohort. The weekly workbook schedules upstream calling one week earlier and shows extra founder prospecting separately; extra calls do not create automatic sales.';
   const download = el('a', 'Download the weekly roadmap and cash model'); download.href='/crm-assets/downloads/BMT-Exit-Roadmap.xlsx'; download.className='priorities-notes-link';
   annual.append(annualTitle, annualIntro, fundingNote, annualCards, download);
-  const details = el('details', undefined, 'priorities-settings'); details.append(el('summary','Edit goal, schedule and focus'));
+  const planning = el('details',undefined,'priorities-planning'); planning.id = 'priorities-planning'; planning.open = false;
+  planning.append(el('summary','Planning details'),goal,el('p','Client count uses confirmed first payments recorded in the CRM.','priorities-hint'),metrics,assumptions,planState,scopeHint,workload,annual);
+  const details = el('details', undefined, 'priorities-settings'); details.append(el('summary','Goal, availability and sync settings'));
   const form = el('form'); form.id = 'priorities-settings-form';
   const enabledLabel = el('label', undefined, 'priorities-enabled'), enabled = el('input'); enabled.type = 'checkbox'; enabled.id = 'priorities-enabled'; enabled.name = 'enabled'; fields.enabled = enabled;
   enabledLabel.append(enabled, el('span','Automatically sync daily priorities to Mickey’s Notes')); form.append(enabledLabel);
@@ -118,13 +121,10 @@
   field('target_date','Manual target date','date',{required:true}); field('push_time','Daily sync · Vancouver time','time',{required:true});
   field('daily_min_calls','Daily calling Min','number',{min:'1',max:'100000',step:'1',required:true});
   field('daily_max_calls','Daily calling Max','number',{min:'1',max:'100000',step:'1',required:true});
-  for (const [key,label] of [['daily_focus','Optional daily priority'],['weekly_focus','Optional weekly priority'],['monthly_focus','Optional monthly priority']]) {
-   field(key,label,'text',{maxLength:160,placeholder:'Leave blank for the generated priority'});
-  }
-  form.append(grid, el('p','Vision selects the current milestone automatically. Turn it off to use the saved manual goal and date. Daily call levels start at Min 150 and Max 500; milestone pace may raise them. The max includes the min. Focus is optional and limited to 160 characters. Sync now applies saved priorities to Notes.', 'priorities-hint'));
+  form.append(grid, el('p','Vision and availability settings remain part of the planning model. The default call options are 150, 225 and 300 calls. Choose your option and complete the one goal in Mickey’s Notes.', 'priorities-hint'));
   const formActions = el('div', undefined, 'priorities-actions'), saveButton = el('button','Save settings','primary'); saveButton.type = 'submit'; saveButton.id = 'priorities-save';
   const reloadButton = button('Discard draft & load saved settings', () => load({replaceSettings:true})); reloadButton.id = 'priorities-reload'; formActions.append(saveButton,reloadButton); form.append(formActions); details.append(form);
-  host.replaceChildren(header,intro,cadence,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details,annual);
+  host.replaceChildren(header,intro,navigation,tasksPanel,notesLink,cadence,schedule,syncState,error,status,details,planning);
 
   function setError(message) { error.textContent = message || ''; error.hidden = !message; }
   function buttons() {
@@ -136,11 +136,12 @@
   function fill(settings) {
    fields.enabled.checked = settings.enabled === true;
    fields.follow_vision.checked = settings.follow_vision !== false;
-   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? ({day_hours:10,availability_date:'2026-12-03',availability_hours:14,daily_min_calls:150,daily_max_calls:500}[key] ?? '') : String(settings[key]);
+   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? ({day_hours:10,availability_date:'2026-12-03',availability_hours:14,daily_min_calls:150,daily_max_calls:300}[key] ?? '') : String(settings[key]);
   }
   function currentSettings() {
    return {enabled:fields.enabled.checked, follow_vision:fields.follow_vision.checked, target_clients:Number(fields.target_clients.value), target_date:fields.target_date.value,
-    daily_min_calls:Number(fields.daily_min_calls.value), daily_max_calls:Number(fields.daily_max_calls.value), day_hours:Number(fields.day_hours.value), availability_date:fields.availability_date.value, availability_hours:Number(fields.availability_hours.value), push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
+    daily_min_calls:Number(fields.daily_min_calls.value), daily_max_calls:Number(fields.daily_max_calls.value), day_hours:Number(fields.day_hours.value), availability_date:fields.availability_date.value, availability_hours:Number(fields.availability_hours.value), push_time:fields.push_time.value,
+    daily_focus:data.settings.daily_focus ?? '', weekly_focus:data.settings.weekly_focus ?? '', monthly_focus:data.settings.monthly_focus ?? ''};
   }
   function markDirty(key) { if (['target_clients','target_date'].includes(key)) fields.follow_vision.checked = false; dirty = true; edits++; status.textContent = stale ? 'Your settings draft is kept. Load saved settings before saving again.' : 'Unsaved settings. Save before syncing.'; buttons(); }
   for (const [key,input] of Object.entries(fields)) { if (['enabled','follow_vision'].includes(key)) input.onchange = () => markDirty(key); else input.oninput = () => markDirty(key); }
@@ -149,7 +150,8 @@
    period = key;
    for (const [name,tab] of Object.entries(tabs)) { tab.setAttribute('aria-selected',String(name === key)); tab.tabIndex = name === key ? 0 : -1; }
    tasksPanel.setAttribute('aria-labelledby',tabs[key].id);
-   tasksHeading.textContent = PERIODS[key] + ' · four goals'; taskList.replaceChildren(); workload.textContent = '';
+   tasksHeading.textContent = PERIODS[key] + ' · calling goal'; taskList.replaceChildren(); workload.textContent = '';
+   intro.textContent = 'Choose one option for ' + (['today','tomorrow'].includes(key) ? 'the day' : 'this period') + '. You only need to complete one.';
    const values = data?.periods?.[key] || {}, budget = values.workload;
    const planTimes = [];
    if (stamp(values.generated_at)) planTimes.push('Plan generated: ' + stamp(values.generated_at));
@@ -157,22 +159,29 @@
    planState.textContent = planTimes.join(' · '); planState.hidden = !planTimes.length;
    scopeHint.hidden = (values.operating_scope || data?.operating_scope || data?.metrics?.operating_scope) !== 'team';
    if (budget) {
-    const parts = [['calling_hours','calling'],['meetings_hours','scheduled meetings'],['follow_up_hours','follow-up'],['onboarding_hours','delivery'],['prep_hours','preparation'],['review_hours','review / hiring'],['break_hours','breaks']].filter(([field]) => typeof budget[field] === 'number').map(([field,label]) => budget[field] + 'h ' + label);
+    const parts = [['calling_hours','calling'],['meetings_hours','scheduled meetings'],['follow_up_hours','follow-up'],['onboarding_hours','delivery'],['prep_hours','preparation'],['review_hours','review / hiring'],['break_hours','breaks']].filter(([field]) => typeof budget[field] === 'number' && (field !== 'meetings_hours' || values.upcoming_sales_calls > 0)).map(([field,label]) => budget[field] + 'h ' + label);
     workload.textContent = budget.available_hours + ' hours available: ' + parts.join(' · ') + '. ';
    }
-   if (typeof values.expected_bookings === 'number') workload.textContent += 'At the assumed rates, ' + number(values.target_calls) + ' dials create about ' + values.expected_bookings.toFixed(1) + ' bookings, ' + values.expected_held.toFixed(1) + ' eventual held meetings and ' + values.expected_wins.toFixed(1) + ' eventual paid deals. Meetings and wins occur later; these are pipeline expectations.';
-   if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
-   const tasks = Array.isArray(values.tasks) ? values.tasks : [];
-   for (const [heading,minimum,maximum] of [['Calling','main','main_max'],['Other priority','support','support_max']]) {
-    const pair = el('section',undefined,'priorities-pair'), levels = el('div',undefined,'priorities-levels'); pair.dataset.priorityPair = minimum; pair.append(el('h4',heading));
-    for (const [taskKey,label] of [[minimum,'Min'],[maximum,'Max']]) {
-     const card = el('div',undefined,'priorities-level'), task = tasks.find(item => item?.key === taskKey && typeof item.text === 'string' && item.text.trim());
-     card.dataset.priorityGoal = taskKey; card.append(el('h5',label),el('p',task ? task.text : data ? label + ' priority not available yet.' : 'Goals will appear after loading.', task ? undefined : 'priorities-empty')); levels.append(card);
-    }
-    pair.append(levels); taskList.append(pair);
+   if (typeof values.expected_bookings === 'number') {
+    const outcomes = [values.expected_bookings.toFixed(1) + ' bookings'];
+    if (typeof values.expected_held === 'number') outcomes.push(values.expected_held.toFixed(1) + ' eventual held meetings');
+    if (typeof values.expected_wins === 'number') outcomes.push(values.expected_wins.toFixed(1) + ' eventual paid deals');
+    workload.textContent += 'At the assumed rates, ' + number(values.target_calls) + ' dials create about ' + outcomes.join(', ') + '. Meetings and wins occur later; these are pipeline expectations.';
    }
+   if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
+   const tasks = Array.isArray(values.tasks) ? values.tasks : [], callGoal = tasks.find(task => task?.key === 'call_goal');
+   if (callGoal) taskList.dataset.priorityGoal = 'call_goal'; else delete taskList.dataset.priorityGoal;
+   const options = Array.isArray(callGoal?.options) ? callGoal.options : [];
+   for (const key of ['minimum','standard','maximum']) {
+    const option = options.find(item => item?.key === key && typeof item.text === 'string' && item.text.trim());
+    if (!option) continue;
+    const row = el('div',option.text,'priorities-option'); row.dataset.priorityOption = key; row.setAttribute('role','listitem'); taskList.append(row);
+   }
+   if (!taskList.children.length) taskList.append(el('p',data ? 'No call options available yet. Refresh to load the saved goal.' : 'Call options will appear after loading.','priorities-empty'));
+   meetings.hidden = !(typeof values.upcoming_sales_calls === 'number' && values.upcoming_sales_calls > 0);
+   meetings.textContent = meetings.hidden ? '' : number(values.upcoming_sales_calls) + ' upcoming sales meeting' + (values.upcoming_sales_calls === 1 ? '' : 's') + ' in this period.';
    notesLink.href = NOTES + ({today:'',tomorrow:'tomorrow',week:'lists/week',month:'lists/month'}[key]);
-   notesLink.textContent = 'Open ' + PERIODS[key] + ' in Mickey’s Notes';
+   notesLink.textContent = 'Choose one in Mickey’s Notes'; notesLink.setAttribute('aria-label','Choose one ' + PERIODS[key] + ' calling option in Mickey’s Notes');
   }
   function render() {
    if (!data) return;
