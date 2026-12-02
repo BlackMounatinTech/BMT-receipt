@@ -100,7 +100,7 @@
     const document = svg.ownerDocument;
     const measured = svg.getBoundingClientRect ? svg.getBoundingClientRect().width : 0;
     const width = Math.max(280, measured || 700), height = 300;
-    const left = width < 440 ? 46 : 58, right = 20, top = 30, bottom = 50;
+    const left = width < 440 ? 46 : 58, right = 20, top = 44, bottom = 50;
     const plotWidth = width - left - right, plotHeight = height - top - bottom;
     const highest = Math.max(10, ...result.months.map(point => point.clients));
     const unit = Math.pow(10, Math.floor(Math.log10(highest)));
