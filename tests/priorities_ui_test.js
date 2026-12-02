@@ -27,8 +27,8 @@ function dom() {
   querySelector:selector => selector === '#vision-priorities' ? host : selector === 'meta[name=csrf]' ? {content:'test-csrf'} : all(host).find(node => '#' + node.id === selector) || null};
  return {host,document,events};
 }
-const fixture = () => ({revision:4,settings:{enabled:true,follow_vision:true,target_clients:25,target_date:'2027-01-31',push_time:'04:45',daily_focus:'',weekly_focus:'',monthly_focus:''},
- metrics:{paying_clients:2,remaining_clients:23},periods:Object.fromEntries(['today','tomorrow','week','month'].map((key,index) => [key,{label:key,target_calls:100 * (index + 1),actual_calls:12,target_bookings:5,actual_bookings:1,tasks:[{key:'main',text:key + ' first major action'},{key:'focus',text:key + ' second action'},{key:'extra',text:'Do not display a third action'}]}])),
+const fixture = () => ({revision:4,settings:{enabled:true,follow_vision:true,target_clients:25,target_date:'2027-01-31',push_time:'04:45',daily_min_calls:150,daily_max_calls:500,daily_focus:'',weekly_focus:'',monthly_focus:''},
+ metrics:{paying_clients:2,remaining_clients:23},periods:Object.fromEntries(['today','tomorrow','week','month'].map((key,index) => [key,{label:key,target_calls:100 * (index + 1),actual_calls:12,target_bookings:5,actual_bookings:1,min_calls:150 * (index + 1),max_calls:500 * (index + 1),min_bookings:8,max_bookings:25,tasks:[{key:'main',text:'BMT: MIN ' + key + ' calling'},{key:'main_max',text:'BMT: MAX ' + key + ' calling'},{key:'support',text:'BMT: MIN ' + key + ' other'},{key:'support_max',text:'BMT: MAX ' + key + ' other'},{key:'extra',text:'Do not display an unrelated fifth goal'}]}])),
  notes_sync:{state:'ready',last_success_at:null,error:null,next_run_at:'2026-12-03T11:45:00Z'}});
 function harness(handler) {
  const nodes = dom(), calls = [], server = {data:fixture()};
@@ -47,28 +47,81 @@ function harness(handler) {
 }
 function type(input,value) { input.value = value; input.oninput(); }
 const countPosts = (h,path) => h.calls.filter(call => call.path === path && call.options.method === 'POST').length;
+const goalCards = h => all(h.get('priorities-goals')).filter(node => node.dataset.priorityGoal);
+const goalCard = (h,key) => goalCards(h).find(node => node.dataset.priorityGoal === key);
 
 (async () => {
- await test('initial load shows saved goal, zero-safe metrics, daily schedule and at most two priorities', async () => {
+ await test('initial load shows four goals in two paired priorities, min/max metrics and the daily schedule', async () => {
   const h = harness(); assert.equal(h.get('priorities-sync').disabled,true); assert.equal(h.get('priorities-enabled').disabled,true);
   assert.equal(await h.ui.load(),true);
   assert.match(h.get('priorities-goal').textContent,/2 of 25 paying clients.*Jan 31, 2027/);
-  assert.match(h.host.textContent,/12 \/ 100 calls/); assert.match(h.host.textContent,/1 bookings recorded · 5 planned/);
+  assert.match(h.host.textContent,/Calls: 12 · Min 150 · Max 500/); assert.match(h.host.textContent,/Bookings: 1 recorded · Min 8 · Max 25 expected/);
   assert.match(h.get('priorities-schedule').textContent,/4:45 a.m. Vancouver/);
-  assert.equal(h.get('priorities-tasks').children[1].children.length,2);
-  assert.doesNotMatch(h.get('priorities-tasks').textContent,/third action/);
+  assert.equal(h.get('priorities-goals').children.length,2);
+  assert.deepEqual(goalCards(h).map(node => node.dataset.priorityGoal),['main','main_max','support','support_max']);
+  assert.match(goalCard(h,'main').textContent,/MinBMT: MIN today calling/);
+  assert.match(goalCard(h,'main_max').textContent,/MaxBMT: MAX today calling/);
+  assert.match(goalCard(h,'support').textContent,/MinBMT: MIN today other/);
+  assert.match(goalCard(h,'support_max').textContent,/MaxBMT: MAX today other/);
+  assert.match(h.get('priorities-tasks').textContent,/Choose one level for each priority\. The max includes the min\./);
+  assert.match(h.host.textContent,/Today\/Tomorrow update daily; week goals weekly; month goals monthly\./);
+  assert.doesNotMatch(h.get('priorities-tasks').textContent,/fifth goal/);
   assert.equal(h.calls.length,1); assert.equal(h.calls[0].path,'/api/priorities');
   assert(!all(h.host).some(node => node.type === 'checkbox' && !['enabled','follow_vision'].includes(node.name)));
  });
  await test('period tabs switch local content and Notes destinations with accessible keyboard navigation', async () => {
   const h = harness(); await h.ui.load(); h.get('priorities-tab-week').onclick();
-  assert.match(h.get('priorities-tasks').textContent,/week first major action/);
+  assert.match(h.get('priorities-tasks').textContent,/BMT: MIN week calling/);
+  assert.equal(goalCards(h).length,4);
   const link = all(h.host).find(node => node.className === 'priorities-notes-link'); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/lists/week');
   assert.equal(h.get('priorities-tab-week').getAttribute('aria-selected'),'true');
   let prevented = false; h.get('priorities-tab-week').onkeydown({key:'ArrowRight',preventDefault(){ prevented = true; }});
   assert(prevented); assert.equal(h.get('priorities-tab-month').focused,true); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/lists/month');
   h.get('priorities-tab-tomorrow').onclick(); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/tomorrow');
   assert.equal(h.calls.length,1);
+ });
+ await test('pairing uses stable task keys rather than response order or optional metadata', async () => {
+  const h = harness(); h.server.data.periods.today.tasks = [
+   {key:'support_max',text:'BMT: MAX delivery practice',tier:'max',priority:'other'},
+   {key:'main_max',text:'BMT: MAX 500 calls'},
+   {key:'support',text:'BMT: MIN 20 minutes practice'},
+   {key:'main',text:'BMT: MIN 150 calls'}
+  ];
+  await h.ui.load();
+  assert.match(goalCard(h,'main').textContent,/150 calls/); assert.match(goalCard(h,'main_max').textContent,/500 calls/);
+  assert.match(goalCard(h,'support').textContent,/20 minutes/); assert.match(goalCard(h,'support_max').textContent,/delivery practice/);
+  assert.doesNotMatch(h.get('priorities-tasks').textContent,/650 calls|150 \+ 500/);
+ });
+ await test('legacy min aliases and missing max goals remain explicit rather than fabricated', async () => {
+  const h = harness(), today = h.server.data.periods.today;
+  for (const key of ['min_calls','max_calls','min_bookings','max_bookings']) delete today[key];
+  today.tasks = today.tasks.filter(task => ['main','support'].includes(task.key));
+  delete h.server.data.settings.daily_min_calls; delete h.server.data.settings.daily_max_calls;
+  await h.ui.load(); assert.match(h.host.textContent,/Calls: 12 · Min 100 · Max —/); assert.match(h.host.textContent,/Bookings: 1 recorded · Min 5 · Max — expected/);
+  assert.match(goalCard(h,'main_max').textContent,/Max priority not available yet/); assert.match(goalCard(h,'support_max').textContent,/Max priority not available yet/);
+  assert.equal(h.get('priorities-daily-min-calls').value,150); assert.equal(h.get('priorities-daily-max-calls').value,500);
+ });
+ await test('expected min/max bookings retain fractions and are distinct from recorded bookings', async () => {
+  const h = harness(); Object.assign(h.server.data.periods.today,{min_bookings:7.5,max_bookings:25}); await h.ui.load();
+  const today = all(h.host).find(node => node.dataset.priorityMetric === 'today');
+  assert.match(today.textContent,/Bookings: 1 recorded · Min 7.5 · Max 25 expected/);
+ });
+ await test('selected-period plan timestamps are compact, conditional and never borrowed from a fresh GET', async () => {
+  const h = harness(); h.server.data.generated_at = '2026-12-03T14:00:00Z';
+  Object.assign(h.server.data.periods.today,{generated_at:'2026-12-02T11:45:00Z',next_refresh_at:'2026-12-03T11:45:00Z'});
+  Object.assign(h.server.data.periods.week,{generated_at:'2026-11-30T11:45:00Z',next_refresh_at:'2026-12-07T11:45:00Z'});
+  await h.ui.load(); assert.equal(h.get('priorities-plan-state').hidden,false);
+  assert.match(h.get('priorities-plan-state').textContent,/Plan generated: Dec 2.*4:45 AM Vancouver.*Next refresh: Dec 3/);
+  h.get('priorities-tab-week').onclick(); assert.match(h.get('priorities-plan-state').textContent,/Plan generated: Nov 30.*Next refresh: Dec 7/);
+  h.get('priorities-tab-month').onclick(); assert.equal(h.get('priorities-plan-state').hidden,true); assert.equal(h.get('priorities-plan-state').textContent,'');
+ });
+ await test('team scope is labelled as shared while an explicitly individual period is not', async () => {
+  const h = harness(); Object.assign(h.server.data.periods.today,{operating_scope:'team',min_calls:5000,max_calls:7000});
+  h.server.data.periods.week.operating_scope = 'individual';
+  await h.ui.load(); assert.equal(h.get('priorities-scope').hidden,false); assert.match(h.get('priorities-scope').textContent,/team, not one person/);
+  const today = all(h.host).find(node => node.dataset.priorityMetric === 'today'); assert.match(today.textContent,/shared team target/);
+  h.get('priorities-tab-week').onclick(); assert.equal(h.get('priorities-scope').hidden,true);
+  const week = all(h.host).find(node => node.dataset.priorityMetric === 'week'); assert.doesNotMatch(week.children[0].textContent,/shared team/);
  });
  await test('full monthly roadmap and downstream pipeline expectations render without collapsing into a daily close promise', async () => {
   const h=harness();h.server.data.roadmap={months:[{label:'May 2027',target_clients:500,gross_new_clients:182,dials:16200,bookings:810,held:607,hires:['Hire delivery leadership before capacity is exceeded.'],staffing:{sales_callers:5,client_success:.25},financial:{execution_dials:16412,payroll:482310,cash_collected:1457378,operating_cash_out:912913,net_after_owner:539466,new_paid_hires:'Media buyer +5.75'}}]};
@@ -83,8 +136,23 @@ const countPosts = (h,path) => h.calls.filter(call => call.path === path && call
   h.get('priorities-enabled').checked = false; h.get('priorities-enabled').onchange();
   assert.equal(h.get('priorities-sync').disabled,true); assert.equal(await h.ui.save(),true);
   const payload = JSON.parse(h.calls[1].options.body); assert.equal(payload.revision,4); assert.equal(payload.settings.enabled,false); assert.equal(payload.settings.target_clients,30); assert.equal(payload.settings.daily_focus,'Practise one sales conversation');
+  assert.equal(payload.settings.daily_min_calls,150); assert.equal(payload.settings.daily_max_calls,500);
   assert.match(h.get('priorities-schedule').textContent,/paused/); assert.match(h.get('priorities-goal').textContent,/2 of 30/);
   assert.equal(countPosts(h,'/api/priorities/sync'),0); assert.equal(h.get('priorities-save').disabled,true);
+ });
+ await test('daily min/max settings persist as integers and preserve existing availability settings', async () => {
+  const h = harness(); await h.ui.load(); type(h.get('priorities-daily-min-calls'),'200'); type(h.get('priorities-daily-max-calls'),'650');
+  type(h.get('priorities-day-hours'),'12'); type(h.get('priorities-availability-hours'),'14'); await h.ui.save();
+  const settings = JSON.parse(h.calls.at(-1).options.body).settings;
+  assert.equal(settings.daily_min_calls,200); assert.equal(settings.daily_max_calls,650); assert.equal(settings.day_hours,12); assert.equal(settings.availability_hours,14);
+  assert.equal(h.get('priorities-daily-min-calls').value,'200'); assert.equal(h.get('priorities-daily-max-calls').value,'650');
+ });
+ await test('invalid daily min/max numbers never post, including a max below min', async () => {
+  for (const [min,max] of [['0','500'],['150','149'],['1.5','500'],['150','100001'],['','500']]) {
+   const h = harness(); await h.ui.load(); type(h.get('priorities-daily-min-calls'),min); type(h.get('priorities-daily-max-calls'),max);
+   assert.equal(await h.ui.save(),false); assert.equal(countPosts(h,'/api/priorities/settings'),0); assert.match(h.get('priorities-error').textContent,/whole daily call levels/);
+  }
+  const h = harness(); await h.ui.load(); type(h.get('priorities-daily-min-calls'),'500'); assert.equal(await h.ui.save(),true);
  });
  await test('effective Vision milestones drive the displayed goal while manual values remain preserved', async () => {
   const h = harness(); h.server.data.effective_goal = {target_clients:40,target_date:'2027-02-28',label:'February 2027'};
@@ -113,9 +181,10 @@ const countPosts = (h,path) => h.calls.filter(call => call.path === path && call
   assert.equal(countPosts(h,'/api/priorities/settings'),0);
  });
  await test('newer server settings never overwrite a dirty draft or silently adopt its revision', async () => {
-  const h = harness(); await h.ui.load(); type(h.get('priorities-daily-focus'),'My local draft');
+  const h = harness(); await h.ui.load(); type(h.get('priorities-daily-focus'),'My local draft'); type(h.get('priorities-daily-min-calls'),'225'); type(h.get('priorities-daily-max-calls'),'700');
   h.server.data.revision = 8; h.server.data.settings.daily_focus = 'Other tab saved this'; await h.ui.load();
   assert.equal(h.get('priorities-daily-focus').value,'My local draft'); assert.equal(h.get('priorities-save').disabled,true);
+  assert.equal(h.get('priorities-daily-min-calls').value,'225'); assert.equal(h.get('priorities-daily-max-calls').value,'700');
   assert.match(h.get('priorities-state').textContent,/changed elsewhere/); assert.equal(await h.ui.save(),false);
   assert.equal(countPosts(h,'/api/priorities/settings'),0);
   await h.ui.load({replaceSettings:true}); assert.equal(h.get('priorities-daily-focus').value,'Other tab saved this');
@@ -184,7 +253,7 @@ const countPosts = (h,path) => h.calls.filter(call => call.path === path && call
   const payload = '<img src=x onerror="steal()">'; const h = harness();
   h.server.data.metrics.paying_clients = 0; h.server.data.periods.today.actual_calls = 0; delete h.server.data.periods.week.actual_calls;
   h.server.data.periods.today.tasks[0].text = payload; h.server.data.notes_sync.error = payload; h.server.data.settings.daily_focus = payload;
-  await h.ui.load(); assert.match(h.get('priorities-goal').textContent,/0 of 25/); assert.match(h.host.textContent,/0 \/ 100 calls/); assert.match(h.host.textContent,/— \/ 300 calls/);
+  await h.ui.load(); assert.match(h.get('priorities-goal').textContent,/0 of 25/); assert.match(h.host.textContent,/Calls: 0 · Min 150 · Max 500/); assert.match(h.host.textContent,/Calls: — · Min 450 · Max 1,500/);
   assert(h.get('priorities-tasks').textContent.includes(payload)); assert.equal(h.get('priorities-daily-focus').value,payload);
   assert(!all(h.host).some(node => ['IMG','SCRIPT'].includes(node.tagName)));
  });
