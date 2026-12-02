@@ -53,7 +53,7 @@ const countPosts = (h,path) => h.calls.filter(call => call.path === path && call
   const h = harness(); assert.equal(h.get('priorities-sync').disabled,true); assert.equal(h.get('priorities-enabled').disabled,true);
   assert.equal(await h.ui.load(),true);
   assert.match(h.get('priorities-goal').textContent,/2 of 25 paying clients.*Jan 31, 2027/);
-  assert.match(h.host.textContent,/12 \/ 100 calls/); assert.match(h.host.textContent,/1 \/ 5 bookings/);
+  assert.match(h.host.textContent,/12 \/ 100 calls/); assert.match(h.host.textContent,/1 bookings recorded · 5 planned/);
   assert.match(h.get('priorities-schedule').textContent,/4:45 a.m. Vancouver/);
   assert.equal(h.get('priorities-tasks').children[1].children.length,2);
   assert.doesNotMatch(h.get('priorities-tasks').textContent,/third action/);
@@ -69,6 +69,14 @@ const countPosts = (h,path) => h.calls.filter(call => call.path === path && call
   assert(prevented); assert.equal(h.get('priorities-tab-month').focused,true); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/lists/month');
   h.get('priorities-tab-tomorrow').onclick(); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/tomorrow');
   assert.equal(h.calls.length,1);
+ });
+ await test('full monthly roadmap and downstream pipeline expectations render without collapsing into a daily close promise', async () => {
+  const h=harness();h.server.data.roadmap={months:[{label:'May 2027',target_clients:500,gross_new_clients:182,dials:16200,bookings:810,held:607,hires:['Hire delivery leadership before capacity is exceeded.'],staffing:{sales_callers:5,client_success:.25},financial:{execution_dials:16412,payroll:482310,cash_collected:1457378,operating_cash_out:912913,net_after_owner:539466,new_paid_hires:'Media buyer +5.75'}}]};
+  Object.assign(h.server.data.periods.tomorrow,{target_calls:250,expected_bookings:12.5,expected_held:9.375,expected_wins:2.8125,workload:{available_hours:14,calling_hours:8,meetings_hours:2,follow_up_hours:.75,onboarding_hours:1,prep_hours:.5,review_hours:.5,break_hours:1.25}});
+  await h.ui.load();h.get('priorities-tab-tomorrow').onclick();
+  assert.match(h.get('priorities-annual').textContent,/May 2027/);assert.match(h.get('priorities-annual').textContent,/16,412/);assert.match(h.get('priorities-annual').textContent,/sales callers: 5 FTE/);
+  assert.match(h.get('priorities-annual').textContent,/client success: 0.25 FTE/);assert.match(h.get('priorities-annual').textContent,/\$482,310/);
+  assert.match(h.get('priorities-workload').textContent,/14 hours available/);assert.match(h.get('priorities-workload').textContent,/12.5 bookings/);assert.match(h.get('priorities-workload').textContent,/eventual paid deals/);assert.match(h.get('priorities-workload').textContent,/occur later/);
  });
  await test('settings save sends the exact revision, validated fields and real boolean without auto-syncing', async () => {
   const h = harness(); await h.ui.load(); type(h.get('priorities-target-clients'),'30'); type(h.get('priorities-daily-focus'),'Practise one sales conversation');

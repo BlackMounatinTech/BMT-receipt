@@ -37,6 +37,23 @@ class PriorityRoutesTests(unittest.TestCase):
         self.assertEqual(store.list_leads(), before)
         sender.assert_not_called()
 
+    def test_full_roadmap_and_download_share_the_published_cash_scenario(self):
+        from datetime import datetime, timezone
+        with patch('crm_priorities._now', return_value=datetime(2026, 12, 2, 16, tzinfo=timezone.utc)):
+            data = self.client.get('/api/priorities').json
+        months = data['roadmap']['months']
+        self.assertEqual(len(months), 14)
+        self.assertEqual(months[1]['target_clients'], 25)
+        self.assertEqual(months[10]['target_clients'], 1000)
+        self.assertEqual(months[1]['financial']['execution_dials'], 3120)
+        self.assertEqual(data['periods']['month']['roadmap_target_calls'], 2875)
+        self.assertEqual(data['periods']['tomorrow']['target_calls'], 250)
+        self.assertAlmostEqual(data['roadmap']['financial_metadata']['minimum_opening_cash'], 14001.442636986296)
+        download = self.client.get('/crm-assets/downloads/BMT-Exit-Roadmap.xlsx')
+        self.assertEqual(download.status_code, 200)
+        self.assertTrue(download.data.startswith(b'PK'))
+        self.assertIn('id="vision-roadmap-data"', self.page.text)
+
     def test_settings_require_csrf_and_reject_stale_revisions(self):
         initial = self.client.get('/api/priorities').json
         payload = {'revision': initial['revision'], 'settings': {'daily_focus': 'Find a qualified closer'}}

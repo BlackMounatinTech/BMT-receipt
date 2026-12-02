@@ -2,10 +2,12 @@
 (function () {
   'use strict';
 
-  const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, month: 1, newClients: 25, churn: 2, cac: null});
+  const plan = typeof module === 'object' && module.exports ? require('./roadmap-plan.json') : JSON.parse(document.getElementById('vision-roadmap-data').textContent);
+  const plan2027 = plan.months.filter(row => row.month_start.startsWith('2027-'));
+  const defaults = Object.freeze({clients: 1000, fee: 3000, margin: 30, multiple: 10, month: 1, newClients: plan2027[0].gross_new_clients, churn: 2, cac: null});
   // bookingRate is the share of total dials booked, not the share of answers.
-  const constants = Object.freeze({targetValue: 100000000, answerRate: .5, bookingRate: .05, showRate: .75, closeRate: .3, workDays: 22, dialsPerCallerDay: 300, heldCallsPerCloserDay: 5, grossMargin: .6});
-  const rampGross = Object.freeze([25, 10, 20, 30, 40, 60, 80, 100, 125, 150, 200, 300]);
+  const constants = Object.freeze({targetValue: 108000000, answerRate: .5, bookingRate: .05, showRate: .75, closeRate: .3, workDays: 22, dialsPerCallerDay: 200, utilization: .85, heldCallsPerCloserDay: 5, grossMargin: .6});
+  const rampGross = Object.freeze(plan2027.map(row => row.gross_new_clients));
   const rampLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const bounds = Object.freeze({clients: [0, 1000000], fee: [0, 1000000], margin: [0, 100], multiple: [0, 100], month: [1, 12], newClients: [0, 1000000], churn: [0, 100], cac: [0, 1000000000]});
   const fields = Object.freeze({clients: 'vision-clients', fee: 'vision-fee', margin: 'vision-margin', multiple: 'vision-multiple', month: 'vision-month', newClients: 'vision-new', churn: 'vision-churn', cac: 'vision-cac'});
@@ -43,12 +45,12 @@
   function ramp2027(input) {
     const values = normalize(input);
     const months = [];
-    let active = 0, approxAnnualFeeRevenue = 0;
+    let active = plan.months[0].ending_clients, approxAnnualFeeRevenue = 0;
     for (let index = 0; index < rampGross.length; index++) {
       active = active * (1 - values.churn / 100) + rampGross[index];
       const mrr = active * values.fee;
       approxAnnualFeeRevenue += mrr;
-      months.push({month: index + 1, year: 2027, label: rampLabels[index] + ' 2027', grossNew: rampGross[index], clients: active, mrr, annual: mrr * 12});
+      months.push({month: index + 1, year: 2027, label: rampLabels[index] + ' 2027', grossNew: rampGross[index], workDays: plan2027[index].workdays, clients: active, mrr, annual: mrr * 12});
     }
     const ending = months[months.length - 1];
     return {months, endingClients: ending.clients, endingMrr: ending.mrr, endingAnnual: ending.annual,
@@ -66,7 +68,7 @@
     const perClientValue = values.fee * 12 * values.margin / 100 * values.multiple;
     const ramp = ramp2027(values);
     const selected = ramp.months[values.month - 1];
-    const openingClients = values.month === 1 ? 0 : ramp.months[values.month - 2].clients;
+    const openingClients = values.month === 1 ? plan.months[0].ending_clients : ramp.months[values.month - 2].clients;
     const selectedClients = openingClients * (1 - churnRate) + values.newClients;
     const selectedMrr = selectedClients * values.fee;
     const held = Math.ceil(values.newClients / constants.closeRate);
@@ -87,16 +89,16 @@
       input: values, mrr, annual, ebitda, value,
       targetClients: perClientValue > 0 ? Math.ceil(constants.targetValue / perClientValue) : null,
       dials, answered, booked, held,
-      callers: Math.ceil(dials / (constants.workDays * constants.dialsPerCallerDay)),
-      closers: Math.ceil(held / (constants.workDays * constants.heldCallsPerCloserDay)),
+      callers: Math.ceil(dials / (selected.workDays * constants.dialsPerCallerDay * constants.utilization)),
+      closers: Math.ceil(held / (selected.workDays * constants.heldCallsPerCloserDay * constants.utilization)),
       newClients: values.newClients,
       selectedMonth: selected.label,
       acquisitionContext: (values.newClients === selected.grossNew ? selected.label : 'Custom goal for ' + selected.label),
       openingClients, selectedClients, selectedMrr,
       acquisitionLow: values.newClients * 1000, acquisitionHigh: values.newClients * 1500,
-      launchesPerDay: values.newClients / constants.workDays,
+      launchesPerDay: values.newClients / selected.workDays,
       onboardingHours: values.newClients * 6,
-      onboardingFte: values.newClients * 6 / 120,
+      onboardingFte: Math.ceil(values.newClients * 6 / (selected.workDays * 6 * constants.utilization) * 4) / 4,
       acquisitionSpend, overheadBudget,
       budgetNote: values.cac === null
         ? 'Enter a CAC scenario to compare acquisition spending with the selected margin.'
@@ -157,8 +159,8 @@
     const x = month => left + (month - 1) / 11 * plotWidth;
     const y = clients => top + (1 - clients / ceiling) * plotHeight;
     const children = [
-      svgNode(document, 'title', {id: 'vision-chart-title'}, 'The Story’s January to December 2027 client roadmap'),
-      svgNode(document, 'desc', {id: 'vision-chart-description'}, `January targets 25 active clients. Gross monthly additions increase through the year and first reach 300 in December. At ${result.input.churn}% monthly churn, December ends with ${whole.format(points[11].clients)} expected active clients. This is an illustrative ramp, not recorded results. Monthly figures appear in the accompanying table.`)
+      svgNode(document, 'title', {id: 'vision-chart-title'}, 'The accelerated January to December 2027 client roadmap'),
+      svgNode(document, 'desc', {id: 'vision-chart-description'}, `January targets at least 25 active clients. The accelerated plan reaches about 1,000 by October and maintains that base through December. At ${result.input.churn}% monthly churn, December ends with ${whole.format(points[11].clients)} expected active clients. This is an illustrative ramp, not recorded results. Monthly figures appear in the accompanying table.`)
     ];
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.setAttribute('role', 'img');

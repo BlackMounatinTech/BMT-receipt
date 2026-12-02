@@ -21,7 +21,7 @@
  };
  const stamp = value => {
   const parsed = value ? new Date(value) : null;
-  return parsed && Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('en-US', {timeZone:'Etc/GMT+7', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}).format(parsed) + ' Vancouver' : '';
+  return parsed && Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('en-US', {timeZone:'America/Vancouver', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}).format(parsed) + ' Vancouver' : '';
  };
  const clock = value => {
   if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return 'time not set';
@@ -64,13 +64,13 @@
   const intro = el('p', 'One or two major actions for each period. Automatic sync adds them to Mickey’s Notes; complete and move tasks there. Client count uses confirmed first payments recorded in the CRM.', 'priorities-hint');
   const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
   const metrics = el('div', undefined, 'priorities-metrics');
-  for (const key of ['today','week','month']) {
+  for (const key of ['today','tomorrow','week','month']) {
    const card = el('div', undefined, 'priorities-metric'), label = el('h3', PERIODS[key]), calls = el('strong', '—'), bookings = el('span', '—'), clients = el('span', '—');
    card.dataset.priorityMetric = key; card.append(label, calls, bookings, clients); cards[key] = {calls, bookings, clients}; metrics.append(card);
   }
   const navigation = el('div', undefined, 'priorities-tabs'); navigation.setAttribute('role','tablist'); navigation.setAttribute('aria-label','Priority period');
   const tasksPanel = el('div', undefined, 'priorities-panel'); tasksPanel.id = 'priorities-tasks'; tasksPanel.setAttribute('role','tabpanel');
-  const tasksHeading = el('h3'), taskList = el('ol'); tasksPanel.append(tasksHeading, taskList);
+  const tasksHeading = el('h3'), taskList = el('ol'), workload = el('p', '', 'priorities-hint'); workload.id = 'priorities-workload'; tasksPanel.append(tasksHeading, taskList, workload);
   for (const [key, label] of Object.entries(PERIODS)) {
    const tab = button(label, () => selectPeriod(key)); tab.id = 'priorities-tab-' + key; tab.dataset.priorityPeriod = key;
    tab.setAttribute('role','tab'); tab.setAttribute('aria-controls', tasksPanel.id);
@@ -83,11 +83,18 @@
    };
    tabs[key] = tab; navigation.append(tab);
   }
-  const notesLink = el('a', 'Open Today in Mickey’s Notes ↗'); notesLink.className = 'priorities-notes-link'; notesLink.href = NOTES; notesLink.target = '_blank'; notesLink.rel = 'noopener noreferrer';
+  const notesLink = el('a', 'Open Today in Mickey’s Notes'); notesLink.className = 'priorities-notes-link'; notesLink.href = NOTES; notesLink.target = '_blank'; notesLink.rel = 'noopener noreferrer';
   const schedule = el('p', 'Loading automatic sync status…', 'priorities-schedule'); schedule.id = 'priorities-schedule'; schedule.setAttribute('role','status');
   const syncState = el('p', '', 'priorities-hint'); syncState.id = 'priorities-notes-state';
   const error = el('p', '', 'priorities-error'); error.id = 'priorities-error'; error.hidden = true; error.setAttribute('role','alert');
   const status = el('p', '', 'priorities-status'); status.id = 'priorities-state'; status.setAttribute('role','status');
+  const annual = el('section', undefined, 'priorities-annual'); annual.id = 'priorities-annual';
+  const annualTitle = el('h2', 'The whole route to the close'), annualIntro = el('p', '25 active clients by January 31. Build toward 1,000 by October, then demonstrate retention and management independence through December. January 2028 is the target close. Intermediate targets are an accelerated planning scenario, gated by cash and delivery capacity.', 'priorities-hint');
+  const fundingNote = el('p', '', 'priorities-hint'); fundingNote.id='priorities-funding';
+  const annualCards = el('div', undefined, 'priorities-months');
+  annualIntro.textContent += ' Monthly funnel figures belong to each paid-client cohort. The weekly workbook schedules upstream calling one week earlier and shows extra founder prospecting separately; extra calls do not create automatic sales.';
+  const download = el('a', 'Download the weekly roadmap and cash model'); download.href='/crm-assets/downloads/BMT-Exit-Roadmap.xlsx'; download.className='priorities-notes-link';
+  annual.append(annualTitle, annualIntro, fundingNote, annualCards, download);
   const details = el('details', undefined, 'priorities-settings'); details.append(el('summary','Edit goal, schedule and focus'));
   const form = el('form'); form.id = 'priorities-settings-form';
   const enabledLabel = el('label', undefined, 'priorities-enabled'), enabled = el('input'); enabled.type = 'checkbox'; enabled.id = 'priorities-enabled'; enabled.name = 'enabled'; fields.enabled = enabled;
@@ -100,6 +107,9 @@
    Object.assign(input, attrs); fields[name] = input; label.htmlFor = input.id; label.append(input); grid.append(label); return input;
   }
   field('target_clients','Manual paying-client goal','number',{min:'1',max:'100000',step:'1',required:true});
+  field('day_hours','Usual available hours / weekday','number',{min:'6',max:'16',step:'.25',required:true});
+  field('availability_date','Day with different availability','date',{required:true});
+  field('availability_hours','Available hours on that date','number',{min:'6',max:'16',step:'.25',required:true});
   field('target_date','Manual target date','date',{required:true}); field('push_time','Daily sync · Vancouver time','time',{required:true});
   for (const [key,label] of [['daily_focus','Optional daily priority'],['weekly_focus','Optional weekly priority'],['monthly_focus','Optional monthly priority']]) {
    field(key,label,'text',{maxLength:160,placeholder:'Leave blank for the generated priority'});
@@ -107,7 +117,7 @@
   form.append(grid, el('p','Vision selects the current milestone automatically. Turn it off to use the saved manual goal and date. Focus is optional and limited to 160 characters. Sync now applies saved priorities to Notes.', 'priorities-hint'));
   const formActions = el('div', undefined, 'priorities-actions'), saveButton = el('button','Save settings','primary'); saveButton.type = 'submit'; saveButton.id = 'priorities-save';
   const reloadButton = button('Discard draft & load saved settings', () => load({replaceSettings:true})); reloadButton.id = 'priorities-reload'; formActions.append(saveButton,reloadButton); form.append(formActions); details.append(form);
-  host.replaceChildren(header,intro,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details);
+  host.replaceChildren(header,intro,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details,annual);
 
   function setError(message) { error.textContent = message || ''; error.hidden = !message; }
   function buttons() {
@@ -119,11 +129,11 @@
   function fill(settings) {
    fields.enabled.checked = settings.enabled === true;
    fields.follow_vision.checked = settings.follow_vision !== false;
-   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? '' : String(settings[key]);
+   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? ({day_hours:10,availability_date:'2026-12-03',availability_hours:14}[key] ?? '') : String(settings[key]);
   }
   function currentSettings() {
    return {enabled:fields.enabled.checked, follow_vision:fields.follow_vision.checked, target_clients:Number(fields.target_clients.value), target_date:fields.target_date.value,
-    push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
+    day_hours:Number(fields.day_hours.value), availability_date:fields.availability_date.value, availability_hours:Number(fields.availability_hours.value), push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
   }
   function markDirty(key) { if (['target_clients','target_date'].includes(key)) fields.follow_vision.checked = false; dirty = true; edits++; status.textContent = stale ? 'Your settings draft is kept. Load saved settings before saving again.' : 'Unsaved settings. Save before syncing.'; buttons(); }
   for (const [key,input] of Object.entries(fields)) { if (['enabled','follow_vision'].includes(key)) input.onchange = () => markDirty(key); else input.oninput = () => markDirty(key); }
@@ -132,12 +142,19 @@
    period = key;
    for (const [name,tab] of Object.entries(tabs)) { tab.setAttribute('aria-selected',String(name === key)); tab.tabIndex = name === key ? 0 : -1; }
    tasksPanel.setAttribute('aria-labelledby',tabs[key].id);
-   tasksHeading.textContent = PERIODS[key] + ' · major priorities'; taskList.replaceChildren();
+   tasksHeading.textContent = PERIODS[key] + ' · major priorities'; taskList.replaceChildren(); workload.textContent = '';
+   const values = data?.periods?.[key] || {}, budget = values.workload;
+   if (budget) {
+    const parts = [['calling_hours','calling'],['meetings_hours','scheduled meetings'],['follow_up_hours','follow-up'],['onboarding_hours','delivery'],['prep_hours','preparation'],['review_hours','review / hiring'],['break_hours','breaks']].filter(([field]) => typeof budget[field] === 'number').map(([field,label]) => budget[field] + 'h ' + label);
+    workload.textContent = budget.available_hours + ' hours available: ' + parts.join(' · ') + '. ';
+   }
+   if (typeof values.expected_bookings === 'number') workload.textContent += 'At the assumed rates, ' + number(values.target_calls) + ' dials create about ' + values.expected_bookings.toFixed(1) + ' bookings, ' + values.expected_held.toFixed(1) + ' eventual held meetings and ' + values.expected_wins.toFixed(1) + ' eventual paid deals. Meetings and wins occur later; these are pipeline expectations.';
+   if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
    const tasks = Array.isArray(data?.periods?.[key]?.tasks) ? data.periods[key].tasks.filter(task => typeof task?.text === 'string' && task.text.trim()).slice(0,2) : [];
    for (const task of tasks) taskList.append(el('li',task.text));
    if (!tasks.length) taskList.append(el('li',data ? 'No priorities available for this period yet.' : 'Priorities will appear after loading.','priorities-empty'));
    notesLink.href = NOTES + ({today:'',tomorrow:'tomorrow',week:'lists/week',month:'lists/month'}[key]);
-   notesLink.textContent = 'Open ' + PERIODS[key] + ' in Mickey’s Notes ↗';
+   notesLink.textContent = 'Open ' + PERIODS[key] + ' in Mickey’s Notes';
   }
   function render() {
    if (!data) return;
@@ -146,7 +163,7 @@
    for (const [key,card] of Object.entries(cards)) {
     const values = data.periods?.[key] || {};
     card.calls.textContent = number(values.actual_calls) + ' / ' + number(values.target_calls) + ' calls';
-    card.bookings.textContent = number(values.actual_bookings) + ' / ' + number(values.target_bookings) + ' bookings';
+    card.bookings.textContent = number(values.actual_bookings) + ' bookings recorded · ' + (typeof values.expected_bookings === 'number' ? values.expected_bookings.toFixed(1) + ' expected from target dials' : number(values.target_bookings) + ' planned');
     card.clients.hidden = typeof values.target_clients !== 'number' || typeof values.actual_clients !== 'number';
     card.clients.textContent = number(values.actual_clients) + ' / ' + number(values.target_clients) + ' new paying clients';
    }
@@ -161,7 +178,25 @@
     if (counts.length) parts.push(counts.join(' · ') + '.');
    }
    syncState.textContent = parts.join(' ') || 'No successful sync has been recorded yet.';
-   syncState.className = notes.error ? 'priorities-error' : 'priorities-hint'; selectPeriod(period);
+   syncState.className = notes.error ? 'priorities-error' : 'priorities-hint';
+   annualCards.replaceChildren();
+   const cashPlan=data.roadmap?.financial_metadata;
+   fundingNote.textContent=cashPlan ? 'This cash scenario requires ' + new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(cashPlan.minimum_opening_cash) + ' opening working capital. Opening cash is an editable zero placeholder. The US$125,000 owner withdrawal is conditional on collections and reserves; the current model places it on ' + date(cashPlan.owner_lump_date) + '.' : '';
+   for (const row of data.roadmap?.months || []) {
+    const card = el('article', undefined, 'priorities-month'), title = el('h3', row.label), stats = el('dl', undefined, 'priorities-month-stats');
+    for (const [label,value] of [['Active-client floor',row.target_clients],['New paid deals',row.gross_new_clients],['Execution dials',row.financial?.execution_dials ?? row.dials],['Meetings booked · cohort',row.bookings],['Meetings held · cohort',row.held]]) { const item=el('div'); item.append(el('dt',label),el('dd',number(value)));stats.append(item); }
+    if (row.financial) {
+     const cash = value => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value);
+     for (const [label,value] of [['Payroll',row.financial.payroll],['Cash collected',row.financial.cash_collected],['Operating cash out',row.financial.operating_cash_out],['Net after owner draws',row.financial.net_after_owner]]) { const item=el('div'); item.append(el('dt',label+' · USD'),el('dd',cash(value)));stats.append(item); }
+    }
+    card.append(title, stats, el('p', row.milestone || '', 'priorities-hint'));
+    if (row.financial?.new_paid_hires) card.append(el('p','Paid starts this month: '+row.financial.new_paid_hires+'.','priorities-hint'));
+    const hiring = el('details'); hiring.append(el('summary','People and capacity'));
+    const hires = Array.isArray(row.hires) ? row.hires.join(' ') : row.hires || ''; hiring.append(el('p',hires,'priorities-hint'));
+    if (row.staffing) { const list=el('ul'); for (const [role,count] of Object.entries(row.staffing)) list.append(el('li', role.replaceAll('_',' ') + ': ' + new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(count) + ' FTE'));hiring.append(list); }
+    card.append(hiring);annualCards.append(card);
+   }
+   selectPeriod(period);
   }
   function validRecord(value) { return value && Number.isInteger(value.revision) && value.settings && typeof value.settings === 'object'; }
   async function load({replaceSettings = false} = {}) {
