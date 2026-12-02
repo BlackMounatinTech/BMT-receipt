@@ -18,7 +18,7 @@ from crm_roadmap import RATES, PLAN_START, funnel, monthly_plan
 LOCAL = ZoneInfo("America/Vancouver")
 
 PLAN_VERSION = 'frontloaded-capacity-20261202-v3'
-MINMAX_PLAN_VERSION = 'period-call-choice-20261202-v1'
+MINMAX_PLAN_VERSION = 'period-call-choice-roadmap-20261202-v2'
 ACTION_PLAN_VERSION = 'live-priority-action-20261202-v1'
 CALLING_CHOICES_MARKER = '_calling_choices_version'
 FINANCIAL_CALENDAR_PATH = Path(__file__).with_name('crm_static') / 'roadmap-financials.json'
@@ -479,16 +479,18 @@ def _period_snapshot(horizon, first, last, settings, generate):
         return json.loads(row['data'])
 
 
-def _booking_aims(daily_calls):
-    low = min(daily_calls,max(0,math.floor(daily_calls/30+.5)))
-    high = min(daily_calls,max(low,math.ceil(daily_calls/30)+2))
-    return low,high
+def _booking_aims(calls):
+    """Whole-booking bounds around the same expected funnel shown in Vision."""
+    expected = calls * RATES['booking_rate']
+    return math.floor(expected + 1e-9), math.ceil(expected - 1e-9)
 
 
 def _new_period_plan(horizon, first, last, settings, activity, instant, actual_calls, actual_clients):
     today = instant.date()
     start = max(first,today)
-    calling_days = max(1,len(_days(start,last)))
+    # A quota is the total for its intended period, not a shrinking remainder.
+    # Keep past activity in the denominator if settings/version changes replan it.
+    calling_days = max(1,len(_days(max(first,PLAN_START),last)))
     goal = _goal(settings,start,len(activity['paying']))
     deadline = date.fromisoformat(goal['target_date'])
     remaining = max(0,goal['target_clients']-len(activity['paying']))
@@ -506,11 +508,17 @@ def _new_period_plan(horizon, first, last, settings, activity, instant, actual_c
     daily_levels = (settings['daily_min_calls'],
                     (settings['daily_min_calls']+settings['daily_max_calls']+1)//2,
                     settings['daily_max_calls'])
+    # The configured levels are execution floors. The roadmap and catch-up pace
+    # can raise the minimum; retain the configured spreads so the three options
+    # remain alternatives even when the required team workload exceeds Max.
+    minimum_calls = max(daily_levels[0]*calling_days,required_calls,
+                        roadmap['calls'] if settings['follow_vision'] else 0)
     options = []
     for key,daily_calls in zip(('minimum','standard','maximum'),daily_levels):
-        low,high = _booking_aims(daily_calls)
-        calls,low,high = daily_calls*calling_days,low*calling_days,high*calling_days
-        options.append(dict(key=key,text=f'{calls:,} calls, aim for {low:,}–{high:,} new bookings ({key})',
+        calls = minimum_calls+(daily_calls-daily_levels[0])*calling_days
+        low,high = _booking_aims(calls)
+        booking_aim = f'{low:,}' if low == high else f'{low:,}–{high:,}'
+        options.append(dict(key=key,text=f'{calls:,} calls, aim for {booking_aim} new bookings ({key})',
                             calls=calls,bookings_low=low,bookings_high=high))
     minimum,standard,maximum = (option['calls'] for option in options)
     task = dict(key='call_goal',text=options[0]['text'],options=options,selected_option='minimum')
@@ -520,12 +528,10 @@ def _new_period_plan(horizon, first, last, settings, activity, instant, actual_c
         target_clients=roadmap['clients'] if horizon in ('week','month') and settings['follow_vision'] else 0,
         roadmap_target_calls=roadmap['calls'],roadmap_target_bookings=roadmap['bookings'],roadmap_target_held=roadmap['held'],
         required_calls=required_calls,required_remaining_calls=max(pace_calls,roadmap_calls),
-        required_operating_scope='team' if required_calls/calling_days > 350 else 'personal',
-        calling_days=calling_days,operating_scope='team' if minimum/calling_days > 350 else 'personal',
-        max_operating_scope='team' if minimum/calling_days > 350 else 'personal',
+        calling_days=calling_days,
         effective_goal=goal,generated_at=instant.astimezone(timezone.utc).isoformat(),
         generation_date=today.isoformat(),plan_version=MINMAX_PLAN_VERSION,
-        booking_aims_basis='User-chosen booking ranges are aims, not guarantees or conversion-rate forecasts.',
+        booking_aims_basis='Booking aims round the expected bookings at the selected booking rate; they are planning expectations, not guarantees.',
         calling_options=options,tasks=[task])
 
 
@@ -614,17 +620,20 @@ def _build(now=None):
             expected_wins=round(minimum*RATES['booking_rate']*RATES['show_rate']*RATES['close_rate'],3),
             max_expected_held=round(maximum*RATES['booking_rate']*RATES['show_rate'],3),
             max_expected_wins=round(maximum*RATES['booking_rate']*RATES['show_rate']*RATES['close_rate'],3),
-            forecast_basis='Expected eventual funnel outcomes, not same-day meetings, wins or payments. Booking aim ranges are separate from these forecasts. Choices are alternatives, not additive.',
+            forecast_basis='Expected eventual funnel outcomes, not same-day meetings, wins or payments. Booking aims round those expectations to whole meetings. Choices are alternatives, not additive.',
             roadmap_activity_basis=('Dials follow the financial workbook weekly execution calendar, allocated by working-day overlap. Bookings remain paid-cohort minimums shifted 7 days earlier; held meetings shift 3 days earlier.'
                 if _financial_calendar() else 'Calendar workload: paid-cohort dials and bookings shifted 7 days earlier; held meetings shifted 3 days earlier. Startup work is clamped to December 2.'),
             pipeline_covers_current_milestone=needed_bookings == 0 and remaining > 0,
             minimum_booking_gap=needed_bookings,minimum_calls_for_booking_gap=calls_for_bookings(needed_bookings),
             booking_shortfall_recovery_calls=calls_for_bookings(gap_bookings),
             founder_capacity_calls=founder_capacity,remaining_founder_capacity_calls=capacity,
+            operating_scope='team' if minimum > founder_capacity else 'personal',
+            max_operating_scope='team' if maximum > founder_capacity else 'personal',
+            required_operating_scope='team' if frozen['required_calls'] > founder_capacity else 'personal',
             capacity_shortfall_calls=shortfall,max_capacity_shortfall_calls=max(0,maximum-founder_capacity),
             roadmap_shortfall_calls=max(0,frozen['required_calls']-minimum),
             remaining_required_calls=max(0,frozen['required_calls']-actual_calls),
-            team_coverage_required=bool(shortfall or frozen['operating_scope'] == 'team'),
+            team_coverage_required=shortfall > 0,
             capacity_basis='Founder availability uses actual scheduled meeting slots only. It does not change the chosen calling options.',
             quota_basis='One calling goal with three choices, fixed for its intended day, week or month. Relevant settings or roadmap version changes may refresh pending goals.',
             actual_held=actual(activity['held']),upcoming_sales_calls=due_calls,due_followups=due_followups,

@@ -64,7 +64,7 @@
   refreshButton.id = 'priorities-refresh'; syncButton.id = 'priorities-sync'; actions.append(refreshButton, syncButton); header.append(heading, actions);
   const intro = el('p', 'Choose one calling level for the day.', 'priorities-hint'); intro.id = 'priorities-instruction';
   const cadence = el('p', 'Today/Tomorrow update daily; week goals weekly; month goals monthly.', 'priorities-hint');
-  const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
+  const assumptions = el('p', 'Call targets meet the roadmap requirement and your saved daily floors. Expected bookings use the planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
   const metrics = el('div', undefined, 'priorities-metrics');
   for (const key of ['today','tomorrow','week','month']) {
    const card = el('div', undefined, 'priorities-metric'), label = el('h3', PERIODS[key]), calls = el('strong', '—'), bookings = el('span', '—'), clients = el('span', '—');
@@ -122,7 +122,7 @@
   field('target_date','Manual target date','date',{required:true}); field('push_time','Daily sync · Vancouver time','time',{required:true});
   field('daily_min_calls','Daily calling Min','number',{min:'1',max:'100000',step:'1',required:true});
   field('daily_max_calls','Daily calling Max','number',{min:'1',max:'100000',step:'1',required:true});
-  form.append(grid, el('p','Vision and availability settings remain part of the planning model. The default call options are 150, 225 and 300 calls. Choose your option and complete the one goal in Mickey’s Notes.', 'priorities-hint'));
+  form.append(grid, el('p','Daily Min and Max set the calling floors. The roadmap can raise all three options when more calls are needed. Availability shows the founder’s capacity and any extra team coverage required. Choose one option in Mickey’s Notes.', 'priorities-hint'));
   const formActions = el('div', undefined, 'priorities-actions'), saveButton = el('button','Save settings','primary'); saveButton.type = 'submit'; saveButton.id = 'priorities-save';
   const reloadButton = button('Discard draft & load saved settings', () => load({replaceSettings:true})); reloadButton.id = 'priorities-reload'; formActions.append(saveButton,reloadButton); form.append(formActions); details.append(form);
   host.replaceChildren(header,intro,navigation,tasksPanel,notesLink,cadence,schedule,syncState,error,status,details,planning);
@@ -168,6 +168,7 @@
     if (typeof values.expected_wins === 'number') outcomes.push(values.expected_wins.toFixed(1) + ' eventual paid deals');
     workload.textContent += 'At the assumed rates, ' + number(values.target_calls) + ' dials create about ' + outcomes.join(', ') + '. Meetings and wins occur later; these are pipeline expectations.';
    }
+   if (typeof values.required_calls === 'number') workload.textContent += ' Roadmap and goal pace require at least ' + number(values.required_calls) + ' calls this period; the minimum option includes that requirement.';
    if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
    const tasks = Array.isArray(values.tasks) ? values.tasks : [], callGoal = tasks.find(task => task?.key === 'call_goal');
    const action = tasks.find(task => task?.key === 'priority_action' && typeof task.text === 'string' && task.text.trim());

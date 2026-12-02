@@ -49,8 +49,10 @@ class PriorityRoutesTests(unittest.TestCase):
         self.assertEqual(data['periods']['month']['roadmap_target_calls'], 2875)
         tomorrow = data['periods']['tomorrow']
         self.assertEqual(tomorrow['target_calls'], tomorrow['min_calls'])
-        self.assertEqual(tomorrow['min_calls'], 150)
-        self.assertEqual(tomorrow['max_calls'], 300)
+        self.assertGreaterEqual(tomorrow['min_calls'], 150)
+        self.assertGreaterEqual(tomorrow['min_calls'], tomorrow['required_calls'])
+        self.assertGreaterEqual(tomorrow['min_calls'], tomorrow['roadmap_target_calls'])
+        self.assertEqual(tomorrow['max_calls'] - tomorrow['min_calls'], 150)
         self.assertEqual(tomorrow['founder_capacity_calls'], 250)
         self.assertEqual(tomorrow['workload']['available_hours'], 14)
         self.assertEqual(tomorrow['workload']['scheduled_meetings'], 0)
@@ -63,9 +65,13 @@ class PriorityRoutesTests(unittest.TestCase):
         self.assertEqual(goal['selected_option'], 'minimum')
         self.assertEqual([option['key'] for option in goal['options']],
                          ['minimum', 'standard', 'maximum'])
-        self.assertEqual([option['calls'] for option in goal['options']], [150, 225, 300])
-        self.assertEqual([(option['bookings_low'], option['bookings_high']) for option in goal['options']],
-                         [(5, 7), (8, 10), (10, 12)])
+        self.assertEqual([option['calls'] for option in goal['options']],
+                         [tomorrow['min_calls'], tomorrow['standard_calls'], tomorrow['max_calls']])
+        for option in goal['options']:
+            expected = option['calls'] * data['assumptions']['booking_rate']
+            self.assertLessEqual(option['bookings_low'], expected)
+            self.assertGreaterEqual(option['bookings_high'], expected)
+            self.assertLessEqual(option['bookings_high'] - option['bookings_low'], 1)
         self.assertAlmostEqual(data['roadmap']['financial_metadata']['minimum_opening_cash'], 14001.442636986296)
         download = self.client.get('/crm-assets/downloads/BMT-Exit-Roadmap.xlsx')
         self.assertEqual(download.status_code, 200)
