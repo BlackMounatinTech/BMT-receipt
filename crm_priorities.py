@@ -19,6 +19,7 @@ LOCAL = ZoneInfo("America/Vancouver")
 
 PLAN_VERSION = 'frontloaded-capacity-20261202-v3'
 MINMAX_PLAN_VERSION = 'period-call-choice-20261202-v1'
+ACTION_PLAN_VERSION = 'live-priority-action-20261202-v1'
 CALLING_CHOICES_MARKER = '_calling_choices_version'
 FINANCIAL_CALENDAR_PATH = Path(__file__).with_name('crm_static') / 'roadmap-financials.json'
 DIALS_PER_HOUR = 31.25
@@ -528,6 +529,38 @@ def _new_period_plan(horizon, first, last, settings, activity, instant, actual_c
         calling_options=options,tasks=[task])
 
 
+def _priority_action(name, settings, activity, meetings, followups):
+    """Choose one live action without changing the persisted calling choices."""
+    focus_key = {'today':'daily_focus','tomorrow':'daily_focus',
+                 'week':'weekly_focus','month':'monthly_focus'}[name]
+    focus = settings.get(focus_key, '')
+    if (isinstance(focus, str) and len(focus) <= 160
+            and not re.search(r'[\x00-\x1f\x7f]', focus)):
+        focus = re.sub(r'^BMT:\s*', '', focus.strip(), flags=re.I)
+        if focus:
+            return focus
+    if name in ('today','tomorrow'):
+        if meetings:
+            if meetings == 1:
+                return 'Prepare for the booked sales meeting. Review the prospect and rehearse the key questions.'
+            return f'Prepare for the {meetings} booked sales meetings. Review each prospect and rehearse the key questions.'
+        if followups:
+            count = min(5, followups)
+            return (f'Call {count} due follow-up' + ('s' if count != 1 else '')
+                    + ' and record the next step.')
+        return 'Practise the sales call for 20 minutes. Rehearse one concern to handle better.'
+    if activity['paying']:
+        if name == 'week':
+            return 'Check client campaigns and qualified leads. Fix any delivery issue before increasing outreach.'
+        return 'Follow up with clients on lead quality and agreed work before increasing outreach.'
+    if meetings:
+        if name == 'week':
+            return 'Practise the sales presentation and objection handling for the booked meetings.'
+        return 'Turn a booked sales conversation into a paying client.'
+    count = 25 if name == 'week' else 50
+    return f'Research {count} U.S. contractor companies and send the saved outreach to the strongest fits.'
+
+
 def _build(now=None):
     instant = _now(now)
     today = instant.date()
@@ -568,6 +601,8 @@ def _build(now=None):
         due_followups = sum(value <= last for value in activity['followups'])
         next_refresh = datetime.combine(last+timedelta(days=1),time.fromisoformat(settings['push_time']),LOCAL)
         periods[name] = dict(frozen,
+            tasks=[*frozen['tasks'],dict(key='priority_action',
+                text=_priority_action(name,settings,activity,due_calls,due_followups))],
             label={'today':'Today','tomorrow':'Tomorrow','week':'This week','month':'This month'}[name],
             target_calls=minimum,target_bookings=target_bookings,planned_target_calls=minimum,
             actual_calls=actual_calls,actual_bookings=actual_bookings,actual_clients=actual_clients,
@@ -604,7 +639,8 @@ def _build(now=None):
         held_basis='Manually recorded discovery calls other than No-show. Closed does not establish payment.')
     return dict(revision=revision,settings=settings,metrics=metrics,periods=periods,
         effective_goal=goal,vision_milestones=vision_milestones(),roadmap=monthly_plan(),plan_version=PLAN_VERSION,
-        goal_plan_version=MINMAX_PLAN_VERSION,execution_calendar_version=(_financial_calendar() or {}).get('plan_version'),
+        goal_plan_version=MINMAX_PLAN_VERSION,action_plan_version=ACTION_PLAN_VERSION,
+        execution_calendar_version=(_financial_calendar() or {}).get('plan_version'),
         assumptions={**RATES,'dials_per_hour':DIALS_PER_HOUR,'meeting_slot_minutes':MEETING_SLOT_MINUTES,
             'booking_to_paid_lead_days':BOOKING_TO_PAID_LEAD_DAYS,'held_to_paid_lead_days':HELD_TO_PAID_LEAD_DAYS,
             'calling_days':'All seven calendar days. Minimum, standard and maximum are alternative choices, not additive.',

@@ -55,7 +55,10 @@ class PriorityRoutesTests(unittest.TestCase):
         self.assertEqual(tomorrow['workload']['available_hours'], 14)
         self.assertEqual(tomorrow['workload']['scheduled_meetings'], 0)
         self.assertEqual(tomorrow['workload']['meetings_hours'], 0)
-        self.assertEqual([task['key'] for task in tomorrow['tasks']], ['call_goal'])
+        self.assertEqual([task['key'] for task in tomorrow['tasks']], ['call_goal', 'priority_action'])
+        action = tomorrow['tasks'][1]
+        self.assertEqual(set(action), {'key', 'text'})
+        self.assertTrue(action['text'].strip())
         goal = tomorrow['tasks'][0]
         self.assertEqual(goal['selected_option'], 'minimum')
         self.assertEqual([option['key'] for option in goal['options']],
@@ -76,6 +79,8 @@ class PriorityRoutesTests(unittest.TestCase):
         saved = self.client.post('/api/priorities/settings', json=payload, headers=self.headers)
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json['settings']['daily_focus'], 'Find a qualified closer')
+        self.assertEqual(saved.json['periods']['today']['tasks'][1],
+                         {'key': 'priority_action', 'text': 'Find a qualified closer'})
         self.assertEqual(self.client.post('/api/priorities/settings', json=payload, headers=self.headers).status_code, 409)
         invalid = {'revision': saved.json['revision'], 'settings': {'enabled': 'false'}}
         self.assertEqual(self.client.post('/api/priorities/settings', json=invalid, headers=self.headers).status_code, 400)

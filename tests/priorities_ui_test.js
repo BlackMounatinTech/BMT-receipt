@@ -68,7 +68,8 @@ function visibleText(node) { if(node.hidden)return ''; const children=node.tagNa
   assert.equal(optionRow(h,'minimum').textContent,'[Min] 150 calls — aim for 5–7 bookings');
   assert.equal(optionRow(h,'standard').textContent,'[Standard] 225 calls — aim for 8–10 bookings');
   assert.equal(optionRow(h,'maximum').textContent,'[Max] 300 calls — aim for 10–12 bookings');
-  assert.equal(h.get('priorities-instruction').textContent,'Choose one option for the day. You only need to complete one.');
+  assert.equal(h.get('priorities-instruction').textContent,'Choose one calling level for the day. You only need to complete one calling option.');
+  assert.equal(h.get('priorities-next-priority').hidden,true);assert.equal(h.get('priorities-next-priority-text').textContent,'');
   assert.doesNotMatch(h.get('priorities-tasks').textContent,/client|2027|hours|forecast|team|other priority/i);
   assert.equal(h.get('priorities-planning').open,false); assert(inside(h.get('priorities-goal'),h.get('priorities-planning')));
   assert.doesNotMatch(visibleText(h.host),/paying clients|pipeline expectations|US\$125,000|shared team/i);
@@ -80,13 +81,41 @@ function visibleText(node) { if(node.hidden)return ''; const children=node.tagNa
  await test('period tabs switch local content and Notes destinations with accessible keyboard navigation', async () => {
   const h = harness(); await h.ui.load(); h.get('priorities-tab-week').onclick();
   assert.equal(optionRows(h).length,3);
-  assert.equal(h.get('priorities-instruction').textContent,'Choose one option for this period. You only need to complete one.');
+  assert.equal(h.get('priorities-instruction').textContent,'Choose one calling level for this period. You only need to complete one calling option.');
   const link = all(h.host).find(node => node.className === 'priorities-notes-link'); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/lists/week');
   assert.equal(h.get('priorities-tab-week').getAttribute('aria-selected'),'true');
   let prevented = false; h.get('priorities-tab-week').onkeydown({key:'ArrowRight',preventDefault(){ prevented = true; }});
   assert(prevented); assert.equal(h.get('priorities-tab-month').focused,true); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/lists/month');
   h.get('priorities-tab-tomorrow').onclick(); assert.equal(link.href,'https://bmdw-estimator.onrender.com/notes/tomorrow');
   assert.equal(h.calls.length,1);
+ });
+ await test('a supplied high-impact action is a separate plain Next priority, not a fourth calling option',async()=>{
+  const h=harness();h.server.data.periods.today.tasks.push({key:'priority_action',text:'Practise the pricing conversation for 20 minutes.'});await h.ui.load();
+  assert.equal(optionRows(h).length,3);assert.equal(h.get('priorities-next-priority').hidden,false);
+  assert.equal(h.get('priorities-next-priority').children[0].textContent,'Next priority');
+  assert.equal(h.get('priorities-next-priority-text').textContent,'Practise the pricing conversation for 20 minutes.');
+  assert.equal(h.get('priorities-next-priority').parentNode,h.get('priorities-tasks'));
+  assert(!inside(h.get('priorities-next-priority'),h.get('priorities-goals')));
+  assert(!all(h.get('priorities-next-priority')).some(node=>['INPUT','SELECT','BUTTON'].includes(node.tagName)));
+  assert.match(h.get('priorities-instruction').textContent,/Choose one calling level.*Then complete the next priority/);
+  assert.equal(h.calls.length,1);
+ });
+ await test('an action alone does not manufacture calling options and remains useful independently',async()=>{
+  const h=harness();h.server.data.periods.today.tasks=[{key:'priority_action',text:'Prepare the actual booked sales meeting.'}];await h.ui.load();
+  assert.equal(optionRows(h).length,0);assert.match(h.get('priorities-goals').textContent,/No call options available yet/);
+  assert.equal(h.get('priorities-next-priority-text').textContent,'Prepare the actual booked sales meeting.');assert.equal(h.get('priorities-next-priority').hidden,false);
+  assert.doesNotMatch(h.get('priorities-goals').textContent,/150|225|300/);
+ });
+ await test('missing or blank actions leave no visible empty section and switching periods clears the earlier action',async()=>{
+  const h=harness();h.server.data.periods.today.tasks.push({key:'priority_action',text:'One saved action'});h.server.data.periods.week.tasks.push({key:'priority_action',text:'  '});await h.ui.load();
+  assert.equal(h.get('priorities-next-priority').hidden,false);h.get('priorities-tab-week').onclick();
+  assert.equal(h.get('priorities-next-priority').hidden,true);assert.equal(h.get('priorities-next-priority-text').textContent,'');
+  assert.doesNotMatch(visibleText(h.host),/Next priority|One saved action/);
+ });
+ await test('priority action text is literal and cannot introduce HTML or task controls',async()=>{
+  const h=harness(),text='<img src=x onerror="steal()"> Keep the exact task text.';h.server.data.periods.today.tasks.push({key:'priority_action',text});await h.ui.load();
+  assert.equal(h.get('priorities-next-priority-text').textContent,text);
+  assert(!all(h.get('priorities-next-priority')).some(node=>['IMG','SCRIPT','INPUT','SELECT'].includes(node.tagName)));
  });
  await test('option order follows stable keys and all text remains verbatim without a CRM selection write', async () => {
   const h = harness(), goal=h.server.data.periods.today.tasks[0]; goal.options.reverse();goal.selected_option='standard';

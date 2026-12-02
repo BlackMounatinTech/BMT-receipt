@@ -62,7 +62,7 @@
   const actions = el('div', undefined, 'priorities-actions');
   const refreshButton = button('Refresh', () => load()), syncButton = button('Sync now', () => sync(), 'primary');
   refreshButton.id = 'priorities-refresh'; syncButton.id = 'priorities-sync'; actions.append(refreshButton, syncButton); header.append(heading, actions);
-  const intro = el('p', 'Choose one option for the day. You only need to complete one.', 'priorities-hint'); intro.id = 'priorities-instruction';
+  const intro = el('p', 'Choose one calling level for the day.', 'priorities-hint'); intro.id = 'priorities-instruction';
   const cadence = el('p', 'Today/Tomorrow update daily; week goals weekly; month goals monthly.', 'priorities-hint');
   const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
   const metrics = el('div', undefined, 'priorities-metrics');
@@ -76,7 +76,8 @@
   const scopeHint = el('p', 'Shared team target: these call totals are for the team, not one person.', 'priorities-scope'); scopeHint.id = 'priorities-scope'; scopeHint.hidden = true;
   const planState = el('p','','priorities-plan-state'); planState.id = 'priorities-plan-state'; planState.hidden = true;
   const taskList = el('div',undefined,'priorities-options'), workload = el('p', '', 'priorities-hint'); taskList.id = 'priorities-goals'; taskList.setAttribute('role','list'); workload.id = 'priorities-workload';
-  const meetings = el('p','','priorities-meetings'); meetings.id = 'priorities-meetings'; meetings.hidden = true; tasksPanel.append(tasksHeading,taskList,meetings);
+  const nextPriority = el('section',undefined,'priorities-next-priority'), nextPriorityText = el('p'); nextPriority.id = 'priorities-next-priority'; nextPriority.hidden = true; nextPriorityText.id = 'priorities-next-priority-text'; nextPriority.append(el('h4','Next priority'),nextPriorityText);
+  const meetings = el('p','','priorities-meetings'); meetings.id = 'priorities-meetings'; meetings.hidden = true; tasksPanel.append(tasksHeading,taskList,nextPriority,meetings);
   for (const [key, label] of Object.entries(PERIODS)) {
    const tab = button(label, () => selectPeriod(key)); tab.id = 'priorities-tab-' + key; tab.dataset.priorityPeriod = key;
    tab.setAttribute('role','tab'); tab.setAttribute('aria-controls', tasksPanel.id);
@@ -151,7 +152,6 @@
    for (const [name,tab] of Object.entries(tabs)) { tab.setAttribute('aria-selected',String(name === key)); tab.tabIndex = name === key ? 0 : -1; }
    tasksPanel.setAttribute('aria-labelledby',tabs[key].id);
    tasksHeading.textContent = PERIODS[key] + ' · calling goal'; taskList.replaceChildren(); workload.textContent = '';
-   intro.textContent = 'Choose one option for ' + (['today','tomorrow'].includes(key) ? 'the day' : 'this period') + '. You only need to complete one.';
    const values = data?.periods?.[key] || {}, budget = values.workload;
    const planTimes = [];
    if (stamp(values.generated_at)) planTimes.push('Plan generated: ' + stamp(values.generated_at));
@@ -170,6 +170,9 @@
    }
    if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
    const tasks = Array.isArray(values.tasks) ? values.tasks : [], callGoal = tasks.find(task => task?.key === 'call_goal');
+   const action = tasks.find(task => task?.key === 'priority_action' && typeof task.text === 'string' && task.text.trim());
+   nextPriority.hidden = !action; nextPriorityText.textContent = action ? action.text : '';
+   intro.textContent = 'Choose one calling level for ' + (['today','tomorrow'].includes(key) ? 'the day' : 'this period') + '. ' + (action ? 'Then complete the next priority below.' : 'You only need to complete one calling option.');
    if (callGoal) taskList.dataset.priorityGoal = 'call_goal'; else delete taskList.dataset.priorityGoal;
    const options = Array.isArray(callGoal?.options) ? callGoal.options : [];
    for (const key of ['minimum','standard','maximum']) {
