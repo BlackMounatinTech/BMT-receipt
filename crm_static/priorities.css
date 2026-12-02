@@ -19,9 +19,17 @@
 #vision-priorities .priorities-tabs button{font-size:13px}
 #vision-priorities .priorities-panel{padding:14px 17px;border:1px solid #dbe5d3;border-radius:9px;background:#fff}
 #vision-priorities .priorities-panel h3{font-size:13px;margin:0 0 8px;color:#62785a}
-#vision-priorities .priorities-panel ol{margin:0;padding-left:21px}
-#vision-priorities .priorities-panel li{font-size:14px;line-height:1.7;padding:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-#vision-priorities .priorities-empty{list-style:none;margin-left:-20px;color:#75826a}
+#vision-priorities .priorities-level-hint{font-size:14px;line-height:1.65;color:#62785a;margin:0 0 14px}
+#vision-priorities .priorities-plan-state{font-size:12px;line-height:1.6;color:#718269;margin:0 0 10px;overflow-wrap:break-word}
+#vision-priorities .priorities-scope{font-size:14px;line-height:1.65;color:#765831;background:#faf6e9;border-left:3px solid #c4af79;padding:9px 12px;margin:0 0 14px}
+#vision-priorities .priorities-pairs{display:grid;gap:18px}
+#vision-priorities .priorities-pair h4{font-size:16px;line-height:1.5;margin:0 0 8px;color:#315f46}
+#vision-priorities .priorities-levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#vision-priorities .priorities-level{min-width:0;border:1px solid #dbe5d3;border-radius:8px;background:#f6f9f2;padding:12px 14px}
+#vision-priorities .priorities-level:nth-child(2){background:#fff}
+#vision-priorities .priorities-level h5{font-size:13px;line-height:1.5;font-weight:650;margin:0 0 5px;color:#5c7653}
+#vision-priorities .priorities-level p{font-size:16px;line-height:1.65;margin:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}
+#vision-priorities .priorities-empty{color:#75826a}
 #vision-priorities .priorities-notes-link{display:inline-block;margin:12px 0 4px;font-size:13px;color:#315f46;text-decoration:underline;text-underline-offset:3px}
 #vision-priorities .priorities-error{color:#944631;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 #vision-priorities .priorities-settings{border-top:1px solid #e0e7d9;margin-top:17px;padding-top:14px}
@@ -31,7 +39,7 @@
 #vision-priorities .priorities-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}
 #vision-priorities .priorities-fields label{font-size:12px;line-height:1.5;color:#62785a;min-width:0}
 #vision-priorities .priorities-fields input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px 10px;border:1px solid #c8d5be;border-radius:6px;background:#fff;color:#2b4434;font-size:14px}
-@media(max-width:700px){#vision-priorities .priorities-heading{flex-direction:column;gap:12px}#vision-priorities .priorities-metrics,#vision-priorities .priorities-fields{grid-template-columns:minmax(0,1fr)}#vision-priorities .priorities-metric{padding:12px 14px}#vision-priorities .priorities-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#vision-priorities .priorities-tabs button{width:100%}#vision-priorities .priorities-actions button{flex-grow:1}#vision-priorities h2{font-size:21px}}
+@media(max-width:700px){#vision-priorities .priorities-heading{flex-direction:column;gap:12px}#vision-priorities .priorities-metrics,#vision-priorities .priorities-fields,#vision-priorities .priorities-levels{grid-template-columns:minmax(0,1fr)}#vision-priorities .priorities-metric{padding:12px 14px}#vision-priorities .priorities-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#vision-priorities .priorities-tabs button{width:100%}#vision-priorities .priorities-actions button{flex-grow:1}#vision-priorities h2{font-size:21px}}
 
 #vision-priorities .priorities-annual{margin-top:28px;border-top:1px solid #dbe5d3;padding-top:20px;min-width:0}
 #vision-priorities .priorities-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}

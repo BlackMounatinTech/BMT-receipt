@@ -14,6 +14,7 @@
  const NOTES = 'https://bmdw-estimator.onrender.com/notes/';
  const bindings = new WeakMap();
  const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? new Intl.NumberFormat('en-US', {maximumFractionDigits:0}).format(value) : '—';
+ const expectedNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? new Intl.NumberFormat('en-US', {maximumFractionDigits:1}).format(value) : '—';
  const date = value => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'date not set';
   const parsed = new Date(value + 'T12:00:00Z');
@@ -56,21 +57,25 @@
   const fields = {}, tabs = {}, cards = {};
   function el(tag, text, cls) { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; }
   function button(text, action, cls) { const node = el('button', text, cls); node.type = 'button'; node.onclick = action; return node; }
-  const header = el('div', undefined, 'priorities-heading'), heading = el('div'), title = el('h2', 'Goal tracker & next priorities'); title.id = 'priorities-title';
+  const header = el('div', undefined, 'priorities-heading'), heading = el('div'), title = el('h2', 'Goal tracker & four goals'); title.id = 'priorities-title';
   const goal = el('p', 'Loading your goal…', 'priorities-goal'); goal.id = 'priorities-goal'; heading.append(title, goal);
   const actions = el('div', undefined, 'priorities-actions');
   const refreshButton = button('Refresh', () => load()), syncButton = button('Sync now', () => sync(), 'primary');
   refreshButton.id = 'priorities-refresh'; syncButton.id = 'priorities-sync'; actions.append(refreshButton, syncButton); header.append(heading, actions);
-  const intro = el('p', 'One or two major actions for each period. Automatic sync adds them to Mickey’s Notes; complete and move tasks there. Client count uses confirmed first payments recorded in the CRM.', 'priorities-hint');
+  const intro = el('p', 'Four goals for each period: Min and Max levels for Calling and Other priority. Automatic sync adds them to Mickey’s Notes; complete and move tasks there. Client count uses confirmed first payments recorded in the CRM.', 'priorities-hint');
+  const cadence = el('p', 'Today/Tomorrow update daily; week goals weekly; month goals monthly.', 'priorities-hint');
   const assumptions = el('p', 'Targets use saved planning rates: 5% book, 75% show, 30% close.', 'priorities-hint');
   const metrics = el('div', undefined, 'priorities-metrics');
   for (const key of ['today','tomorrow','week','month']) {
    const card = el('div', undefined, 'priorities-metric'), label = el('h3', PERIODS[key]), calls = el('strong', '—'), bookings = el('span', '—'), clients = el('span', '—');
-   card.dataset.priorityMetric = key; card.append(label, calls, bookings, clients); cards[key] = {calls, bookings, clients}; metrics.append(card);
+   card.dataset.priorityMetric = key; card.append(label, calls, bookings, clients); cards[key] = {label, calls, bookings, clients}; metrics.append(card);
   }
   const navigation = el('div', undefined, 'priorities-tabs'); navigation.setAttribute('role','tablist'); navigation.setAttribute('aria-label','Priority period');
   const tasksPanel = el('div', undefined, 'priorities-panel'); tasksPanel.id = 'priorities-tasks'; tasksPanel.setAttribute('role','tabpanel');
-  const tasksHeading = el('h3'), taskList = el('ol'), workload = el('p', '', 'priorities-hint'); workload.id = 'priorities-workload'; tasksPanel.append(tasksHeading, taskList, workload);
+  const tasksHeading = el('h3'), levelHint = el('p', 'Choose one level for each priority. The max includes the min.', 'priorities-level-hint');
+  const scopeHint = el('p', 'Shared team target: these call totals are for the team, not one person.', 'priorities-scope'); scopeHint.id = 'priorities-scope'; scopeHint.hidden = true;
+  const planState = el('p','','priorities-plan-state'); planState.id = 'priorities-plan-state'; planState.hidden = true;
+  const taskList = el('div',undefined,'priorities-pairs'), workload = el('p', '', 'priorities-hint'); taskList.id = 'priorities-goals'; workload.id = 'priorities-workload'; tasksPanel.append(tasksHeading, planState, levelHint, scopeHint, taskList, workload);
   for (const [key, label] of Object.entries(PERIODS)) {
    const tab = button(label, () => selectPeriod(key)); tab.id = 'priorities-tab-' + key; tab.dataset.priorityPeriod = key;
    tab.setAttribute('role','tab'); tab.setAttribute('aria-controls', tasksPanel.id);
@@ -111,13 +116,15 @@
   field('availability_date','Day with different availability','date',{required:true});
   field('availability_hours','Available hours on that date','number',{min:'6',max:'16',step:'.25',required:true});
   field('target_date','Manual target date','date',{required:true}); field('push_time','Daily sync · Vancouver time','time',{required:true});
+  field('daily_min_calls','Daily calling Min','number',{min:'1',max:'100000',step:'1',required:true});
+  field('daily_max_calls','Daily calling Max','number',{min:'1',max:'100000',step:'1',required:true});
   for (const [key,label] of [['daily_focus','Optional daily priority'],['weekly_focus','Optional weekly priority'],['monthly_focus','Optional monthly priority']]) {
    field(key,label,'text',{maxLength:160,placeholder:'Leave blank for the generated priority'});
   }
-  form.append(grid, el('p','Vision selects the current milestone automatically. Turn it off to use the saved manual goal and date. Focus is optional and limited to 160 characters. Sync now applies saved priorities to Notes.', 'priorities-hint'));
+  form.append(grid, el('p','Vision selects the current milestone automatically. Turn it off to use the saved manual goal and date. Daily call levels start at Min 150 and Max 500; milestone pace may raise them. The max includes the min. Focus is optional and limited to 160 characters. Sync now applies saved priorities to Notes.', 'priorities-hint'));
   const formActions = el('div', undefined, 'priorities-actions'), saveButton = el('button','Save settings','primary'); saveButton.type = 'submit'; saveButton.id = 'priorities-save';
   const reloadButton = button('Discard draft & load saved settings', () => load({replaceSettings:true})); reloadButton.id = 'priorities-reload'; formActions.append(saveButton,reloadButton); form.append(formActions); details.append(form);
-  host.replaceChildren(header,intro,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details,annual);
+  host.replaceChildren(header,intro,cadence,metrics,navigation,tasksPanel,notesLink,assumptions,schedule,syncState,error,status,details,annual);
 
   function setError(message) { error.textContent = message || ''; error.hidden = !message; }
   function buttons() {
@@ -129,11 +136,11 @@
   function fill(settings) {
    fields.enabled.checked = settings.enabled === true;
    fields.follow_vision.checked = settings.follow_vision !== false;
-   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? ({day_hours:10,availability_date:'2026-12-03',availability_hours:14}[key] ?? '') : String(settings[key]);
+   for (const key of Object.keys(fields).filter(key => !['enabled','follow_vision'].includes(key))) fields[key].value = settings[key] === null || settings[key] === undefined ? ({day_hours:10,availability_date:'2026-12-03',availability_hours:14,daily_min_calls:150,daily_max_calls:500}[key] ?? '') : String(settings[key]);
   }
   function currentSettings() {
    return {enabled:fields.enabled.checked, follow_vision:fields.follow_vision.checked, target_clients:Number(fields.target_clients.value), target_date:fields.target_date.value,
-    day_hours:Number(fields.day_hours.value), availability_date:fields.availability_date.value, availability_hours:Number(fields.availability_hours.value), push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
+    daily_min_calls:Number(fields.daily_min_calls.value), daily_max_calls:Number(fields.daily_max_calls.value), day_hours:Number(fields.day_hours.value), availability_date:fields.availability_date.value, availability_hours:Number(fields.availability_hours.value), push_time:fields.push_time.value, daily_focus:fields.daily_focus.value, weekly_focus:fields.weekly_focus.value, monthly_focus:fields.monthly_focus.value};
   }
   function markDirty(key) { if (['target_clients','target_date'].includes(key)) fields.follow_vision.checked = false; dirty = true; edits++; status.textContent = stale ? 'Your settings draft is kept. Load saved settings before saving again.' : 'Unsaved settings. Save before syncing.'; buttons(); }
   for (const [key,input] of Object.entries(fields)) { if (['enabled','follow_vision'].includes(key)) input.onchange = () => markDirty(key); else input.oninput = () => markDirty(key); }
@@ -142,17 +149,28 @@
    period = key;
    for (const [name,tab] of Object.entries(tabs)) { tab.setAttribute('aria-selected',String(name === key)); tab.tabIndex = name === key ? 0 : -1; }
    tasksPanel.setAttribute('aria-labelledby',tabs[key].id);
-   tasksHeading.textContent = PERIODS[key] + ' · major priorities'; taskList.replaceChildren(); workload.textContent = '';
+   tasksHeading.textContent = PERIODS[key] + ' · four goals'; taskList.replaceChildren(); workload.textContent = '';
    const values = data?.periods?.[key] || {}, budget = values.workload;
+   const planTimes = [];
+   if (stamp(values.generated_at)) planTimes.push('Plan generated: ' + stamp(values.generated_at));
+   if (stamp(values.next_refresh_at)) planTimes.push('Next refresh: ' + stamp(values.next_refresh_at));
+   planState.textContent = planTimes.join(' · '); planState.hidden = !planTimes.length;
+   scopeHint.hidden = (values.operating_scope || data?.operating_scope || data?.metrics?.operating_scope) !== 'team';
    if (budget) {
     const parts = [['calling_hours','calling'],['meetings_hours','scheduled meetings'],['follow_up_hours','follow-up'],['onboarding_hours','delivery'],['prep_hours','preparation'],['review_hours','review / hiring'],['break_hours','breaks']].filter(([field]) => typeof budget[field] === 'number').map(([field,label]) => budget[field] + 'h ' + label);
     workload.textContent = budget.available_hours + ' hours available: ' + parts.join(' · ') + '. ';
    }
    if (typeof values.expected_bookings === 'number') workload.textContent += 'At the assumed rates, ' + number(values.target_calls) + ' dials create about ' + values.expected_bookings.toFixed(1) + ' bookings, ' + values.expected_held.toFixed(1) + ' eventual held meetings and ' + values.expected_wins.toFixed(1) + ' eventual paid deals. Meetings and wins occur later; these are pipeline expectations.';
    if (values.capacity_shortfall_calls > 0) workload.textContent += ' Team capacity needed beyond the founder: ' + number(values.capacity_shortfall_calls) + ' dials this period.';
-   const tasks = Array.isArray(data?.periods?.[key]?.tasks) ? data.periods[key].tasks.filter(task => typeof task?.text === 'string' && task.text.trim()).slice(0,2) : [];
-   for (const task of tasks) taskList.append(el('li',task.text));
-   if (!tasks.length) taskList.append(el('li',data ? 'No priorities available for this period yet.' : 'Priorities will appear after loading.','priorities-empty'));
+   const tasks = Array.isArray(values.tasks) ? values.tasks : [];
+   for (const [heading,minimum,maximum] of [['Calling','main','main_max'],['Other priority','support','support_max']]) {
+    const pair = el('section',undefined,'priorities-pair'), levels = el('div',undefined,'priorities-levels'); pair.dataset.priorityPair = minimum; pair.append(el('h4',heading));
+    for (const [taskKey,label] of [[minimum,'Min'],[maximum,'Max']]) {
+     const card = el('div',undefined,'priorities-level'), task = tasks.find(item => item?.key === taskKey && typeof item.text === 'string' && item.text.trim());
+     card.dataset.priorityGoal = taskKey; card.append(el('h5',label),el('p',task ? task.text : data ? label + ' priority not available yet.' : 'Goals will appear after loading.', task ? undefined : 'priorities-empty')); levels.append(card);
+    }
+    pair.append(levels); taskList.append(pair);
+   }
    notesLink.href = NOTES + ({today:'',tomorrow:'tomorrow',week:'lists/week',month:'lists/month'}[key]);
    notesLink.textContent = 'Open ' + PERIODS[key] + ' in Mickey’s Notes';
   }
@@ -162,8 +180,10 @@
    goal.textContent = number(progress.paying_clients) + ' of ' + number(effective.target_clients) + ' paying clients · by ' + date(effective.target_date) + (effective.label ? ' · ' + effective.label : '');
    for (const [key,card] of Object.entries(cards)) {
     const values = data.periods?.[key] || {};
-    card.calls.textContent = number(values.actual_calls) + ' / ' + number(values.target_calls) + ' calls';
-    card.bookings.textContent = number(values.actual_bookings) + ' bookings recorded · ' + (typeof values.expected_bookings === 'number' ? values.expected_bookings.toFixed(1) + ' expected from target dials' : number(values.target_bookings) + ' planned');
+    const scope = values.operating_scope || data.operating_scope || progress.operating_scope;
+    card.label.textContent = PERIODS[key] + (scope === 'team' ? ' · shared team target' : '');
+    card.calls.textContent = 'Calls: ' + number(values.actual_calls) + ' · Min ' + number(values.min_calls ?? values.target_calls) + ' · Max ' + number(values.max_calls);
+    card.bookings.textContent = 'Bookings: ' + number(values.actual_bookings) + ' recorded · Min ' + expectedNumber(values.min_bookings ?? values.target_bookings) + ' · Max ' + expectedNumber(values.max_bookings) + ' expected';
     card.clients.hidden = typeof values.target_clients !== 'number' || typeof values.actual_clients !== 'number';
     card.clients.textContent = number(values.actual_clients) + ' / ' + number(values.target_clients) + ' new paying clients';
    }
@@ -220,6 +240,7 @@
    if (typeof form.reportValidity === 'function' && !form.reportValidity()) return false;
    const settings = currentSettings();
    if (!Number.isInteger(settings.target_clients) || settings.target_clients < 1 || settings.target_clients > 100000 || !/^\d{4}-\d{2}-\d{2}$/.test(settings.target_date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.push_time) || ['daily_focus','weekly_focus','monthly_focus'].some(key => settings[key].length > 160)) { setError('Check the goal, date, daily sync time and focus lengths.'); return false; }
+   if (![settings.daily_min_calls,settings.daily_max_calls].every(value => Number.isInteger(value) && value >= 1 && value <= 100000) || settings.daily_max_calls < settings.daily_min_calls) { setError('Choose whole daily call levels from 1 to 100,000. Max must include at least the Min.'); return false; }
    busy = true; ++loadTicket; const savedEdits = edits; buttons(); setError(''); status.textContent = 'Saving settings…';
    try {
     const result = await request('/api/priorities/settings',{method:'POST',body:JSON.stringify({revision,settings})});
