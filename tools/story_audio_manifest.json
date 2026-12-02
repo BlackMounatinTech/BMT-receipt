@@ -1,9 +1,0 @@
-{
-  "voice": "Daniel",
-  "words_per_minute": 160,
-  "story_paragraphs": 22,
-  "duration_seconds": 746.219909,
-  "source_sha256": "6bd01ff6ff73830e8a4919943ffc0129ccb124a85a0122f92a8f71e39f6bb502",
-  "speech_sha256": "042694d3c3f4a9024e7c40184845da063d83b635d0d6154d8ab20b9ead49f4e7",
-  "audio_sha256": "ec17de0057837282de0312adaf238a4a06301afc185b57e258981b43d4958d7e"
-}

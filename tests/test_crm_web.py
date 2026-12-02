@@ -44,6 +44,24 @@ class SimpleCRMTests(unittest.TestCase):
         self.assertEqual(self.client.patch(f'/api/leads/{n}',json=current,headers=self.headers).status_code,409)
         self.assertEqual(len(crm_store.notes_for(n)),1)
 
+    def test_personal_story_is_absent_from_employee_crm_and_old_asset_urls(self):
+        page = self.client.get('/').get_data(as_text=True)
+        for private_fragment in ('vision-story', 'The Story', 'Comox', 'C63', 'birthday',
+                                 '/crm-assets/audio/the-story.m4a', '/crm-assets/story_audio.js'):
+            self.assertNotIn(private_fragment, page)
+        # Keep the business model and its downloadable math available.
+        for business_fragment in ('EBITDA', 'CAC', 'vision-priorities', 'vision-roadmap'):
+            self.assertIn(business_fragment, page)
+        for path in ('/crm-assets/audio/the-story.m4a', '/crm-assets/story_audio.js'):
+            for method in ('GET', 'HEAD'):
+                response = self.client.open(path, method=method, headers={'Range': 'bytes=0-255'})
+                self.assertEqual(response.status_code, 410)
+                self.assertNotIn(b'Comox', response.data)
+        with self.client.get('/crm-assets/vision.js') as response:
+            self.assertEqual(response.status_code, 200)
+        with self.client.get('/crm-assets/downloads/BMT-Exit-Roadmap.xlsx') as response:
+            self.assertEqual(response.status_code, 200)
+
     def test_contact_dates_survive_edits_and_validate(self):
         n=self.client.post('/api/leads',json={'company':'Outreach example','phone':'555-0100','stage':'Outreach','last_contacted_at':'2026-11-24'},headers=self.headers).json['id']
         lead=self.client.get('/api/leads').json['leads'][0]
