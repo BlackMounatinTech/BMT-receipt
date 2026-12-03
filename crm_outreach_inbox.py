@@ -175,6 +175,79 @@ def mark_read(lead_id,sequence):
         con.execute('INSERT INTO crm_outreach_read VALUES (?,?) ON CONFLICT(lead_id) DO UPDATE SET seen_through=MAX(seen_through,excluded.seen_through)',(lead_id,sequence))
 
 
+def record_manual_reply(lead_id,p):
+    """Log an evidenced reply already sent by the owner; never send or resume a worker."""
+    import hashlib
+    from datetime import timedelta
+    from urllib.parse import urlparse
+    import crm_outreach_system as machine
+    if not isinstance(p,dict):raise ValueError('Provide the confirmed outgoing reply details.')
+    reply_to=machine.short(p,'reply_to',200)
+    external_key=machine.short(p,'external_key',1000)
+    text=p.get('text')
+    if not isinstance(text,str) or not text.strip() or len(text)>10000:
+        raise ValueError('Provide the exact sent reply, under 10,000 characters.')
+    source=machine.url(p.get('source_url'),'verified conversation')
+    proof=machine.intelligence.evidence(p.get('proof'),'the manually sent reply')
+    try:
+        sent=datetime.fromisoformat(p.get('sent_at','').replace('Z','+00:00'))
+        if sent.tzinfo is None or sent.utcoffset() is None:raise ValueError()
+        sent=sent.astimezone(timezone.utc)
+        if sent>datetime.now(timezone.utc)+timedelta(minutes=2):raise ValueError()
+    except (ValueError,TypeError,AttributeError):
+        raise ValueError('Use the actual, timezone-aware send time; it cannot be in the future.') from None
+    sent_at=sent.isoformat(timespec='seconds')
+    with store.connect() as con:
+        machine.schema(con);schema(con);con.commit();con.execute('BEGIN IMMEDIATE')
+        lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if not lead:raise LookupError('Lead not found.')
+        incoming=con.execute('''SELECT m.rowid AS sequence,m.*,p.lead_id,p.channel,p.state AS prospect_state,
+            p.conversation_stage FROM crm_ai_messages m JOIN crm_ai_prospects p ON p.id=m.prospect_id
+            WHERE m.id=?''',(reply_to,)).fetchone()
+        if not incoming or incoming['lead_id']!=lead_id or incoming['direction']!='inbound':
+            raise ValueError('Choose the existing incoming message from this company.')
+        domains={'Instagram':('instagram.com',),'Facebook':('facebook.com','messenger.com'),'Skool':('skool.com',)}
+        domain=machine.host(source)
+        if not any(domain==allowed or domain.endswith('.'+allowed) for allowed in domains.get(incoming['channel'],())):
+            raise ValueError('Match the recorded conversation platform.')
+        def thread(url):
+            parsed=urlparse(url)
+            return (machine.host(url),parsed.path.rstrip('/'),parsed.query)
+        if thread(source)!=thread(incoming['source_url']):
+            raise ValueError('Use the verified incoming message’s conversation URL.')
+        if sent.timestamp()<instant(incoming['observed_at']):
+            raise ValueError('The sent reply must follow the recorded incoming message.')
+        existing=con.execute('''SELECT * FROM crm_ai_messages WHERE reply_to=? OR
+            (prospect_id=? AND direction='outbound' AND external_key=?)''',
+            (reply_to,incoming['prospect_id'],external_key)).fetchall()
+        if existing:
+            old=existing[0]
+            if len(existing)==1 and old['direction']=='outbound' and old['state']=='sent' and old['reply_to']==reply_to and old['text']==text and thread(old['source_url'])==thread(source):
+                return dict(ok=True,message_id=old['id'],duplicate=True)
+            raise store.Conflict('A different or uncertain reply is already recorded. Review the thread before logging again.')
+        if incoming['state']!='received':
+            raise store.Conflict('This incoming message has already been handled. Refresh the conversation.')
+        stopped=con.execute("SELECT 1 FROM crm_ai_prospects WHERE lead_id=? AND (state='stopped' OR conversation_stage IN ('Not interested','Closed'))",(lead_id,)).fetchone()
+        opted_out=con.execute("SELECT 1 FROM crm_ai_messages m JOIN crm_ai_prospects p ON p.id=m.prospect_id WHERE p.lead_id=? AND m.direction='inbound' AND m.classification='Not interested'",(lead_id,)).fetchone()
+        if stopped or opted_out or lead['status'] in ('Won','Lost') or lead['is_test'] or lead['stage']=='Archived':
+            raise ValueError('Do not log a new outreach reply for an opted-out or closed conversation.')
+        if con.execute("SELECT 1 FROM crm_ai_messages WHERE prospect_id=? AND direction='outbound' AND state IN ('sending','unconfirmed','blocked')",(incoming['prospect_id'],)).fetchone():
+            raise store.Conflict('Resolve the existing uncertain outgoing reply before logging another.')
+        message_id=hashlib.sha256((incoming['prospect_id']+'\nmanual-reply\n'+external_key).encode()).hexdigest()
+        con.execute('''INSERT INTO crm_ai_messages(id,prospect_id,external_key,direction,text,observed_at,
+            source_url,classification,reply_to,state,proof,run_id) VALUES(?,?,?,'outbound',?,?,?,'Reply',?,'sent',?,'')''',
+            (message_id,incoming['prospect_id'],external_key,text,sent_at,source,reply_to,proof))
+        con.execute("UPDATE crm_ai_messages SET state='answered' WHERE prospect_id=? AND direction='inbound' AND state='received' AND rowid<=?",(incoming['prospect_id'],incoming['sequence']))
+        con.execute('''INSERT INTO crm_outreach_read VALUES (?,?) ON CONFLICT(lead_id)
+            DO UPDATE SET seen_through=MAX(seen_through,excluded.seen_through)''',(lead_id,incoming['sequence']))
+        if sent.timestamp()>=instant(lead['last_contacted_at']):
+            con.execute('UPDATE crm_leads SET last_contacted_at=?,contact_method=? WHERE id=?',(sent_at,incoming['channel']+' DM',lead_id))
+        con.execute('UPDATE crm_leads SET updated_at=?,revision=revision+1 WHERE id=?',(store.now(),lead_id))
+        note='Outreach reply sent (manually confirmed)\nSent at: '+sent_at+'\n'+source+'\nMessage key: '+external_key+'\nExact message:\n'+text+'\nEvidence: '+proof
+        con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,store.now()))
+        return dict(ok=True,message_id=message_id,duplicate=False)
+
+
 def record_check(con,p):
     """Worker reports evidence from a real thread, including legacy manual sends."""
     from urllib.parse import urlparse
