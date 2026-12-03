@@ -17,7 +17,7 @@
   for(const [text,input] of [['Photo file',file],['Company page where this photo was found',source],['What the project shows',caption],['Service shown in this photo',service]]){const l=make('label',text);l.append(input);upload.append(l);}
   const add=make('button','Save photo');add.type='button';upload.append(add,make('p','Use this company’s actual work. Photos are saved to this prospect and appear in their presentation. JPG, PNG or WebP, under 3 MB. At least 800 pixels on the short side and 1,200 on the long side.','booking-hint'));root.append(upload);
   if(examples){
-   root.append(make('h3','Job-value example'),make('p','6 qualified opportunities × 50% assumed close rate = 3 potential jobs.','booking-hint'));
+   root.append(make('h3','Job-value example'),make('p','Illustration: close two of six qualified leads. Two jobs × the agreed job value = potential gross revenue before costs.','booking-hint'));
    const grid=make('div','','presentation-inputs');
    for(const [key,label] of [['job_low','Job value, low (USD)'],['job_high','Job value, high (USD)']]){
     const input=make('input');input.type='number';input.min=key.startsWith('job_')?'1':'0';input.step='1';if(key==='close_percent')input.max='100';inputs[key]=input;const l=make('label',label);l.append(input);grid.append(l);input.oninput=()=>{dirty=true;state.textContent='Example changes not yet saved.';};
@@ -51,7 +51,7 @@
    if(busy){state.textContent='Wait for the current save to finish.';return false;}
    busy=true;refreshMode();
    const submitted=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])));
-   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:50,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])))!==submitted;state.textContent=dirty?'The submitted example was saved. Your newer changes still need saving.':'Presentation example saved.';announceExample();return !dirty;}catch(e){state.textContent=e.message;return false;}finally{busy=false;refreshMode();}
+   try{const settings={opportunities_low:6,opportunities_high:6,close_percent:100/3,...Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='basis'?i.value:Number(i.value)]))};data=await api(`/api/leads/${id}/presentation-data`,{method:'POST',body:JSON.stringify({revision:data.revision,settings})});dirty=JSON.stringify(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])))!==submitted;state.textContent=dirty?'The submitted example was saved. Your newer changes still need saving.':'Presentation example saved.';announceExample();return !dirty;}catch(e){state.textContent=e.message;return false;}finally{busy=false;refreshMode();}
   }
   form.onsubmit=e=>{e.preventDefault();save();};
   add.onclick=async()=>{

@@ -7,8 +7,9 @@
   <meta name="theme-color" content="#101d31">
   <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
-  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=institute-photos-20261203">
-  <script defer src="/crm-assets/sales_presentation.js?v=web-20261203"></script>
+  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=campaign-plan-20261203">
+  <script defer src="/crm-assets/campaign_plan.js?v=campaign-plan-20261203"></script>
+  <script defer src="/crm-assets/sales_presentation.js?v=campaign-plan-20261203"></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
 <a class="skip" href="#main">Skip to presentation</a>
@@ -74,20 +75,34 @@
           <p class="concept-label">Illustrative ad · {{ presentation.company }}</p>
           <article class="social-ad">
             <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div></div>
-            <p class="social-copy">Ready to get your next project moving?<br>{{ presentation.service }} in <span data-prospect-area>{{ presentation.area }}</span>. Tell us what you have in mind.</p>
-            {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>{% endif %}
-            <div class="social-action"><h3>Let’s talk about your project.</h3><span class="mock-cta">Get a quote</span></div>
+            <div class="campaign-creative">
+              {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>{% endif %}
+              <div class="creative-heading"><h3 data-campaign-headline>Have a project in mind?</h3></div>
+              <div class="creative-details"><strong data-prospect-service>{{ presentation.service }}</strong><span data-prospect-area>{{ presentation.area }}</span><span class="creative-action">REQUEST A QUOTE</span></div>
+            </div>
+            <p class="social-copy" data-campaign-ad-body>{{ presentation.service }} in {{ presentation.area }}. Tell us about your project and request a quote.</p>
           </article>
         </div>
         <div class="campaign-plan">
-          <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd>Project, location, budget and contact details.</dd></div></dl>
-          <p>We handle the creative, targeting and enquiry form. Your team follows up, quotes and closes the work.</p>
+          <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd data-prospect-inquiry>Project, location, budget and contact details.</dd></div></dl>
+          <dl class="campaign-budget"><div><dt>Daily Meta ad budget</dt><dd>$30–$50 <span>USD</span></dd></div><div><dt>30-day Meta ad budget</dt><dd>$900–$1,500 <span>USD</span></dd></div></dl>
+          <div class="campaign-leads"><strong>6</strong><div><h3>Qualified leads</h3><p>Monthly target · guaranteed in your first 30 days</p></div></div>
+          <p class="launch-budget">Guaranteed launch plan: $1,500 USD funded Meta ad budget.</p>
+          <details class="guarantee-terms"><summary>First-period guarantee terms</summary><p>Six qualified leads in the first 30 days from launch, with the funded $1,500 USD Meta ad budget. A qualified lead is a unique new homeowner or decision-maker in the agreed area requesting an agreed service, with valid contact details and confirmed interest in a quote. If we miss six, all management fees paid for that period are refunded within 10 business days and any unpaid first-period balance is waived. Meta ad spend is not refundable. No lead guarantee applies to renewals.</p></details>
         </div>
       </div>
+      <div class="campaign-outcome">
+        <h3>If you closed two of those six…</h3>
+        <div class="job-example"><div><strong>2</strong><span>Jobs closed · illustration</span></div><span class="math-symbol" aria-hidden="true">×</span><div><strong data-job-value>Job value to confirm</strong><span>Your stated job value</span></div><span class="math-symbol" aria-hidden="true">=</span><div class="job-revenue"><strong data-two-job-revenue>Potential job revenue</strong><span>Potential gross revenue before costs</span></div></div>
+        <p class="campaign-example-note" data-revenue-explanation>We’ll use your typical job value to work through the example.</p>
+        <p class="campaign-capacity-note" data-capacity-note hidden></p>
+      </div>
+      <div class="campaign-checkpoint"><h3>Does everything here make sense?</h3><p>What questions do you have?</p></div>
     </div>
   </section>
 </main>
 <footer class="footer wrap"><span>BLACK MOUNTAIN TECHNOLOGIES</span><a href="https://blackmountaintech.ca/" target="_blank" rel="noopener">blackmountaintech.ca</a><a href="{{ presentation.pdf_url }}">Download PDF copy</a></footer>
 <dialog id="photo-dialog" aria-label="Project photo"><button id="photo-close" type="button">Close photo</button><img id="photo-full" alt=""><p id="photo-caption"></p></dialog>
+<script id="campaign-context" type="application/json">{{ presentation.campaign_context|tojson }}</script>
 </body>
 </html>

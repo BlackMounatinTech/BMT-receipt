@@ -5,7 +5,7 @@ class Element{
  replaceChildren(...children){this.children=children;}
 }
 const root=new Element(),handlers={},events=[],calls=[];
-const settings={opportunities_low:6,opportunities_high:6,close_percent:50,job_low:5000,job_high:10000,basis:'illustrative'};
+const settings={opportunities_low:6,opportunities_high:6,close_percent:100/3,job_low:5000,job_high:10000,basis:'illustrative'};
 const saved={1:{revision:0,photos:[],settings:{...settings}},2:{revision:0,photos:[],settings:{...settings,job_low:12000,job_high:24000}}};
 let failSave=false;
 const context={

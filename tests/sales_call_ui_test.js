@@ -40,7 +40,7 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
  const answers = {1:{}, 2:{}, 5:{goals:'Saved customer goal'}}, coaching = {1:clone(firstCoach), 2:clone(secondCoach), 5:{}};
  const rev = {1:0, 2:0, 5:0}, meetings = {1:[],2:[],5:[]};
  const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0, popups:[], blockPopup:false, archiveReads:[], archiveSummaries:{1:[],2:[],5:[]}, archiveSnapshots:{}, beforeArchiveRead:null};
- const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?'],['ideal_jobs','Ideal jobs?'],['project_value','Project value?'],['capacity','Capacity?'],['service_area','Service area?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
+ const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?'],['ideal_jobs','Ideal jobs?'],['project_value','Project value?'],['capacity','Capacity?'],['service_area','Service area?'],['lead_quality','Lead quality?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
  const context = {
   Option, URLSearchParams, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
@@ -82,7 +82,7 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
  };
  if (withCoach) context.window.BMTSalesCoachUI = {create:callbacks => {
   state.coach = callbacks;
-  return {load() { state.loads++; }, markChanged() { state.marked++; }};
+  return {load() { state.loads++; }, markChanged() { state.marked++; }, refreshAll(){state.meetingRefreshes=(state.meetingRefreshes||0)+1;state.refreshedGuidance=clone(callbacks.read());}};
  }};
  vm.runInNewContext(source, context);
  const picker = $('#sales-prospect');
@@ -194,8 +194,31 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   const ready={origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}};
   h.handlers.message({...ready,origin:'https://untrusted.example'});h.handlers.message({...ready,source:{}});h.handlers.message({...ready,data:{type:'unrelated'}});assert.equal(popup.messages.length,0);
   await h.select(2);h.handlers.message(ready);assert.equal(popup.messages.length,1);
-  assert.deepEqual(popup.messages[0],{origin:'https://crm.example',data:{type:'bmt-presentation-context',leadId:1,service:'Residential grading',area:'Raleigh',job_value:'12–25k',capacity:'Two more jobs'}});
+  assert.deepEqual(popup.messages[0],{origin:'https://crm.example',data:{type:'bmt-presentation-context',leadId:1,company:'One',trade:'Excavation',service:'Residential grading',area:'Raleigh',job_value:'12–25k',capacity:'Two more jobs',inquiry:''}});
   assert(!JSON.stringify(popup.messages).includes('PRIVATE'));assert.equal(h.state.posts.length,0);
+ });
+ await test('About Us refresh prepares current campaign answers and warmth without saving or exposing private notes',async()=>{
+  const h=harness({runMode:null});await flush();await h.select(1);
+  h.editAnswer('ideal_jobs','Foundation excavation');h.editAnswer('service_area','Raleigh and Cary');h.editAnswer('project_value','$15,000');h.editAnswer('capacity','Two jobs');h.editAnswer('lead_quality','Location, scope and realistic budget');h.editAnswer('concerns','PRIVATE concern');h.editCoach({questions:{warmth:1,concerns:['trust'],notes:'PRIVATE coaching note'}});
+  assert.equal(h.$('#sales-meeting-refresh').disabled,false);assert.match(h.$('#sales-meeting-refresh-state').textContent,/After the questions/);
+  assert.equal(h.$('#sales-meeting-refresh').onclick(),true);assert.equal(h.state.meetingRefreshes,1);assert.equal(h.state.refreshedGuidance.coaching.questions.warmth,1);
+  const prepared=h.context.window.BMTSalesCall.presentationContext();assert.equal(prepared.service,'Foundation excavation');assert.equal(prepared.inquiry,'Location, scope and realistic budget');assert(!JSON.stringify(prepared).includes('PRIVATE'));assert.equal(h.state.posts.length,0);assert.equal(h.state.presentationSaves||0,0);assert.match(h.$('#sales-meeting-refresh-state').textContent,/ready/);
+  await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.meetingRefreshes,1,'Opening an already prepared campaign does not refresh again');const popup=h.state.popups[0];h.handlers.message({origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}});assert.equal(popup.messages[0].data.service,'Foundation excavation');
+  h.editCoach({questions:{warmth:3,notes:'Private later update'}});h.editAnswer('concerns','Later private objection');assert.match(h.$('#sales-meeting-refresh-state').textContent,/ready/,'Private follow-up changes do not stale the client campaign');
+  h.editAnswer('ideal_jobs','House pads');assert.match(h.$('#sales-meeting-refresh-state').textContent,/Campaign answers changed/);assert.equal(popup.messages.length,1,'An edit never leaks into an already shared page before preparation');
+  h.$('#sales-meeting-refresh').onclick();assert.equal(h.state.meetingRefreshes,2);assert.equal(popup.messages.length,2);assert.equal(popup.messages[1].data.service,'House pads');assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);
+ });
+ await test('opening stale or unprepared campaigns refreshes read-only and never sends another prospect into an old window',async()=>{
+  const h=harness();await flush();await h.select(1);h.editAnswer('ideal_jobs','Patios');
+  await h.$('#sales-presentation-open').onclick({preventDefault(){}});const popup=h.state.popups[0];assert.equal(h.state.meetingRefreshes,1);h.handlers.message({origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}});
+  h.editAnswer('ideal_jobs','Retaining walls');await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.meetingRefreshes,2);assert.equal(h.context.window.BMTSalesCall.presentationContext().service,'Retaining walls');
+  const oldMessages=popup.messages.length;await h.select(2);h.editAnswer('ideal_jobs','Pavers');h.$('#sales-meeting-refresh').onclick();assert.equal(popup.messages.length,oldMessages);assert.equal(h.context.window.BMTSalesCall.presentationContext().leadId,2);
+  await h.select(1);assert.equal(h.context.window.BMTSalesCall.presentationContext().service,'Retaining walls');await h.$('#sales-new-meeting').onclick();assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);assert.match(h.$('#sales-meeting-refresh-state').textContent,/After the questions/);assert.equal(h.state.posts.length,0);
+  await h.select('');assert.equal(h.$('#sales-meeting-refresh').disabled,true);assert.equal(h.$('#sales-meeting-refresh').onclick(),false);assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);
+ });
+ await test('the optional numbers recap uses exactly two closed jobs from the described project values',async()=>{
+  const h=harness();await flush();await h.select(1);h.editAnswer('project_value','$15,000');h.context.window.BMTCampaign={prepare:context=>({hasJobValue:context.job_value==='$15,000',jobLow:15000,jobHigh:15000})};
+  h.$('#sales-meeting-refresh').onclick();const recap=h.$('#sales-opportunity-recap').textContent;assert.match(recap,/closed two/);assert.match(recap,/\$30,000/);assert(!/50%|three jobs|\$45,000/.test(recap));assert.equal(h.state.posts.length,0);
  });
  await test('Save company facts leaves meeting answers out of the research-only write',async()=>{
   const h=harness();await flush();await h.select(1);h.editAnswer('goals','Current meeting goal');h.editCoach(firstCoach);h.fields.services.value='Site grading';h.form.oninput();assert.equal(await h.form.onsubmit({preventDefault(){}}),true);

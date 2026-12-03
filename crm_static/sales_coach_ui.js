@@ -6,7 +6,7 @@
 })(typeof window!=='undefined'?window:globalThis,function(root){
  'use strict';
  function create({read,onChange,onAnswer=()=>false,document:doc=root.document,engine=root.BMTSalesCoach}){
-  if(!engine||!doc)return {load(){},markChanged(){}};
+  if(!engine||!doc)return {load(){},markChanged(){},refreshAll(){},refreshFrom(){}};
   const stages=engine.STAGES,labels=engine.STAGE_LABELS,topics=engine.CONCERN_LABELS;
   const checkins=Object.fromEntries(stages.map(s=>[s,doc.querySelector('[data-sales-checkin="'+s+'"]')]));
   const guides=Object.fromEntries(stages.map(s=>[s,doc.querySelector('[data-sales-guidance="'+s+'"]')]));
@@ -59,7 +59,6 @@
     }
     select.value=saved.position||'';select.onchange=()=>{update(stage,{position:select.value});refreshFrom('opening');syncPosition(true);};host.append(label,select);
    }
-   host.append(button(stage==='close'?'Refresh close questions':'Refresh questions from here',()=>refreshFrom(stage)));
   }
   function renderQueue(){
    const data=read();if(!queue)return;queue.replaceChildren();queue.hidden=!data;if(!data)return;
@@ -90,7 +89,7 @@
    const host=guides[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-guidance';responseInputs[stage]={};const saved=section(data,stage),result=engine.suggest({...data,stage}),header=el('div',undefined,'sales-guidance-heading');
    if(data.discoveryInWorksheet&&!result.questions.length&&!Object.values(saved.responses).some(value=>value.answer?.trim())){host.hidden=true;delete notices[stage];return;}
-   header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Before the close':'Suggested follow-up questions'),button('Refresh',()=>{renderGuide(stage);foldStandard(stage);}));host.append(header);
+   header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Before the close':'Suggested follow-up questions'));host.append(header);
    host.append(el('p',result.focus,'sales-coach-focus'));
    const notice=el('p','Updated from the answers and check-ins recorded so far.','sales-coach-hint');notice.setAttribute('role','status');notices[stage]=notice;host.append(notice);
    const visible=new Set();
@@ -159,7 +158,7 @@
    for(const key of Object.keys(notices))delete notices[key];
    for(const stage of stages){renderCheckin(stage);renderGuide(stage);}renderQueue();syncPosition();
   }
-  return {load,markChanged,refreshFrom};
+  return {load,markChanged,refreshFrom,refreshAll:()=>refreshFrom('opening')};
  }
  return {create};
 });

@@ -42,7 +42,11 @@ def web_presentation(lead_id=None):
  facts=r.get('data',{})
  service=(selected or {}).get('service') or (str(facts.get('services','')).split(',')[0]) or 'Your next project'
  area=facts.get('service_areas') or r.get('location') or 'Your service area'
+ known_areas=[part.strip() for part in re.split(r'[,;\n]',str(area)) if part.strip()][:30]
  area=', '.join(part.strip() for part in str(area).split(',')[:3])[:140]
+ services=str(facts.get('services','')).lower()
+ trade='Excavation' if any(word in services for word in ('excavat','grading','site prep')) else 'Concrete' if 'concrete' in services else 'Landscaping' if 'landscap' in services else 'Carpentry' if any(word in services for word in ('deck','fence','carpentry')) else ''
+ campaign_context=dict(leadId=lead_id,company=company,trade=trade,service=service,area=area,knownAreas=known_areas,job_value='',capacity='',inquiry='Project, location, budget and contact details.')
  projects=[]
  for i,p in enumerate(PROJECT_SLIDES):
   project={**p,'anchor':('institute','courtenay','retaining-wall')[i],
@@ -57,7 +61,7 @@ def web_presentation(lead_id=None):
   total_display=f'${total/Decimal(1000000):.2f}M',monthly_display=f'${total/24/1000:.0f}K')
  # Provenance files and internal CRM fields are deliberately not serialized.
  return dict(lead_id=lead_id,company=company,service=service,area=area,
-  photo=selected,projects=projects,quote_summary=quotes,proof=PROOF,
+  photo=selected,projects=projects,quote_summary=quotes,campaign_context=campaign_context,proof=PROOF,
   pdf_url=f'/api/leads/{lead_id}/sales-presentation?download=1' if lead_id is not None else '/api/sales-presentation?download=1',
   practice=bool(r.get('lead',{}).get('is_test')))
 class Slide:

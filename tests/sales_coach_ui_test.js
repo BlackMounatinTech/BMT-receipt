@@ -200,7 +200,7 @@ test('refresh folds standard question sections without removing their editable f
  assert.equal(discovery.children[0], savedFact); assert.equal(savedFact.value, 'Saved base answer');
  assert.equal(followup.children[0], savedFollowup); assert.equal(savedFollowup.value, 'Saved follow-up');
  discovery.open = true;
- find(h.guide('questions'), node => node.tagName === 'BUTTON' && node.textContent === 'Refresh').onclick();
+ h.ui.refreshAll();
  assert.equal(discovery.open, false); assert.equal(discovery.children[0], savedFact);
 });
 
@@ -265,11 +265,11 @@ test('lead reset clears and hides all coach content, then loads a different lead
  assert.deepEqual(engine.openConcerns(h.state.data.coaching), []); assert.equal(h.state.externalCalls, 0);
 });
 
-test('the section check-in refresh advances its own answered panel and later panels', () => {
+test('the single meeting refresh advances answered and later panels without section buttons', () => {
  const h=harness(), host=h.guide('questions'), old=activeAnswers(host)[0], originalPrompt=prompt(old);
  type(old,'Concrete patios');
- const refresh=find(h.checkin('questions'),node=>node.tagName==='BUTTON'&&node.textContent==='Refresh questions from here');
- refresh.onclick();
+ for(const root of Object.values(h.roots))assert(!all(root).some(node=>node.tagName==='BUTTON'&&/^Refresh/.test(node.textContent)));
+ h.ui.refreshAll();
  assert(!activeAnswers(host).some(input=>prompt(input)===originalPrompt));
  assert.match(find(host,node=>node.className==='sales-coach-history').textContent,/Concrete patios/);
  assert(!activeAnswers(h.guide('presentation')).some(input=>prompt(input)===originalPrompt));
@@ -282,7 +282,7 @@ test('a saved concern evolves on refresh and explicit resolution removes it acro
  const h=harness({answers:{...facts},coaching:{presentation:{concerns:['budget'],resolved:[]},objections:{warmth:3,discussed:true}}});
  const host=h.guide('close'), original=activeAnswers(host)[0], originalPrompt=prompt(original);
  type(original,'Need to understand what the ad budget covers');
- find(host,node=>node.tagName==='BUTTON'&&node.textContent==='Refresh').onclick();
+ h.ui.refreshAll();
  const followup=activeAnswers(host)[0];
  assert.notEqual(prompt(followup),originalPrompt);assert.match(prompt(followup),/Need to understand what the ad budget covers/);
  assert.equal(engine.openConcerns(h.state.data.coaching)[0].kind,'budget');

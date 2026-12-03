@@ -15,6 +15,7 @@
   $('#sales-run-notice').textContent=isTestRun()?'Test run · saving, emails, payment confirmation and booking are disabled. Your answers stay on this page.':'Real meeting · Save real meeting records these answers under the selected company. Emails send only when you click Send email.';
   for(const id of ['sales-meeting-save','sales-meeting-save-inline']){$('#'+id).disabled=isTestRun()||!record;$('#'+id).textContent=isTestRun()?'Test run — saving disabled':'Save real meeting';}
   $('#sales-facts-save').disabled=isTestRun()||!record;$('#sales-load-test-answers').hidden=!isTestRun();$('#sales-load-test-answers').disabled=!record;
+  meetingRefreshUI();
  }
  const runs=new Map(),clone=value=>JSON.parse(JSON.stringify(value));
  const meetingId=()=>globalThis.crypto?.randomUUID?.()||'meeting-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
@@ -57,7 +58,31 @@
   paragraph('First, I want to understand your business so I can be straight with you about whether we can help.');
  }
  function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
- function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());}
+ function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());meetingRefreshUI();}
+ function preparedCurrent(){return !!run?.presentationPrepared&&run.presentationPrepared.source===JSON.stringify(displayContext());}
+ function meetingRefreshUI(){
+  const button=$('#sales-meeting-refresh'),notice=$('#sales-meeting-refresh-state');
+  if(button)button.disabled=!record;
+  if(!notice)return;
+  notice.textContent=!record?'Choose a prospect before preparing the meeting.':preparedCurrent()?'Meeting refreshed from their answers and warmth ratings. The presentation and later guidance are ready.':run?.presentationPrepared?'Campaign answers changed. Refresh meeting to update the campaign before screen sharing.':'After the questions and check-ins, refresh the meeting here before screen sharing.';
+ }
+ function displayContext(){
+  const answers=collect(),facts=values(),display=(key,limit,fallback='')=>String(answers[key]||fallback||'').trim().slice(0,limit);
+  return {type:'bmt-presentation-context',leadId:record.lead_id,company:String(record.practice_company||record.company||'').slice(0,180),trade:display('trade',80),service:display('ideal_jobs',500,facts.services),area:display('service_area',250,facts.service_areas||record.location),job_value:display('project_value',160),capacity:display('capacity',160),inquiry:display('lead_quality',500)};
+ }
+ function refreshMeeting(){
+  if(!record||!run){error('Choose a prospect before refreshing the meeting.');meetingRefreshUI();return false;}
+  remember();
+  if(coachUI?.refreshAll)coachUI.refreshAll();else coachUI?.refreshFrom?.('opening');
+  const context=displayContext();run.presentationPrepared={source:JSON.stringify(context),context:clone(context)};
+  opportunityRecap();
+  // Only refresh the presentation belonging to this prospect. A company
+  // switch must never send another company's details into the old window.
+  if(presentationWindow&&!presentationWindow.closed&&String(presentationContext?.leadId)===String(record.lead_id)){
+   presentationContext=clone(context);presentationWindow.postMessage(clone(context),location.origin);
+  }
+  error('');meetingRefreshUI();return true;
+ }
  function renderRows(root,items){
   root.replaceChildren();for(const [key,prompt] of items){
    const row=document.createElement('div');row.className='onboarding-row';const label=document.createElement('label');label.textContent=prompt;label.htmlFor='sales-answer-'+key;
@@ -66,13 +91,17 @@
  }
  function opportunityRecap(example=window.BMTPresentation?.example?.()){
   const target=$('#sales-opportunity-recap'),settings=example?.settings;
-  target.textContent='“For illustration, six qualified opportunities at an assumed 50% close rate would be three jobs. We would use the job values and capacity you already described to work through that example.”';
-  if(!record||String(example?.id)!==String(record.lead_id)||!settings)return;
-  const low=Number(settings.job_low),high=Number(settings.job_high);
+  target.textContent='“For illustration, if you closed two of six qualified leads, that would be two additional jobs. We would use the project values you described to work through what that could mean for your business.”';
+  if(!record)return;
+  const plan=window.BMTCampaign?.prepare?.(run?.presentationPrepared?.context||displayContext());
+  if(!plan?.hasJobValue&&(String(example?.id)!==String(record.lead_id)||!settings))return;
+  const low=plan?.hasJobValue?plan.jobLow:Number(settings.job_low),high=plan?.hasJobValue?plan.jobHigh:Number(settings.job_high);
   if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return;
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
-  const basis=settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
-  target.textContent=`“Let’s put some numbers against the jobs you described. Six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs.”`;
+  const basis=plan?.hasJobValue?'the project values you described':settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
+  const value=low===high?money(low):`${money(low)} to ${money(high)}`;
+  const revenue=low===high?money(2*low):`${money(2*low)} to ${money(2*high)}`;
+  target.textContent=`“If you closed two of those six qualified leads, at ${basis} of ${value} USD per job, that would be ${revenue} USD in potential additional gross revenue for a month, before your costs. Your team quotes and closes the work.”`;
  }
  function buildQuestions(){
   const trade=$('#sales-trade');trade.replaceChildren(new Option('Choose contractor type',''));
@@ -178,10 +207,13 @@
  };
  $('#sales-new-meeting').onclick=()=>record?choose(String(record.lead_id),{fresh:true}):Promise.resolve(false);
  $('#sales-meeting-save').onclick=()=>saveMeeting();
+ $('#sales-meeting-refresh').onclick=()=>refreshMeeting();
  $('#sales-presentation-open').onclick=e=>{
-  if(!record)return;e.preventDefault();remember();const id=record.lead_id,answers=collect();
-  const display=(key,limit)=>String(answers[key]||'').trim().slice(0,limit);
-  const context={type:'bmt-presentation-context',leadId:id,service:display('ideal_jobs',500),area:display('service_area',250),job_value:display('project_value',160),capacity:display('capacity',160)};
+  if(!record)return;e.preventDefault();remember();const id=record.lead_id;
+  // Opening remains read-only even when the operator skipped the preparation
+  // button or changed an answer after using it. Never share a stale campaign.
+  if(!preparedCurrent()&&!refreshMeeting())return;
+  const context=clone(run.presentationPrepared.context);
   const popup=window.open('about:blank','bmt-sales-presentation');
   if(!popup){error('Allow pop-ups for the CRM, then open the presentation again.');return;}
   presentationWindow=popup;presentationContext=context;popup.location.href='/sales-presentation/'+id;
@@ -199,7 +231,7 @@
  document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
  $('#sales-answers-reload').onclick=()=>record?choose(String(record.lead_id),{loadSaved:true}):Promise.resolve(false);
  $('#sales-prospects-refresh').onclick=refresh;
- window.BMTSalesCall={isTestRun,saveMeeting,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
+ window.BMTSalesCall={isTestRun,saveMeeting,refreshMeeting,presentationContext:()=>run?.presentationPrepared?clone(run.presentationPrepared.context):null,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
  window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call'){if(skipOpenRefresh){skipOpenRefresh=false;return;}refresh();}else{skipOpenRefresh=false;remember();}});
  // A full reload intentionally starts a new blank meeting. Only the selected
  // company persists; answers and check-ins live in this page until explicit save.

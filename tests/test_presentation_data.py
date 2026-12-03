@@ -28,11 +28,12 @@ class PresentationDataTests(unittest.TestCase):
  def test_example_math_and_conflict(self):
   r=data.read(self.lid);settings=dict(r['settings'],job_low=8000,job_high=12000,basis='confirmed')
   data.save(self.lid,dict(revision=0,settings=settings))
-  with store.connect() as c:c.execute('UPDATE crm_presentation_settings SET settings=? WHERE lead_id=?',(json.dumps(dict(settings,opportunities_high=8)),self.lid))
+  with store.connect() as c:c.execute('UPDATE crm_presentation_settings SET settings=? WHERE lead_id=?',(json.dumps(dict(settings,opportunities_high=8,close_percent=50)),self.lid))
   self.assertEqual(data.read(self.lid)['settings']['opportunities_high'],6)
+  self.assertAlmostEqual(data.read(self.lid)['settings']['close_percent'],100/3)
   with self.assertRaises(store.Conflict):data.save(self.lid,dict(revision=0,settings=settings))
   saved=data.read(self.lid)['settings'];self.assertEqual((saved['job_low'],saved['job_high'],saved['basis']),(8000,12000,'confirmed'))
-  for k,v in [('job_high',100),('close_percent',101),('opportunities_low',6.5)]:
+  for k,v in [('job_high',100),('close_percent',101),('close_percent',50),('opportunities_low',6.5)]:
    with self.assertRaises(ValueError):data.save(self.lid,dict(revision=1,settings=dict(settings,**{k:v})))
  def test_worker_photo_only_attaches_to_running_jobs_company(self):
   lid=store.add_lead('Booked contractor',phone='6025550100')
