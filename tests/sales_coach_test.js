@@ -6,7 +6,7 @@ const coach = require('../crm_static/sales_coach.js');
 let passed = 0;
 function test(name, run) { run(); passed++; console.log('PASS:', name); }
 function deepFreeze(value) { if (value && typeof value === 'object') { Object.freeze(value); for (const child of Object.values(value)) deepFreeze(child); } return value; }
-const facts = {ideal_jobs:'septic installations and house pads', goals:'Add a second crew over six months', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Within 40 miles of Bowie', current_leads:'Referrals', ad_history:'Tried boosted posts', lead_quality:'Correct area, project and budget', follow_up:'Owner returns calls the same day', decision:'Owner only', fit:'Value discussed'};
+const facts = {ideal_jobs:'septic installations and house pads', goals:'Add a second crew over six months', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Within 40 miles of Bowie', current_leads:'Referrals', ad_history:'Tried boosted posts', lead_quality:'Correct area, project and budget', follow_up:'Owner returns calls the same day', materials:'Project photos and reviews available', declined_work:'No out-of-area small repairs', decision:'Owner only', fit:'Value discussed'};
 const warm = {objections:{warmth:3, discussed:true, concerns:[], resolved:[], notes:''}};
 
 test('CommonJS exports the documented five-stage interface', () => {
@@ -70,7 +70,7 @@ test('an upstream 1 takes priority over the close', () => {
  assert(!result.questions.some(q => q.prompt === coach.FINAL_FIT));
 });
 test('close ratings 1, 2 and 3 guide their own lower question box', () => {
- const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'concerns',stop:true}, 3:{key:'next_step_details',stop:true}};
+ const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'next_step_details',stop:true}, 3:{key:'next_step_details',stop:true}};
  for (const warmth of [1,2,3]) {
   const result = coach.suggest({stage:'close', answers:facts, coaching:{...warm, close:{warmth, discussed:true, position:'open'}}});
   assert.equal(result.questions[0].key, expected[warmth].key);
@@ -122,12 +122,12 @@ test('considering is distinct from an open close', () => {
 });
 test('the exact first and final fit wording is preserved when chosen', () => {
  const first = coach.suggest({stage:'objections', answers:{...facts, fit:''}, coaching:{presentation:{warmth:3, discussed:true}}});
- assert.equal(first.questions[0].prompt, 'Based on what we’ve gone over, is getting more of your ideal projects something that would be valuable to you?');
+ assert.equal(first.questions[0].prompt, 'How does this approach sound for your business?');
  assert.equal(first.questions[0].answerKey, 'fit');
  assert.equal(first.questions.find(q => q.key === 'concerns').answerKey, 'concerns');
- assert.equal(first.questions.find(q => q.key === 'job_impact').answerKey, 'job_impact');
+ assert.deepEqual(first.questions.map(q => q.key), ['fit','concerns']);
  const final = coach.suggest({stage:'close', answers:facts, coaching:warm});
- assert.equal(final.questions[0].prompt, 'Okay, so would you like help getting more of your ideal projects?');
+ assert.equal(final.questions[0].prompt, 'Would you like to move forward?');
  assert.equal(final.questions[0].answerKey, 'next_step');
 });
 test('generic objections links canonically while permission and warmth prompts stay separate', () => {
@@ -179,8 +179,11 @@ test('recorded adaptive discovery answers suppress the same question in this and
  for (const stage of ['questions','presentation','close']) {
   const result = coach.suggest({stage, coaching});
   assert(!result.questions.some(q => ['ideal_jobs','goals','capacity'].includes(q.key)));
-  assert.equal(result.questions[0].key, 'project_value');
-  assert.match(result.questions[0].prompt, /Retaining walls/);
+  if (stage === 'questions') {
+   assert.equal(result.questions[0].key, 'project_value');
+   assert.match(result.questions[0].prompt, /Retaining walls/);
+  } else if (stage === 'presentation') assert.deepEqual(result.questions, []);
+  else assert.deepEqual(result.questions.map(q => q.key), ['next_step']);
  }
  assert.equal(coach.suggest({stage:'questions', coaching:{questions:{responses:{q_ideal_jobs_abc:{prompt:'Question',answer:'  '}}}}}).questions[0].key,'ideal_jobs');
 });
@@ -234,5 +237,54 @@ test('leaving all five check-ins blank adds no extra question after the business
  assert.equal(result.questions.length,0);assert.equal(result.readiness,'Answer recorded');
  assert.doesNotMatch(result.focus,/rate|check-in|current position above|complete a/i);
  assert.equal(Object.hasOwn(result,'payment'),false);assert.equal(Object.hasOwn(result,'booking'),false);
+});
+test('the production worksheet is the single discovery queue, including when answers are still blank', () => {
+ const input = {stage:'questions', discoveryInWorksheet:true};
+ const blank = coach.suggest(input);
+ assert.deepEqual(blank.questions, []);
+ assert.equal(blank.readiness, 'Discovery incomplete');
+ const partial = coach.suggest({...input, answers:{ideal_jobs:'House pads',goals:'More consistent work'}});
+ assert.deepEqual(partial.questions, []);
+ const concern = coach.suggest({...input, coaching:{opening:{concerns:['budget']}}});
+ assert.deepEqual(concern.questions.map(q => q.key), ['budget']);
+ assert(!concern.questions.some(q => q.answerKey));
+});
+test('opening and presentation do not repeat the discovery worksheet even when its answers are missing', () => {
+ for (const answers of [{}, {ideal_jobs:'Site preparation'}, facts]) {
+  for (const stage of ['opening','presentation']) {
+   const result = coach.suggest({stage, answers});
+   assert.deepEqual(result.questions, []);
+   assert.doesNotMatch(result.focus, /confirm the missing business facts/i);
+  }
+ }
+ const flagged = coach.suggest({stage:'presentation', coaching:{questions:{concerns:['budget']}}});
+ assert.deepEqual(flagged.questions.map(q => q.key), ['budget']);
+ assert.equal(flagged.stopClose, true);
+});
+test('trade-specific adaptive answers satisfy the same preferred-project topic', () => {
+ for (const key of ['excavation_work','landscape_work','carpentry_work','concrete_work']) {
+  const coaching = {questions:{responses:{['q_'+key+'_legacy']:{prompt:'Earlier trade question',answer:'Larger site preparation jobs'}}}};
+  const result = coach.suggest({stage:'questions', coaching});
+  assert(!result.questions.some(q => q.key === 'ideal_jobs'));
+  assert.match(result.questions.find(q => q.key === 'capacity').prompt, /Larger site preparation jobs/);
+ }
+});
+test('close asks for a decision instead of restarting discovery or asking about ideal projects again', () => {
+ for (const answers of [{}, {ideal_jobs:'House pads'}, facts]) {
+  const result = coach.suggest({stage:'close', answers});
+  assert.deepEqual(result.questions.map(q => q.key), ['next_step']);
+  assert.equal(result.questions[0].prompt, 'Would you like to move forward?');
+  assert.equal(result.stopClose, false);
+ }
+ const considering = coach.suggest({stage:'close', coaching:{close:{position:'considering'}}});
+ assert.deepEqual(considering.questions.map(q => q.key), ['objections']);
+ assert.equal(considering.stopClose, true);
+ assert(!considering.questions.some(q => q.prompt === coach.FIRST_FIT));
+});
+test('completed worksheet gets at most one final discovery check, never the original questions', () => {
+ const result = coach.suggest({stage:'questions', discoveryInWorksheet:true, answers:facts});
+ assert.deepEqual(result.questions.map(q => q.key), ['discovery_confirmation']);
+ const answered = coach.suggest({stage:'questions', discoveryInWorksheet:true, answers:facts, coaching:{questions:{responses:{q_discovery_confirmation_done:{prompt:result.questions[0].prompt,answer:'Nothing else'}}}}});
+ assert.deepEqual(answered.questions, []);
 });
 console.log('PASS:', passed, 'sales coach checks');

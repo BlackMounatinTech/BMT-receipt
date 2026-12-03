@@ -5,7 +5,7 @@
  const runs=new Map(),clone=value=>JSON.parse(JSON.stringify(value));
  const meetingId=()=>globalThis.crypto?.randomUUID?.()||'meeting-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const coachUI=window.BMTSalesCoachUI?.create({
-  read:()=>record?{leadId:record.lead_id,company:record.practice_company||record.company,answers:collect(),coaching:coachData}:null,
+  read:()=>record?{leadId:record.lead_id,company:record.practice_company||record.company,answers:collect(),coaching:coachData,discoveryInWorksheet:true}:null,
   onChange:next=>{coachData=next;changed();},
   onAnswer:(key,value)=>{
    if(!definition)return false;
@@ -27,12 +27,10 @@
   opening.replaceChildren();if(!record){paragraph('Choose a booked prospect above to load their opening.');return;}
   const name=(record.contact||'').trim().split(/\s+/)[0]||'there';
   paragraph(`“Hey ${name}, how’s it going?`);
-  paragraph('Good. Let’s just jump right into this.');
-  paragraph('I’m going to ask you a bunch of questions to see if your company is a good fit for us to work with, and to see if we could even help you.');
-  paragraph('Then I’ll give you a brief introduction to myself and my company and our success with advertising. Then I’ll ask you a couple more questions. We’ll go through a slideshow. I’ll show you what our advertising looks like and what your advertising would look like, and we’ll go over the details at the end, including the management fee.');
-  paragraph('How does that sound? Do you have any questions?');
+  paragraph('I’ll ask about your business, show you a few real examples, then explain how we could help and what it costs. Sound fair?');
   const d=values();
-  paragraph(`I’ve already done some research on your company, ${record.practice_company||record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
+  const services=d.services.split(/,|;|\n/).map(x=>x.trim()).filter(Boolean).slice(0,3).join(', ');
+  paragraph(`I had a look at ${record.practice_company||record.company}. You’re based in ${record.location||'[location — confirm]'} and do ${services||'[services — confirm]'}. Correct me if I’ve got that wrong.`);
   paragraph(record.company_research?.google.status==='unverified'?'[Google rating and review count — unverified in the latest research check.]':d.google_reviews?`I see that you have ${d.google_reviews} on Google.`:'[Google rating and review count — confirm before mentioning.]');
   if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.before_after==='yes'))&&d.project_photos==='Before-and-after photos verified')paragraph('I see that you definitely have some before-and-after photos.');
   else if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.usable_photos_seen>0))&&d.project_photos==='Completed-project photos verified')paragraph('I see that you have photos of your completed projects.');
@@ -42,9 +40,7 @@
   if(research){for(const [name,p] of [['Facebook',research.facebook]]){if(p.status==='verified'&&p.usable_photos_seen)paragraph(`I counted at least ${p.usable_photos_seen} usable project photos on your ${name}.`);}
    if(research.ads.status==='running')paragraph('I can see that you’re currently running Meta ads.');
   }
-  paragraph('Correct me if I got any of that wrong.');
-  paragraph('But I do need to ask you more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. That’ll give me a better understanding of your business so I can see what actually helps.');
-  paragraph('Because when I give you our guarantee, I don’t want to be blowing smoke up your ass. I want you to understand your situation and be confident that we can deliver. Does that sound fair?”');
+  paragraph('First, I want to understand your business so I can be straight with you about whether we can help.');
  }
  function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
  function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());}
@@ -54,24 +50,20 @@
    const input=document.createElement('textarea');input.id=label.htmlFor;input.rows=2;input.maxLength=5000;input.dataset.salesAnswer=key;input.value=answerData[key]||'';input.oninput=changed;row.append(label,input);root.append(row);
   }
  }
- function tradeHeading(){
-  const trade=$('#sales-trade').value;
-  $('#sales-trade-heading').textContent=trade?`Details about their ${trade==='Carpentry'?'decks, fences and outdoor builds':trade.toLowerCase()+' jobs'}`:'Details about the jobs you want';
- }
  function opportunityRecap(example=window.BMTPresentation?.example?.()){
   const target=$('#sales-opportunity-recap'),settings=example?.settings;
-  target.textContent='“Let’s put some numbers against the jobs you described. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”';
+  target.textContent='“For illustration, six qualified opportunities at an assumed 50% close rate would be three jobs. We would use the job values and capacity you already described to work through that example.”';
   if(!record||String(example?.id)!==String(record.lead_id)||!settings)return;
   const low=Number(settings.job_low),high=Number(settings.job_high);
   if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return;
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
   const basis=settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
-  target.textContent=`“Let’s put some numbers against the jobs you described. Six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs. If your crew can take on those jobs, what would that change for your company?”`;
+  target.textContent=`“Let’s put some numbers against the jobs you described. Six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs.”`;
  }
  function buildQuestions(){
   const trade=$('#sales-trade');trade.replaceChildren(new Option('Choose contractor type',''));
   for(const t of definition.trades)trade.add(new Option(t,t));trade.value=answerData.trade||'';
-  renderRows($('#sales-common-questions'),definition.common);renderRows($('#sales-trade-questions'),definition.specific[trade.value]||[]);renderRows($('#sales-followup-questions'),definition.follow_up);tradeHeading();
+  renderRows($('#sales-common-questions'),definition.common);renderRows($('#sales-trade-questions'),definition.specific[trade.value]||[]);renderRows($('#sales-followup-questions'),definition.follow_up);
  }
  function bookedDetails(data){
   const l=data.lead||{},root=$('#sales-booked-details');root.replaceChildren();
@@ -148,7 +140,7 @@
  $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();remember();const id=record.lead_id;if(await savePresentation())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
  $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();if(!record)return;remember();const popup=window.open(e.currentTarget.href,'_blank','popup,width=800,height=900');if(!popup){error('Allow pop-ups for the CRM, then open practice again.');return;}popup.opener=null;};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=e=>{e.preventDefault();return saveFacts();};questions.onsubmit=e=>{e.preventDefault();return saveMeeting();};
- $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);tradeHeading();changed();};
+ $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};
  document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
  $('#sales-answers-reload').onclick=()=>record?choose(String(record.lead_id),{loadSaved:true}):Promise.resolve(false);
  $('#sales-prospects-refresh').onclick=refresh;
