@@ -441,12 +441,16 @@ def update(n):
         p = payload()
         if type(p.get('revision')) is not int:
             raise ValueError('Refresh this lead before saving.')
-        store.update_lead(n, p['revision'], **{k: p.get(k, '') for k in ['company', 'contact', 'phone', 'email', 'need', 'status']},
+        fields = dict(**{k: p.get(k, '') for k in ['company', 'contact', 'phone', 'email', 'need', 'status']},
                           follow_up=p.get('follow_up') or None, call_date=p.get('call_date') or None,
                           call_time=p.get('call_time') or None, call_zone=p.get('call_zone') or None,
                           note=p.get('note', ''), author='Closer' if p.get('author') == 'Closer' else 'Michael', zoom_url=p.get('zoom_url'),
                           **{k:p.get(k) for k in ['instagram','location','stage','contact_method','contact_account','last_contacted_at']})
-        return {'ok': True}
+        from crm_booking import reschedule_connected
+        rescheduled = reschedule_connected(n,p['revision'],fields)
+        if not rescheduled:
+            store.update_lead(n,p['revision'],**fields)
+        return {'ok': True, 'rescheduled': rescheduled}
     except store.Conflict as e:
         return jsonify(error=str(e)), 409
     except (ValueError, TypeError) as e:
@@ -460,6 +464,8 @@ def appointment_email(n):
         return jsonify(error='Lead not found.'),404
     try:
         with store.connect() as con:
+            from crm_booking import ensure_schedule_ready
+            ensure_schedule_ready(con,n)
             messages_table(con)
             messages=[dict(row) for row in con.execute('SELECT kind,state,updated_at FROM crm_appointment_messages WHERE lead_id=? AND booking_version=?',(n,lead['booking_version']))]
             states={row['kind']:row['state'] for row in messages}

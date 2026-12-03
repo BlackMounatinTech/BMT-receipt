@@ -71,6 +71,8 @@ def send(lead_id, version, kind='confirmation', sender=None, retry=False, review
         lead = con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead or lead['booking_version'] != version:
             raise store.Conflict('This appointment changed. Reopen it before sending.')
+        from crm_booking import ensure_schedule_ready
+        ensure_schedule_ready(con,lead_id)
         if datetime.fromisoformat(lead['call_start_utc'] or '2000-01-01T00:00:00+00:00') <= datetime.now(timezone.utc):
             raise ValueError('Choose a future appointment time before sending.')
         from crm_booking import correction_schema

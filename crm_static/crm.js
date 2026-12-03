@@ -240,7 +240,8 @@ form.onsubmit = async event => {
   if(data.last_contacted_date !== OutreachList.day(editing?.last_contacted_at)) data.last_contacted_at=data.last_contacted_date;
   delete data.last_contacted_date;
   if (!data.phone.trim() && !data.email.trim() && !data.instagram.trim()) { $('#form-error').textContent = 'Add a phone number, email or Instagram profile.'; $('#form-error').hidden = false; return; }
-  busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = 'Saving…';
+  const changingMeeting = editing?.call_start_utc && data.status === 'Call booked' && ['call_date','call_time','call_zone'].some(name => data[name] !== editing[name]);
+  busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = changingMeeting ? 'Updating meeting…' : 'Saving…';
   try {
     if (editing) { data.revision = editing.revision; data.author = $('#person').value; }
     const savedId = editing?.id;
@@ -254,7 +255,7 @@ form.onsubmit = async event => {
     if(!savedId&&data.stage==='Outreach'&&pipeline==='outreach')$('#outreach-freshness').textContent='Added '+data.company+' to Outreach.';
     if (savedId && data.status === 'Call booked' && data.zoom_url && data.email) await openEmail(leads.find(l => l.id === savedId));
   } catch(e) { $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
-  finally { busy = false;form.inert=false; $('#save').disabled = false; $('#save').textContent = 'Save lead'; }
+  finally { busy = false;form.inert=false; $('#save').disabled = false; callFields(); }
 };
 document.addEventListener('visibilitychange',() => { if (!document.hidden && !modal.open) load(); });
 window.addEventListener('beforeunload',event => { if (modal.open && snapshot() !== baseline) { event.preventDefault(); event.returnValue=''; } });
