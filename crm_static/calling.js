@@ -227,6 +227,7 @@
         const zone=BMTLeadTime.labels[lead.call_zone]||BMTLeadTime.zoneFor(lead);
         if(zone)card.append(el('p','booking-hint','Their time: '+new Intl.DateTimeFormat('en-US',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.call_start_utc))+' · '+(lead.call_zone||zone)+' · 30 minutes'));
         const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(lead);actions.append(details);
+        const editMeeting=el('button','','Edit meeting');editMeeting.type='button';editMeeting.onclick=()=>openLead(lead);actions.append(editMeeting);
         const sales=el('button','','Open sales call');sales.type='button';sales.onclick=()=>window.BMTSalesCall.open(lead.id);actions.append(sales);
         const job=jobFor(lead);
         if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
