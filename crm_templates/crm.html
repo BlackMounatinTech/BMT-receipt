@@ -116,7 +116,7 @@ Black Mountain Technologies
 <main id="sales-call-page" class="sales-playbook" hidden>
  <div class="title-row"><h1>Sales Call</h1><button id="sales-prospects-refresh" type="button">Refresh prospects</button></div>
  <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
- <p class="sales-coaching-intro">As the call progresses, rate each section 1–3 and flag anything to revisit. Refresh the later questions to use what they have told you. Warmth is your assessment, not an agreement to buy.</p>
+ <p class="sales-coaching-intro">Section check-ins are optional. Use them to rate warmth or flag a concern when helpful. Refresh the questions to use the answers already recorded. Warmth is your assessment, not an agreement to buy.</p>
  <p id="sales-prospect-error" role="alert" hidden></p><div id="sales-booked-details" class="booking-hint"></div><div id="sales-research-brief"></div>
  <div id="sales-prospect-context" hidden>
   <details class="sales-email"><summary>Company research · check or update the facts</summary>
@@ -146,23 +146,21 @@ Black Mountain Technologies
  </details><button type="submit" class="primary">Save answers</button><button id="sales-answers-reload" type="button">Load saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-checkin="questions" hidden></div></section>
  <section class="stats-section"><h2>3. Presentation</h2>
   <div data-sales-guidance="presentation" hidden></div>
-  <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 8-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
+  <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 5-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
   <p>“I’m going to share my screen for a few minutes. I’ll show you how we used advertising for our own contracting company, how the process works and what it could look like for you. We’ll pause for questions as we go.”</p>
-  <details id="sales-presentation-guide"><summary>Brief guide to the eight slides</summary>
+  <details id="sales-presentation-guide"><summary>Brief guide to the five slides</summary>
    <ol>
-    <li><strong>Michael’s story.</strong> How I started Black Mountain Dirt Works with a shovel and a rake, and learned to bring in work through Meta ads.</li>
-    <li><strong>The advertising advantage.</strong> Explain how choosing the projects we wanted helped build our portfolio and reputation.</li>
-    <li><strong>Why I built BMT.</strong> My experience running jobs and why I now help other contractors advertise. Pause at the green Questions reminder.</li>
-    <li><strong>How it works.</strong> Pick their ideal project, show their completed work, collect the enquiry, then their team quotes and closes.</li>
-    <li><strong>Our actual ad and results.</strong> Explain the spend, the messages and how we qualify enquiries. Pause at Questions.</li>
-    <li><strong>Their example ad.</strong> Show their project photo with their company, service and location.</li>
-    <li><strong>The guarantee and example.</strong> Explain six qualified leads, the ad budget and the potential revenue example. They still quote and close the jobs.</li>
-    <li><strong>What we handle.</strong> We manage the advertising so they can focus on the work. Pause at Questions, then stop sharing your screen.</li>
+    <li><strong>Our quote history.</strong> CAD $2.59 million across 237 sent quote records from April 2023 to November 2026. These are quotes, not collected revenue. The 25–35% typical quote win rate is Michael’s estimate.</li>
+    <li><strong>Actual advertisements.</strong> Show the Messenger ad, its dated spend and conversation figures, and another historical creative. The figures belong to the Messenger example only. Explain how enquiries are qualified, then pause at Questions.</li>
+    <li><strong>Completed projects.</strong> Show the complete Courtenay backyard transformation and institute infrastructure upgrade. Each was $25,000+ CAD, confirmed by Michael, and came through Meta ads.</li>
+    <li><strong>The tiered wall and patio.</strong> Show matching excavation-stage and completed photos of the $25,000+ CAD project. Pause at Questions.</li>
+    <li><strong>Their example ad.</strong> Show their own project photo with their company, service and location, then explain how we would deploy and qualify enquiries for them. Pause at Questions and stop sharing.</li>
    </ol>
-   <p>After slides 3 and 5: “Do you have any questions about that?” Answer them, then say, “Great, I’m going to move on here. How does that sound?”</p>
-   <p>After slide 8: “Do you have any questions? Great, I’m going to stop sharing my screen and continue with the meeting here. Are we all good?”</p>
+   <p>Keep your personal introduction brief and spoken before sharing. Use the slides to show the ads, the proof and their example.</p>
+   <p>After slides 2 and 4: “Do you have any questions about that?” Answer them, then say, “Great, I’m going to move on here. How does that sound?”</p>
+   <p>After slide 5: “Do you have any questions? Great, I’m going to stop sharing my screen and continue with the meeting here. Are we all good?”</p>
   </details>
-  <details id="sales-presentation-closing-script"><summary>Read aloud on the final slide</summary>
+  <details id="sales-presentation-closing-script"><summary>After screen sharing: what we handle and the guarantee</summary>
    <p>“You don’t need to worry about any of this. That’s my job. That’s what you’re paying me to do. We handle the ad creatives, the campaigns, your service area, placements and the day-to-day ad budget. Your job is to follow up with the qualified leads, quote the projects and do the work. We handle the advertising for you so you can focus on that.”</p>
    <p>“Our guarantee is six qualified leads in the first 30 days from launch, with up to $1,500 USD in ad spend. Six is the minimum we’re committing to, not a limit on what we’ll try to achieve. We could bring you more, or reach six with less ad spend. But I’m not going to promise nine leads or say each one will turn into a $12,000 job. Those are possibilities, not guarantees. We commit to six qualified leads, and if we don’t deliver them, we refund the management fees you’ve paid. The ad spend isn’t refundable. You still quote and close the jobs. We’ll get to the management fee at the end.”</p>
   </details>
@@ -175,7 +173,7 @@ Black Mountain Technologies
   <div data-sales-guidance="objections" hidden></div>
   <details id="sales-warmth-script"><summary>Recap their situation and test the waters</summary>
    <p>“Based on what you’ve told me, you want more of those ideal projects over the next three to six months. Do you feel that what you’re doing now will get you there?”</p>
-   <p id="sales-opportunity-recap">“Let’s come back to the example we just looked at. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”</p>
+   <p id="sales-opportunity-recap">“Let’s put some numbers against the jobs you described. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”</p>
    <p>“If you keep doing the same thing, what do you think the next six to twelve months will look like? And if other companies in your service area improve their advertising while you don’t, could that put you further behind?”</p>
    <p>Let them explain the gap in their own words. Work through each concern together, confirm that it has been answered and move to the close when they are ready.</p>
   </details>
@@ -504,9 +502,9 @@ Black Mountain Technologies
 <script src="/crm-assets/calling.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
-<script src="/crm-assets/sales_coach.js?v=live-checkins-1"></script>
-<script src="/crm-assets/sales_coach_ui.js?v=live-checkins-1"></script>
-<script src="/crm-assets/sales_call.js?v=meeting-agenda-recap-20261202"></script>
+<script src="/crm-assets/sales_coach.js?v=answered-questions-20261202"></script>
+<script src="/crm-assets/sales_coach_ui.js?v=answered-questions-20261202"></script>
+<script src="/crm-assets/sales_call.js?v=proof-presentation-20261202"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=reliability-1"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

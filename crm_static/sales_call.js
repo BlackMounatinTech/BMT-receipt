@@ -23,9 +23,10 @@
   opening.replaceChildren();if(!record){paragraph('Choose a booked prospect above to load their opening.');return;}
   const name=(record.contact||'').trim().split(/\s+/)[0]||'there';
   paragraph(`“Hey ${name}, how’s it going?`);
-  paragraph('Good. Let’s jump right into this.');
+  paragraph('Good. Let’s just jump right into this.');
   paragraph('I’m going to ask you a bunch of questions to see if your company is a good fit for us to work with, and to see if we could even help you.');
-  paragraph('I’ll give you a brief introduction to myself and my companies, and our success with advertising. Then I’ll ask you a couple more questions. We’ll go through a slideshow briefly, and then we’ll go over the details at the end, including the management fee and whatnot.');
+  paragraph('Then I’ll give you a brief introduction to myself and my company and our success with advertising. Then I’ll ask you a couple more questions. We’ll go through a slideshow. I’ll show you what our advertising looks like and what your advertising would look like, and we’ll go over the details at the end, including the management fee.');
+  paragraph('How does that sound? Do you have any questions?');
   const d=values();
   paragraph(`I’ve already done some research on your company, ${record.practice_company||record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
   paragraph(record.company_research?.google.status==='unverified'?'[Google rating and review count — unverified in the latest research check.]':d.google_reviews?`I see that you have ${d.google_reviews} on Google.`:'[Google rating and review count — confirm before mentioning.]');
@@ -55,13 +56,13 @@
  }
  function opportunityRecap(example=window.BMTPresentation?.example?.()){
   const target=$('#sales-opportunity-recap'),settings=example?.settings;
-  target.textContent='“Let’s come back to the example we just looked at. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”';
+  target.textContent='“Let’s put some numbers against the jobs you described. Six qualified opportunities at a 50% close rate would be three extra jobs. At the job values we discussed, what would that extra work mean for your business and your crew?”';
   if(!record||String(example?.id)!==String(record.lead_id)||!settings)return;
   const low=Number(settings.job_low),high=Number(settings.job_high);
   if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return;
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
   const basis=settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
-  target.textContent=`“Using the example we just looked at, six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs. If your crew can take on those jobs, what would that change for your company?”`;
+  target.textContent=`“Let’s put some numbers against the jobs you described. Six qualified opportunities at an assumed 50% close rate would be three jobs. At ${basis} of ${money(low)} to ${money(high)} USD per job, that would be ${money(3*low)} to ${money(3*high)} USD in potential additional gross revenue for a month, before your costs. If your crew can take on those jobs, what would that change for your company?”`;
  }
  function buildQuestions(){
   const trade=$('#sales-trade');trade.replaceChildren(new Option('Choose contractor type',''));

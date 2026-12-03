@@ -90,6 +90,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   const h = harness({withCoach:false}); await flush();
   assert.deepEqual(h.picker.children.map(option => option.value), ['', '100', '99', '5', '1', '2']);
   await h.select(1); assert.match(h.text(), /Hey Fernando, how’s it going/); assert.match(h.text(), /good fit for us to work with/); assert.match(h.text(), /details at the end, including the management fee/); assert.equal(h.fields.services.value, 'Excavation');
+  assert.match(h.text(), /myself and my company and our success/); assert.doesNotMatch(h.text(), /my companies/); assert.match(h.text(), /what our advertising looks like and what your advertising would look like/); assert.match(h.text(), /How does that sound\? Do you have any questions\?/);
   assert.match(h.text(), /company, One/); assert.match(h.text(), /located in Arizona/); assert.match(h.text(), /services include Excavation/); assert.match(h.text(), /service areas: Phoenix/); assert.match(h.text(), /not checked/); assert.doesNotMatch(h.text(), /definitely have/);
   assert.equal(h.$('#sales-trade-heading').textContent, 'Details about their excavation jobs');
   const exampleChanged = h.docHandlers['crm-presentation-example-changed'];

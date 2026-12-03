@@ -67,7 +67,7 @@ class SalesCallTests(unittest.TestCase):
   updated=self.client.post(self.route,json={'revision':saved.json['revision'],'data':saved.json['data'],'answers':answers},headers=self.headers)
   self.assertEqual(updated.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
   page=self.client.get('/').text
-  self.assertIn('4. Questions back and forth and objection handling',page);self.assertIn('Brief guide to the eight slides',page);self.assertNotIn('Questions for this trade',page)
+  self.assertIn('4. Questions back and forth and objection handling',page);self.assertIn('Brief guide to the five slides',page);self.assertNotIn('Questions for this trade',page)
 
  def test_coaching_roundtrip_is_per_prospect_and_preserves_lead_and_calls(self):
   initial=self.client.get(self.route).json
