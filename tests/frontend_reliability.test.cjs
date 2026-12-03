@@ -123,6 +123,19 @@ test('ordinary lead save preserves absent zone, omits unmatched legacy select, a
  const save=h.form.onsubmit({preventDefault(){}});await tick();assert.equal(h.form.inert,true);assert(!('call_zone'in posted));assert(!('contact_method'in posted));assert.equal(h.ctx.BMTLeadTime.zoneFor(lead),'America/Los_Angeles');
  pending.resolve(h.response({ok:true}));await save;assert.equal(h.form.inert,false);assert.equal(h.get('#editor').open,false);
 });
+test('rescheduling waits for the saved meeting before opening its fresh email preview',async()=>{
+ const booked={...lead,status:'Call booked',call_date:'2026-12-03',call_time:'09:00',call_zone:'Eastern',call_start_utc:'2026-12-03T14:00:00Z',zoom_url:'https://zoom.us/j/123'};
+ const h=crmHarness({leads:[booked]});await tick();await h.ctx.openLead(booked);h.fields.call_date.value='2026-12-05';h.fields.call_time.value='11:00';const pending=deferred();let previews=0,emailsSent=0;
+ h.state.fetch=(p,o)=>{if(o.method==='PATCH')return pending.promise;if(o.method==='POST')emailsSent++;if(p.endsWith('/appointment-email')){previews++;return h.response({to:booked.email,subject:'Dec 5 at 11:00 AM Eastern',body:'Saturday, December 5, 2026 at 11:00 AM',version:2,send_states:{}});}};
+ const save=h.form.onsubmit({preventDefault(){}});await tick();assert.equal(h.get('#save').textContent,'Updating meeting…');assert.equal(h.form.inert,true);assert.equal(previews,0);assert.equal(h.get('#editor').open,true);
+ h.state.leads=[{...booked,call_date:'2026-12-05',call_time:'11:00',call_start_utc:'2026-12-05T16:00:00Z',revision:2}];pending.resolve(h.response({ok:true,rescheduled:true}));await save;
+ assert.equal(h.get('#editor').open,false);assert.equal(h.get('#email-dialog').open,true);assert.match(h.get('#email-body').textContent,/December 5.*11:00 AM/);assert.equal(previews,1);assert.equal(emailsSent,0,'saving must leave BMT confirmation sending to the reviewed email action');
+});
+test('failed reschedule preserves its appointment fields and save action without opening email',async()=>{
+ const booked={...lead,status:'Call booked',call_date:'2026-12-03',call_time:'09:00',call_zone:'Eastern',call_start_utc:'2026-12-03T14:00:00Z',zoom_url:'https://zoom.us/j/123'};
+ const h=crmHarness({leads:[booked]});await tick();await h.ctx.openLead(booked);h.fields.call_date.value='2026-12-05';h.fields.call_time.value='11:00';h.state.fetch=(p,o)=>o.method==='PATCH'?h.response({error:'Calendar could not be updated. Save the same appointment again to finish.'},false):undefined;
+ await h.form.onsubmit({preventDefault(){}});assert.equal(h.get('#editor').open,true);assert.equal(h.fields.call_date.value,'2026-12-05');assert.equal(h.fields.call_time.value,'11:00');assert.equal(h.get('#save').textContent,'Save appointment');assert.equal(h.get('#save').disabled,false);assert.equal(h.form.inert,false);assert.equal(h.get('#email-dialog').open,false);assert.match(h.get('#form-error').textContent,/Calendar could not be updated/);
+});
 test('outreach parent render preserves the helper scroll wrapper state',async()=>{
  const h=crmHarness();await tick();h.state.conversations=[{...lead,stage:'Outreach',new_reply:true,has_human_reply:true,conversation_state:'Needs reply'}];h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();const root=h.get('#lead-list'),old=root.querySelector('.outreach-table-wrap');assert(old);old.scrollTop=220;old.scrollLeft=180;h.ctx.render();const next=root.querySelector('.outreach-table-wrap');assert.equal(next.scrollTop,220);assert.equal(next.scrollLeft,180);
 });
