@@ -304,6 +304,58 @@ def customers_list():
     import crm_customers
     return jsonify(customers=crm_customers.list_customers())
 
+
+@app.route('/api/employees', methods=['GET','POST'])
+def employees_list():
+    import crm_employees
+    try:
+        if request.method=='GET':return jsonify(crm_employees.snapshot())
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the candidate details.')
+        return jsonify(candidate=crm_employees.create(p)),201
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.route('/api/employees/<int:n>', methods=['GET','PATCH'])
+def employee_candidate(n):
+    import crm_employees
+    try:
+        if request.method=='GET':
+            candidate=crm_employees.get(n)
+            if candidate is None:raise LookupError('Candidate not found.')
+        else:
+            p=request.get_json(silent=True)
+            if not isinstance(p,dict):raise ValueError('Provide the candidate details.')
+            candidate=crm_employees.update(n,p)
+        return jsonify(candidate=candidate)
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.post('/api/employees/<int:n>/activities')
+def employee_activity(n):
+    import crm_employees
+    try:
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the activity details.')
+        return jsonify(candidate=crm_employees.add_activity(n,p))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.post('/api/employees/templates/<role>')
+def employee_template(role):
+    import crm_employees
+    try:
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the outreach message.')
+        return jsonify(templates=crm_employees.save_template(role,p))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
 @app.route('/api/customers/<int:n>', methods=['GET','POST'])
 def customer_profile(n):
     import crm_customers
