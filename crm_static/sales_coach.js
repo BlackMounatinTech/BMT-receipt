@@ -137,7 +137,7 @@
    ['capacity',work + 'how many additional projects could your team realistically take on each month?','Keep the opportunity within their stated delivery capacity.'],
    ['project_value',work + 'what is a typical project worth, and what is the smallest one worth taking?','Use their actual project values; do not invent a revenue example.'],
    ['service_area','Which areas should enquiries come from, and how far will your team travel?','Ground targeting in the places they actually serve.'],
-   ['current_leads','Where does most of your work come from now, and which source brings the best projects?','Understand what is already working.'],
+   ['current_leads',"How do most new customers hear about you?\nFor example: word of mouth, Google, Facebook, or paid ads.\n\nWhich one brings you more of the types of projects you want?",'Understand what is already working.'],
    ['ad_history','What advertising have you tried, and what results did you see?','Build on their experience without assuming previous advertising failed.'],
    ['lead_quality',work + 'what would you need to know before deciding an enquiry is worth quoting?','Define a useful enquiry in their terms.'],
    ['follow_up','Who handles new enquiries, and how quickly can they respond?','Check the practical follow-up process.'],
