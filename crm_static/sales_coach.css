@@ -36,4 +36,4 @@
 #sales-call-page [data-sales-checkin][hidden],#sales-call-page [data-sales-guidance][hidden],#sales-call-page #sales-open-concerns[hidden]{display:none}
 @media(max-width:600px){#sales-call-page .sales-checkin,#sales-call-page .sales-guidance,#sales-call-page .sales-concerns{padding:16px}#sales-call-page .sales-warmth-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#sales-call-page .sales-warmth-choice{padding:10px 8px;font-size:13px}#sales-call-page .sales-coach-topic-grid{grid-template-columns:1fr}#sales-call-page .sales-checkin>button{width:100%}}
 
-#sales-call-page label[for="sales-answer-goals"],#sales-call-page .sales-coach-answer label,#sales-call-page .sales-coach-previous-prompt{white-space:pre-line;line-height:1.8}
+#sales-call-page label[for="sales-answer-goals"],#sales-call-page label[for="sales-answer-current_leads"],#sales-call-page .sales-coach-answer label,#sales-call-page .sales-coach-previous-prompt{white-space:pre-line;line-height:1.8}

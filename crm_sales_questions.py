@@ -6,7 +6,7 @@ COMMON=[
  ('project_value','What is a typical job worth, and what is the smallest project worth taking?'),
  ('capacity','How many additional jobs could your team realistically handle each month?'),
  ('service_area','Which cities or areas should we target, and how far will you travel?'),
- ('current_leads','Where does most of your work come from right now? Which of those sources brings you the best jobs?'),
+ ('current_leads',"How do most new customers hear about you?\nFor example: word of mouth, Google, Facebook, or paid ads.\n\nWhich one brings you more of the types of projects you want?"),
  ('ad_history','What advertising have you tried, what did you spend, and what results did you get?'),
  ('lead_quality','Before you go out to quote, do you need the customer to be in your service area, want one of those projects and have a realistic budget? Is there anything else you need to know?'),
  ('follow_up','Who answers enquiries, how quickly can they respond, and who quotes the work?'),
