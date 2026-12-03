@@ -171,8 +171,14 @@ test('main refresh discards an older response and normal nav emits one open even
 test('reading a compact conversation updates its cached unread badge immediately',async()=>{
  const h=crmHarness();await tick();const row={...lead,stage:'Outreach',new_reply:true,has_human_reply:true,conversation_state:'Needs reply',inbound_sequence:3};h.state.conversations=[row];h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.state.fetch=(p,o)=>p==='/api/outreach-inbox/1'?h.response({conversation:{...row,conversation:[]}}):p.endsWith('/read')?h.response({ok:true}):undefined;await h.ctx.openLead(row);assert.equal(h.get('#summary').textContent.startsWith('0 new replies'),true);
 });
-test('Active prospects count undated follow-ups and link to the unified callback queue',async()=>{
- const h=crmHarness({leads:[{...lead,status:'Follow-up'},{...lead,id:2,follow_up:'2000-01-01'},{...lead,id:3,follow_up:'2099-01-01'},{...lead,id:4,stage:'Cold',status:'Follow-up'},{...lead,id:5,is_test:1,status:'Follow-up'},{...lead,id:6,status:'Call booked',follow_up:'2000-01-01'}]});await tick();assert.match(h.get('#summary').textContent,/2 to follow up/);h.viewButtons.find(b=>b.dataset.view==='due').onclick();assert.equal(h.ctx.location.hash,'#followups');
+test('Active prospect follow-ups stay in their own pipeline and retain the selected tier',async()=>{
+ const h=crmHarness({leads:[{...lead,company:'Undated interested',status:'Follow-up',prospect_tier:1},{...lead,id:2,company:'Overdue interested',follow_up:'2000-01-01',prospect_tier:1},{...lead,id:3,company:'Future interested',follow_up:'2099-01-01',prospect_tier:1},{...lead,id:4,company:'Cold callback',stage:'Cold',status:'Follow-up'},{...lead,id:5,company:'Test callback',is_test:1,status:'Follow-up',prospect_tier:1},{...lead,id:6,company:'Booked callback',status:'Call booked',follow_up:'2000-01-01',prospect_tier:1},{...lead,id:7,company:'Nurture interested',status:'Follow-up',prospect_tier:2}]});await tick();
+ const text=n=>(n.textContent||'')+(n.children||[]).map(text).join(' '),root=h.get('#lead-list');
+ assert.match(h.get('#summary').textContent,/3 to follow up/);h.get('#prospect-tier-1').onclick();h.viewButtons.find(b=>b.dataset.view==='due').onclick();
+ assert.equal(h.ctx.location.hash,'#prospects');assert.match(text(root),/Undated interested/);assert.match(text(root),/Overdue interested/);
+ for(const excluded of ['Future interested','Cold callback','Test callback','Booked callback','Nurture interested'])assert(!text(root).includes(excluded),excluded+' must not appear');
+ assert.equal(h.get('#prospect-tiers').hidden,false);h.get('#prospect-tier-2').onclick();assert.match(text(root),/Nurture interested/);assert(!text(root).includes('Undated interested'));assert(!text(root).includes('Overdue interested'));
+ assert(!h.state.requests.some(([path])=>path==='/api/followups'),'the active filter must not load the callback queue');
 });
 test('a newly saved email prospect is revealed in All with incompatible filters cleared',async()=>{
  const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.get('#search').value='Old search';h.get('#outreach-platform').value='Facebook DM';h.get('#outreach-status').value='Contacted';
