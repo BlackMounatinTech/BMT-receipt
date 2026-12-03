@@ -28,6 +28,29 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertIn(b'/api/sales-presentation?download=1', response.data)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
 
+    def test_old_open_links_redirect_to_webpage_and_pdf_requires_explicit_download(self):
+        record = sales.ryan_test_prospect()
+        lid = record['lead_id']
+        before = sales.read(lid)
+        for old, page in (('/api/sales-presentation', '/sales-presentation'),
+                          (f'/api/leads/{lid}/sales-presentation', f'/sales-presentation/{lid}')):
+            with self.subTest(route=old):
+                opened = self.client.get(old)
+                self.assertEqual(opened.status_code, 302)
+                self.assertEqual(opened.headers['Location'], page)
+                self.assertEqual(self.client.get(old, follow_redirects=True).mimetype, 'text/html')
+                downloaded = self.client.get(old + '?download=1')
+                self.assertEqual(downloaded.status_code, 200)
+                self.assertEqual(downloaded.mimetype, 'application/pdf')
+                self.assertTrue(downloaded.headers['Content-Disposition'].startswith('attachment;'))
+                downloaded.close()
+        after = sales.read(lid)
+        for key in ('revision', 'answers', 'coaching', 'meetings', 'data'):
+            self.assertEqual(before[key], after[key], key)
+        cold = store.add_lead('Unbooked contractor', phone='5555550100')
+        self.assertEqual(self.client.get(f'/api/leads/{cold}/sales-presentation').status_code, 400)
+        self.assertEqual(self.client.get('/api/leads/999999/sales-presentation').status_code, 404)
+
     def test_company_page_does_not_save_a_meeting_or_show_internal_notes(self):
         record = sales.ryan_test_prospect()
         lid = record['lead_id']

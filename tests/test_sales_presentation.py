@@ -10,7 +10,7 @@ class SalesPresentationTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'BMT_DATA_DIR':self.tmp.name});self.env.start();self.client=crm_web.app.test_client()
  def tearDown(self):self.env.stop();self.tmp.cleanup()
  def test_base_deck_contains_actual_proof_without_biography_prices_or_private_identifiers(self):
-  r=self.client.get('/api/sales-presentation');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),SLIDE_COUNT)
+  r=self.client.get('/api/sales-presentation?download=1');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),SLIDE_COUNT)
   text=' '.join(' '.join(x.extract_text() for x in p.pages).split())
   for value in ['Actual Meta advertisements','189.54','20 conversations','August 19-31, 2026','9.48','Project creative','Seasonal creative']:
    self.assertIn(value,text)
@@ -43,7 +43,7 @@ class SalesPresentationTests(unittest.TestCase):
   r=sales.ryan_test_prospect();lid=r['lead_id']
   sales.save(lid,{'revision':r['revision'],'data':r['data'],'answers':{'trade':'Concrete','ideal_jobs':'Stamped patios','capacity':'Two jobs per month','service_area':'Sacramento'}})
   with store.connect() as c:c.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lid,'Michael','PRIVATE INTERNAL OBJECTION NOTES',store.now()))
-  result=self.client.get(f'/api/leads/{lid}/sales-presentation');self.assertEqual(result.status_code,200)
+  result=self.client.get(f'/api/leads/{lid}/sales-presentation?download=1');self.assertEqual(result.status_code,200)
   pdf=PdfReader(io.BytesIO(result.data));self.assertEqual(len(pdf.pages),SLIDE_COUNT)
   text=pdf.pages[4].extract_text()
   for value in ['Cedar Ridge Concrete','Stamped patios','Sacramento','FICTIONAL']:self.assertIn(value,text)
@@ -51,7 +51,7 @@ class SalesPresentationTests(unittest.TestCase):
  def test_green_questions_checkpoints_follow_ads_projects_and_prospect_example(self):
   from crm_sales_presentation import GREEN
   r=sales.ryan_test_prospect();expected=tuple(int(GREEN[i:i+2],16)/255 for i in (1,3,5))
-  for route in ['/api/sales-presentation',f"/api/leads/{r['lead_id']}/sales-presentation"]:
+  for route in ['/api/sales-presentation?download=1',f"/api/leads/{r['lead_id']}/sales-presentation?download=1"]:
    response=self.client.get(route);self.assertEqual(response.status_code,200)
    raw=response.data;response.close();pdf=PdfReader(io.BytesIO(raw));self.assertEqual(len(pdf.pages),SLIDE_COUNT)
    for index,page in enumerate(pdf.pages):
@@ -69,8 +69,8 @@ class SalesPresentationTests(unittest.TestCase):
       self.assertTrue(all(abs(a-b)<0.00001 for a,b in zip(color,expected)));self.assertGreaterEqual(x,64);self.assertGreater(y,640);self.assertLess(y,680)
     else:self.assertEqual(question_spans,[])
  def test_cold_lead_cannot_be_used_for_company_deck(self):
-  lid=store.add_lead('Cold company',phone='5555550100');self.assertEqual(self.client.get(f'/api/leads/{lid}/sales-presentation').status_code,400)
+  lid=store.add_lead('Cold company',phone='5555550100');self.assertEqual(self.client.get(f'/api/leads/{lid}/sales-presentation?download=1').status_code,400)
  def test_long_answers_do_not_add_slides(self):
   r=sales.ryan_test_prospect();sales.save(r['lead_id'],{'revision':r['revision'],'data':r['data'],'answers':{'trade':'Concrete','ideal_jobs':'Long project description '*150,'capacity':'Four projects monthly'}})
-  response=self.client.get(f"/api/leads/{r['lead_id']}/sales-presentation")
+  response=self.client.get(f"/api/leads/{r['lead_id']}/sales-presentation?download=1")
   pdf=PdfReader(io.BytesIO(response.data));self.assertEqual(len(pdf.pages),SLIDE_COUNT);self.assertIn('Confirm the agreed scope',pdf.pages[4].extract_text())
