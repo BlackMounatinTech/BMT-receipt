@@ -203,7 +203,7 @@ Black Mountain Technologies
    <label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"></label>
    <button type="submit">Save close details</button></form>
    <div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
-   <h3>2. Confirm payment</h3><p class="booking-hint">Check the actual payment in Stripe. This is a manual confirmation; the CRM does not detect payments automatically.</p>
+   <h3>2. Confirm payment</h3><p class="booking-hint">Check the actual received payment in Stripe, then confirm it here. The CRM creates and attaches a BMT receipt for the selected $1,500 deposit or $3,000 full payment automatically. Stripe payments are not detected automatically.</p>
    <label class="sale-check"><input id="sales-payment-checked" type="checkbox"> I checked Stripe and the selected payment was received</label><button id="sales-confirm-payment" type="button">Confirm payment &amp; create customer</button><p id="sales-payment-status"></p>
    <h3>3. Book the 20-minute onboarding call</h3>
    <p>“Great, we just received it. We’ll send your receipt and contract, and we’ll need a quick 15–20 minute onboarding call to get access to your accounts and get the ads created and shipped. What time in the next two or three days works for you?”</p>
@@ -219,9 +219,10 @@ Black Mountain Technologies
     <label>Host<select name="host_id"></select></label>
     <button type="submit">Save onboarding time</button></form>
    <button id="sales-book-onboarding" type="button">Create onboarding Zoom &amp; calendar event</button><p id="sales-onboarding-status"></p>
-   <h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date and time of our onboarding call, all in one email.”</p>
+   <h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date, time and Zoom link for our onboarding call, all in one email. It will also explain what to have ready.”</p>
+   <p class="booking-hint">Your BMT payment receipt is included automatically after confirmation. The package includes the agreement, signing instructions and onboarding preparation details. You can send it without waiting for Stripe’s separate receipt.</p>
    <p>BMT Marketing Services Agreement · included automatically. Your typed BMT e-signature and sales meeting date are filled in. The client completes the top fields, client e-signature, and their signing date.</p>
-   <form id="sales-receipt-upload"><label>Actual Stripe payment receipt · PDF<input name="file" type="file" accept="application/pdf" required></label><button type="submit">Add Stripe receipt after payment</button></form><div id="sales-close-documents"></div>
+   <form id="sales-receipt-upload"><label>Optional Stripe receipt · PDF<input name="file" type="file" accept="application/pdf" required></label><button type="submit">Replace with Stripe receipt</button></form><div id="sales-close-documents"></div>
    <button id="sales-preview-package" type="button" class="primary">Preview receipt, contract &amp; onboarding email</button>
    <div id="sales-close-preview" class="sales-email" hidden><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button id="sales-close-send" type="button" class="primary">Send email</button></div>
    <p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
@@ -518,7 +519,7 @@ Black Mountain Technologies
 <script src="/crm-assets/sales_coach_ui.js?v=meeting-refresh-20261203"></script>
 <script src="/crm-assets/sales_call.js?v=original-opening-restored-20261203"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
-<script src="/crm-assets/sales_close.js?v=test-run-20261203"></script>
+<script src="/crm-assets/sales_close.js?v=automatic-bmt-receipt-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
 <script id="vision-roadmap-data" type="application/json">{{ roadmap|tojson }}</script>
 <script src="/crm-assets/vision.js?v=frontload-20261202"></script>
