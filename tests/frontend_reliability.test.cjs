@@ -180,6 +180,9 @@ test('Active prospect follow-ups stay in their own pipeline and retain the selec
  assert.equal(h.get('#prospect-tiers').hidden,false);h.get('#prospect-tier-2').onclick();assert.match(text(root),/Nurture interested/);assert(!text(root).includes('Undated interested'));assert(!text(root).includes('Overdue interested'));
  assert(!h.state.requests.some(([path])=>path==='/api/followups'),'the active filter must not load the callback queue');
 });
+test('adding a callback defaults to Calling while editing an active prospect preserves its stage',async()=>{
+ const h=crmHarness({hash:'#followups',leads:[lead]});await tick();await h.ctx.openLead();assert.equal(h.fields.stage.value,'Cold');await h.ctx.openLead(lead);assert.equal(h.fields.stage.value,'Prospect');
+});
 test('a newly saved email prospect is revealed in All with incompatible filters cleared',async()=>{
  const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.get('#search').value='Old search';h.get('#outreach-platform').value='Facebook DM';h.get('#outreach-status').value='Contacted';
  h.state.fetch=(p,o)=>{if(p==='/api/leads'&&o.method==='POST'){const data=JSON.parse(o.body),created={...lead,...data,id:2,stage:'Outreach'};h.state.leads.push(created);h.state.conversations.push({...created,conversation_state:'Date not recorded',new_reply:false});return h.response({id:2});}};

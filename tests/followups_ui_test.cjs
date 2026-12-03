@@ -9,12 +9,13 @@ const walk=n=>[n,...n.children.flatMap(walk)],text=n=>(n.textContent||'')+n.chil
 const get=id=>({search,summary}[id]||walk(root).find(n=>n.id===id));
 const click=t=>{const e=walk(root).find(n=>n.tag==='button'&&text(n)===t);assert(e,'Button '+t);return e.onclick();};
 const row=(id,name,day)=>({id,company:name,phone:'916-555-0100',email:'owner@example.com',location:'Sacramento, CA',contact:'Ryan',need:'Patio ads',revision:1,note_version:0,follow_up:day,call_count:2,call_notes:'Call back',call_history:[],status:'Follow-up',stage:'Cold'});
-let rows=[row(1,'A Concrete','2000-01-01'),row(2,'B Excavation',null)],removed,booked,opened,nurtured,rebookFieldsShown=false,payloads=[];
+let rows=[row(1,'A Concrete','2000-01-01'),row(2,'B Excavation',null)],removed,booked,opened,nurtured,rebookFieldsShown=false,payloads=[],markedStale=0,promoted;
 const editorFields={status:new Element(),call_date:new Element()};
-const context={console,Option:class extends Element{constructor(t,v){super('option');this.textContent=t;this.value=v;}},Intl,Date,confirm:()=>true,location:{hash:'#followups'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{getElementById:get,createElement:t=>new Element(t),dispatchEvent(){}},Event:class{},openLead:async l=>opened=structuredClone(l),field:name=>editorFields[name],callFields:()=>rebookFieldsShown=true,window:{BMTBooking:{open:async(...args)=>booked=args}},api:async(path,opts)=>{
+const context={console,markCRMStale:()=>markedStale++,Option:class extends Element{constructor(t,v){super('option');this.textContent=t;this.value=v;}},Intl,Date,confirm:()=>true,location:{hash:'#followups'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{getElementById:get,createElement:t=>new Element(t),dispatchEvent(){}},Event:class{},openLead:async l=>opened=structuredClone(l),field:name=>editorFields[name],callFields:()=>rebookFieldsShown=true,window:{BMTBooking:{open:async(...args)=>booked=args}},api:async(path,opts)=>{
  if(!opts)return {leads:structuredClone(rows)};const p=JSON.parse(opts.body),id=Number(path.split('/').at(-1));payloads.push(p);
  if(p.action==='restore'){rows.push(removed);return {ok:true};}
  const l=rows.find(x=>x.id===id);if(p.action==='remove'){removed=l;rows=rows.filter(x=>x.id!==id);return {revision:2};}
+ if(p.action==='promote'){promoted={...l,stage:'Prospect',prospect_tier:p.prospect_tier,call_notes:p.notes,follow_up:p.follow_up,reason:p.reason};rows=rows.map(x=>x.id===id?promoted:x);return {revision:l.revision+1};}
  if(p.action==='nurture'){nurtured={...l,call_notes:p.notes,status:'Contacted',prospect_tier:2,follow_up:null};rows=rows.filter(x=>x.id!==id);return {ok:true};}
  l.call_notes=p.notes;l.follow_up=p.follow_up;l.revision++;l.note_version++;if(p.action!=='save')l.call_count++;return {ok:true};
 }};
@@ -31,5 +32,11 @@ const tick=()=>new Promise(r=>setImmediate(r));
  rows=[row(4,'Callback only',null),{...row(3,'Returned prospect',null),stage:'Prospect',prospect_tier:1,meeting_followup_reason:'reschedule_pending',booking_job:{state:'complete'},zoom_url:'https://zoom.us/j/existing'}];context.window.BMTFollowups.open(root);await tick();
  assert(text(root).includes('Callback only'));assert(!text(root).includes('Returned prospect'),'interested prospects must be filtered even from an older server response');assert(!text(root).includes('Move to Tier 2'));assert.match(summary.textContent,/1 follow-ups/);
  assert.equal(rows[1].stage,'Prospect');assert.equal(rows[1].zoom_url,'https://zoom.us/j/existing','filtering does not change the prospect');
- console.log('Follow-up UI: drafts, callbacks, filters and exclusive callback queue passed.');
+ click('All');get('fu-notes').value='Owner callback context';get('fu-notes').oninput();get('fu-date').value='2030-01-02';get('fu-date').onchange();
+ await click('Move to Active Prospects');assert.equal(get('fu-promotion-tier').value,'2');
+ const before=payloads.length;await click('Move prospect');assert.equal(payloads.length,before,'blank rationale must not send');assert.match(text(root),/Add why you are choosing/);
+ get('fu-promotion-reason').value='No interest yet; their project quality and poor advertising make them a strong fit.';get('fu-promotion-reason').oninput();
+ await click('Cancel move');assert.equal(payloads.length,before);await click('Move to Active Prospects');assert.match(get('fu-promotion-reason').value,/No interest yet/);
+ await click('Move prospect');assert.equal(payloads.at(-1).action,'promote');assert.equal(promoted.prospect_tier,2);assert.equal(promoted.call_notes,'Owner callback context');assert.equal(promoted.follow_up,'2030-01-02');assert.equal(promoted.call_count,2,'moving a prospect must not log a call');assert.equal(markedStale,1);assert.match(text(root),/moved to Active prospects/);assert(!text(root).includes('Why are you choosing them?'));assert.equal(storage.has('bmt-prospect-promotion:4'),false);
+ console.log('Follow-up UI: drafts, callbacks, exclusive queue and deliberate promotion with a saved rationale passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
