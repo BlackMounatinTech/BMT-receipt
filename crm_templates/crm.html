@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=presentation-3">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=meeting-preparation-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
 <link rel="stylesheet" href="/crm-assets/vision.css?v=business-math-20261202">
@@ -114,7 +114,7 @@ Black Mountain Technologies
  <details class="stats-section"><summary>Run history</summary><div id="system-runs"></div></details>
 </main>
 <main id="sales-call-page" class="sales-playbook" hidden>
- <div class="title-row"><h1>Sales Call</h1><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-load-test-answers" type="button" hidden disabled>Load last test answers</button> <button id="sales-prospects-refresh" type="button">Refresh prospects</button></div></div>
+ <div class="title-row"><h1>Sales Call</h1><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-load-test-answers" type="button" hidden disabled>Load last test answers</button> <button id="sales-prospects-refresh" type="button">Reload prospects</button></div></div>
  <div class="onboarding-picker"><label>Run type<select id="sales-run-mode"><option value="test">Test run · no saving or sending</option><option value="real">Real meeting</option></select></label><p id="sales-run-notice" class="booking-hint" role="status">Test run · saving and sending are disabled.</p></div>
  <p class="booking-hint">Reloading starts blank. Your answers and check-ins stay together while you work down this page. Test runs stay on this page; choose Real meeting only for an actual client call.</p>
  <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
@@ -146,16 +146,17 @@ Black Mountain Technologies
  <div id="sales-common-questions"></div><div id="sales-trade-questions" hidden></div>
  </details><button id="sales-meeting-save-inline" type="submit" class="primary" disabled>Test run — saving disabled</button><button id="sales-answers-reload" type="button">Open saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-guidance="questions" hidden></div><div data-sales-checkin="questions" hidden></div></section>
  <section id="sales-about-us" class="stats-section" aria-labelledby="sales-about-us-title">
-  <h2 id="sales-about-us-title">About us</h2>
+  <h2 id="sales-about-us-title">3. About us</h2>
   <p class="booking-hint">Before screen sharing</p>
   <p>“All right, before I jump into the brief presentation, let me give you a quick background on myself and my companies.</p>
   <p>I started Black Mountain Dirt Works about four years ago. I went to Home Depot, bought a shovel and a rake, and ordered 2,500 door hangers from VistaPrint.</p>
   <p>Fast forward to now, it’s been an extremely successful company. I would honestly say 90% of our work came from advertising, especially targeted Meta advertising. Along the way, we developed a premium advertising playbook for contractors and construction companies.</p>
   <p>Here on Vancouver Island, months of winter rain and snow make concrete, retaining walls and foundation work difficult. I wanted to keep evolving and keep my companies moving, so that’s how Black Mountain Technologies was born.</p>
   <p>It’s a division of Black Mountain Dirt Works that takes our advertising experience and helps fellow contractors get more of their bread-and-butter jobs and grow their companies.</p>
+  <div class="sales-meeting-preparation"><button id="sales-meeting-refresh" type="button" class="primary" disabled>Refresh meeting</button><p class="booking-hint">After discovery, refresh the campaign example and the rest of the meeting using their answers and check-ins.</p><p id="sales-meeting-refresh-state" class="booking-hint" role="status"></p></div>
   <p>So that was just a little bit about us. Let me show you some of the advertising that we’ve done, a few of the jobs it’s brought in, and what that could look like for your company. So I’m going to share my screen now.”</p>
  </section>
- <section class="stats-section"><h2>3. Presentation</h2>
+ <section class="stats-section"><h2>4. Presentation</h2>
   <div data-sales-guidance="presentation" hidden></div>
   <p><a id="sales-presentation-open" class="practice-launch" href="/sales-presentation" target="_blank" rel="noopener">Open presentation webpage</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF copy</a></p>
   <details id="sales-presentation-guide"><summary>Brief guide to the presentation webpage</summary>
@@ -169,27 +170,27 @@ Black Mountain Technologies
    </ol>
    <p>Share your screen for the ads, project photos and their example. Keep the rest conversational.</p>
    <p>After the ad and project examples: “What questions do you have about what I’ve shown you?” Listen before moving on.</p>
-   <p>After their campaign example: “That’s what your advertising could look like. I’ll stop sharing now.” Then ask for their reaction in the next section.</p>
+   <p>After the budget and job-value example: “Does everything here make sense? What questions do you have?” Answer their questions, then: “Okay, good. I’m going to stop sharing my screen, and we’ll keep going.”</p>
   </details>
   <details id="sales-presentation-closing-script"><summary>After screen sharing: what we handle and the guarantee</summary>
    <p>“We handle the Meta campaigns, ad creatives, targeting, lead capture and campaign review. Your team follows up with enquiries, quotes the jobs and delivers the work.”</p>
-   <p>“Our guarantee is six qualified leads in the first 30 days from campaign launch, with up to $1,500 USD in ad spend. If we don’t deliver those six, we refund the management fees you paid for that period. Ad spend isn’t refundable. Your team quotes and closes the jobs. We’ll cover the management fee at the end.”</p>
+   <p>“Our guarantee is six qualified leads in the first 30 days from campaign launch, with a funded $1,500 USD Meta ad budget. If we don’t deliver those six, we refund the management fees you paid for that period. Ad spend isn’t refundable. Your team quotes and closes the jobs. We’ll cover the management fee at the end.”</p>
   </details>
   <div id="sales-presentation-editor" hidden></div>
   <div data-sales-checkin="presentation" hidden></div>
  </section>
- <section class="stats-section"><h2>4. Questions back and forth and objection handling</h2>
+ <section class="stats-section"><h2>5. Questions back and forth and objection handling</h2>
   <p class="booking-hint">Stop sharing your screen. Find out how they feel about the approach, what is holding them back and whether it solves the problems they described. Ask a question, listen and write down their answer before moving on.</p>
   <div id="sales-open-concerns" class="sales-concerns" hidden></div>
   <div data-sales-guidance="objections" hidden></div>
   <details id="sales-warmth-script"><summary>Optional numbers recap</summary>
-   <p id="sales-opportunity-recap">“For illustration, six qualified opportunities at an assumed 50% close rate would be three jobs. We would use the job values and capacity you already described to work through that example.”</p>
+   <p id="sales-opportunity-recap">“If you closed two of six qualified leads, what would those two jobs be worth at the job values you described? That is a potential gross-revenue example, before your costs.”</p>
    <p>Use the answers already recorded. Work through their actual concerns without repeating discovery.</p>
   </details>
   <details id="sales-standard-followup"><summary>Recorded follow-up answers · reference</summary><div id="sales-followup-questions"></div></details>
   <div data-sales-checkin="objections" hidden></div>
  </section>
- <section class="stats-section"><h2>5. The close</h2>
+ <section class="stats-section"><h2>6. The close</h2>
   <div data-sales-checkin="close" hidden></div>
   <div data-sales-guidance="close" hidden></div>
   <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
@@ -507,14 +508,15 @@ Black Mountain Technologies
 <script src="/crm-assets/research.js?v=reliability-1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
-<script src="/crm-assets/presentation.js?v=test-run-20261203"></script>
+<script src="/crm-assets/campaign_plan.js?v=campaign-plan-20261203"></script>
+<script src="/crm-assets/presentation.js?v=two-job-example-20261203"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/calling.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=test-run-20261203"></script>
-<script src="/crm-assets/sales_coach_ui.js?v=audited-flow-20261203"></script>
-<script src="/crm-assets/sales_call.js?v=presentation-web-20261203"></script>
+<script src="/crm-assets/sales_coach_ui.js?v=meeting-refresh-20261203"></script>
+<script src="/crm-assets/sales_call.js?v=meeting-refresh-20261203"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=test-run-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

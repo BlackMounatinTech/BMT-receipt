@@ -3,7 +3,8 @@ import base64,binascii,json,math,re,uuid,warnings
 from io import BytesIO
 from PIL import Image,ImageOps,UnidentifiedImageError
 import crm_store as store
-DEFAULTS=dict(job_low=5000,job_high=10000,opportunities_low=6,opportunities_high=6,close_percent=50,basis='illustrative')
+EXAMPLE_CLOSE_PERCENT=100/3
+DEFAULTS=dict(job_low=5000,job_high=10000,opportunities_low=6,opportunities_high=6,close_percent=EXAMPLE_CLOSE_PERCENT,basis='illustrative')
 
 def eligible(lid):
  from crm_sales_call import read,is_sales_test
@@ -30,7 +31,7 @@ def read(lid):
   photos=[]
   for row in c.execute('SELECT id,source_url,caption,created_at,service,image FROM crm_presentation_photos WHERE lead_id=? AND active=1 ORDER BY CASE WHEN id=(SELECT photo_id FROM crm_presentation_hero WHERE lead_id=?) THEN 0 ELSE 1 END,created_at,id',(lid,lid)):
    p=dict(row);p['width'],p['height']=dimensions(p.pop('image'));p['creative_ready']=high_resolution(p['width'],p['height']);p['url']=f'/api/leads/{lid}/presentation-photos/{p["id"]}';photos.append(p)
-  settings={**DEFAULTS,**(json.loads(r['settings']) if r else {}), 'opportunities_low':6,'opportunities_high':6,'close_percent':50}
+  settings={**DEFAULTS,**(json.loads(r['settings']) if r else {}), 'opportunities_low':6,'opportunities_high':6,'close_percent':EXAMPLE_CLOSE_PERCENT}
   return dict(settings=settings,revision=r['revision'] if r else 0,photos=photos)
 
 def save(lid,p):
@@ -43,7 +44,7 @@ def save(lid,p):
   if type(v) not in (int,float) or not math.isfinite(v) or v<0 or v>(100 if k=='close_percent' else 1000 if k.startswith('opportunities') else 10000000):raise ValueError('Use valid positive example amounts.')
  if not s['job_low'] or s['job_high']<s['job_low'] or s['opportunities_high']<s['opportunities_low']:raise ValueError('Check the low and high ranges.')
  if any(s[k]!=int(s[k]) for k in ('opportunities_low','opportunities_high')):raise ValueError('Use whole numbers of opportunities.')
- if s['opportunities_low']!=6 or s['opportunities_high']!=6 or s['close_percent']!=50:raise ValueError('This presentation uses six qualified opportunities and a 50% assumed close rate. Refresh the example inputs.')
+ if s['opportunities_low']!=6 or s['opportunities_high']!=6 or not math.isclose(s['close_percent'],EXAMPLE_CLOSE_PERCENT,rel_tol=0,abs_tol=1e-10):raise ValueError('This presentation uses two illustrative jobs from six qualified leads. Reload the example inputs.')
  with store.connect() as c:
   schema(c);c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT revision FROM crm_presentation_settings WHERE lead_id=?',(lid,)).fetchone();rev=r['revision'] if r else 0
   if rev!=p['revision']:raise store.Conflict('Presentation inputs changed elsewhere. Reload before saving.')

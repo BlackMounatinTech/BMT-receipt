@@ -7,15 +7,27 @@
  if(!document.documentElement.requestFullscreen)fullscreen.hidden=true;
  fullscreen.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(_){fullscreen.textContent='Full screen unavailable';}});
  document.addEventListener('fullscreenchange',()=>fullscreen.textContent=document.fullscreenElement?'Exit full screen':'Full screen');
- // The worksheet can provide its current display fields without saving a test
- // meeting. Ignore any other window, origin or prospect. Never render HTML.
+ // A prepared campaign is a read-only view of the current worksheet. These
+ // fields never save a meeting or expose private check-in notes.
+ const initialText=selector=>document.querySelectorAll(selector)[0]?.textContent||'';
+ let context={leadId:Number(document.body.dataset.leadId)||null,service:initialText('[data-prospect-service]'),area:initialText('[data-prospect-area]'),job_value:initialText('[data-job-value]')},hasInitialContext=false;
+ try{const initial=JSON.parse(document.querySelector('#campaign-context')?.textContent||'null');if(initial&&typeof initial==='object'&&!Array.isArray(initial)&&String(initial.leadId??'')===document.body.dataset.leadId){context={...context,...initial};hasInitialContext=true;}}catch(_){}
+ const knownAreas=context.knownAreas;
+ const text=(selector,value)=>{for(const target of document.querySelectorAll(selector))target.textContent=value;};
+ function renderCampaign(){
+  const plan=window.BMTCampaign?.prepare?.({...context,knownAreas});if(!plan)return;
+  text('[data-campaign-headline]',plan.headline);text('[data-campaign-ad-body]',plan.adBody);
+  text('[data-prospect-service]',plan.service);text('[data-prospect-area]',plan.area||'Service area to confirm');text('[data-prospect-inquiry]',plan.inquiry);
+  text('[data-job-value]',plan.jobValueLabel);text('[data-two-job-revenue]',plan.twoJobLabel);text('[data-revenue-explanation]',plan.revenueExplanation);
+  for(const target of document.querySelectorAll('[data-capacity-note]')){target.textContent=plan.capacityNote;target.hidden=!plan.capacityNote;}
+ }
+ if(hasInitialContext)renderCampaign();
  window.addEventListener('message',event=>{
-  if(event.origin!==location.origin||event.source!==window.opener||event.data?.type!=='bmt-presentation-context')return;
+  if(!window.opener||event.origin!==location.origin||event.source!==window.opener||event.data?.type!=='bmt-presentation-context')return;
   if(String(event.data.leadId)!==document.body.dataset.leadId)return;
-  const clean=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,200):'';
-  const service=clean(event.data.service),area=clean(event.data.area);
-  if(service)for(const target of document.querySelectorAll('[data-prospect-service]'))target.textContent=service;
-  if(area)for(const target of document.querySelectorAll('[data-prospect-area]'))target.textContent=area;
+  const next={...context};
+  for(const key of ['company','trade','service','area','job_value','capacity','inquiry'])if(typeof event.data[key]==='string')next[key]=event.data[key].slice(0,key==='job_value'?500:300);
+  context=next;renderCampaign();
  });
  if(window.opener)window.opener.postMessage({type:'bmt-presentation-ready'},location.origin);
 })();

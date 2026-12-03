@@ -10,7 +10,7 @@ class Element{
 const all=node=>[node,...(node.children||[]).flatMap(all)];
 function harness(initialTest=true){
  const root=new Element(),handlers={},calls=[],readers=[];let test=initialTest;
- let stored={revision:0,settings:{opportunities_low:6,opportunities_high:6,close_percent:50,job_low:5000,job_high:10000,basis:'illustrative'},photos:[
+ let stored={revision:0,settings:{opportunities_low:6,opportunities_high:6,close_percent:100/3,job_low:5000,job_high:10000,basis:'illustrative'},photos:[
   {id:'one',creative_ready:true,url:'/one.jpg',caption:'First photo',source_url:'https://example.test/one',width:1200,height:1600},
   {id:'two',creative_ready:true,url:'/two.jpg',caption:'Second photo',source_url:'https://example.test/two',width:1200,height:1600},
   {id:'small',creative_ready:false,url:'/small.jpg',caption:'Small photo',source_url:'https://example.test/small',width:300,height:200}]};
