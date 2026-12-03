@@ -2,6 +2,19 @@
  const $=s=>document.querySelector(s),picker=$('#sales-prospect'),form=$('#sales-facts-form'),opening=$('#sales-opening'),questions=$('#sales-questions-form');
  const keys=['services','service_areas','google_reviews','project_photos','sources'];
  let record=null,run=null,ticket=0,choiceTicket=0,refreshTicket=0,definition=null,answerData={},coachData={},skipOpenRefresh=false;
+ let runMode='test';
+ try{if(sessionStorage.getItem('bmt-sales-run-mode')==='real')runMode='real';}catch(_){}
+ try{const requested=new URLSearchParams(location.search||'').get('run_mode');if(['test','real'].includes(requested))runMode=requested;}catch(_){}
+ try{sessionStorage.setItem('bmt-sales-run-mode',runMode);}catch(_){}
+ const isTestRun=()=>runMode==='test';
+ const testState='Test run. Answers stay on this page; nothing is saved or sent.';
+ function requireRealMeeting(){if(!isTestRun())return true;error('This is a test run. Choose Real meeting before saving anything to the CRM.');state(testState);return false;}
+ function modeUI(){
+  $('#sales-run-mode').value=runMode;
+  $('#sales-run-notice').textContent=isTestRun()?'Test run · saving, emails, payment confirmation and booking are disabled. Your answers stay on this page.':'Real meeting · Save real meeting records these answers under the selected company. Emails send only when you click Send email.';
+  for(const id of ['sales-meeting-save','sales-meeting-save-inline']){$('#'+id).disabled=isTestRun()||!record;$('#'+id).textContent=isTestRun()?'Test run — saving disabled':'Save real meeting';}
+  $('#sales-facts-save').disabled=isTestRun()||!record;$('#sales-load-test-answers').hidden=!isTestRun();$('#sales-load-test-answers').disabled=!record;
+ }
  const runs=new Map(),clone=value=>JSON.parse(JSON.stringify(value));
  const meetingId=()=>globalThis.crypto?.randomUUID?.()||'meeting-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const coachUI=window.BMTSalesCoachUI?.create({
@@ -18,8 +31,8 @@
  const error=message=>{const e=$('#sales-prospect-error');e.textContent=message||'';e.hidden=!message;};
  const state=t=>{for(const id of ['sales-facts-state','sales-answer-state','sales-meeting-state'])$('#'+id).textContent=t;};
  const newState='New meeting. Answers and check-ins stay here until you save. Reloading starts blank.';
- const savePresentation=()=>window.BMTPresentation.save();
- function runState(){return run?.stale?'This saved call changed elsewhere. Your entries are still here. Open saved answers to review it.':run?.meeting&&!run?.dirty?'Meeting '+run.meeting.number+' saved.':run?.dirty?'Meeting in progress. Save the meeting when you finish.':newState;}
+ const savePresentation=()=>isTestRun()?Promise.resolve(true):window.BMTPresentation.save();
+ function runState(){if(isTestRun())return testState;return run?.stale?'This saved call changed elsewhere. Your entries are still here. Open saved answers to review it.':run?.meeting&&!run?.dirty?'Meeting '+run.meeting.number+' saved.':run?.dirty?'Meeting in progress. Save the meeting when you finish.':newState;}
  const values=()=>Object.fromEntries(keys.map(k=>[k,form.elements.namedItem(k).value.trim()]));
  function collect(){for(const input of document.querySelectorAll('[data-sales-answer]'))answerData[input.dataset.salesAnswer]=input.value;answerData.trade=$('#sales-trade').value;return {...answerData};}
  function paragraph(text){const p=document.createElement('p');p.textContent=text;opening.append(p);}
@@ -74,6 +87,7 @@
  }
  const snapshot=entry=>JSON.stringify([entry.data,entry.answers,entry.coaching]);
  async function persist(entry,leadId){
+  if(!requireRealMeeting())return false;
   if(entry.saving){if(!await entry.saving)return false;return persist(entry,leadId);}
   if(entry.stale){if(run===entry){error('This call changed elsewhere. Your entries are kept on this page. Open saved answers to review the latest record.');state(runState());}return false;}
   if(entry.savedSnapshot===snapshot(entry))return true;
@@ -86,15 +100,18 @@
   const ok=await entry.saving;if(ok&&snapshot(entry)!==entry.savedSnapshot)return persist(entry,leadId);return ok;
  }
  async function saveMeeting(expectedLeadId){
+  if(!requireRealMeeting())return false;
   if(!record||!run){error('Choose a prospect before saving the meeting.');return false;}
   const id=String(record.lead_id);if(expectedLeadId!==undefined&&String(expectedLeadId)!==id){error('The selected meeting changed. Choose the intended prospect before continuing.');return false;}
   remember();const entry=run;state('Saving meeting…');const ok=await persist(entry,id);
   if(ok&&run===entry)state(runState());return ok&&run===entry&&String(record?.lead_id)===id;
  }
  async function saveFacts(){
+  if(!requireRealMeeting())return false;
   if(!record||!run)return false;remember();const entry=run,id=record.lead_id;
   if(entry.saving&&!await entry.saving)return false;
   if(entry.stale){error('Open saved answers to review the latest record before saving.');return false;}
+  if(!requireRealMeeting())return false;
   try{const result=await api('/api/leads/'+id+'/sales-call',{method:'POST',body:JSON.stringify({revision:entry.revision,data:clone(entry.data)})});entry.revision=result.revision;if(run===entry){record=result;error('');state('Company facts saved. Meeting answers stay on this page until you save the meeting.');}return true;}
   catch(e){if(e.status===409)entry.stale=true;if(run===entry){error(e.message);state('Company facts not saved. Your entries are still on this page.');}return false;}
  }
@@ -103,7 +120,7 @@
   if((fresh||loadSaved)&&run?.saving)await run.saving;
   if(intent!==choiceTicket)return false;
   const current=++ticket;record=null;run=null;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
-  $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';$('#sales-meeting-save').disabled=!id;
+  $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';modeUI();
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
    const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return false;
@@ -117,7 +134,7 @@
    const launch=$('#sales-ryan-launch'),practiceLink=$('#sales-ryan-launch a'),practiceName=[data.contact,data.practice_company||data.company].filter(Boolean).join(' · ');
    launch.hidden=false;practiceLink.href='http://127.0.0.1:4318/?call=1&'+(data.practice_scenario?'scenario='+encodeURIComponent(data.practice_scenario):'lead_id='+encodeURIComponent(data.lead_id))+'&fresh=1';practiceLink.textContent='Practice with '+practiceName;
    $('#sales-ryan-launch small').textContent=data.practice_scenario?'Fictional practice buyer. Keep this worksheet alongside the practice window. Test mode does not create real payments, customers, or meetings.':'Rehearse this prospect using saved company research. This is a simulated conversation; previous meeting answers are excluded.';
-   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();coachUI?.load();state(loadSaved?'Saved answers opened. Reloading the page starts a new blank meeting.':runState());
+   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();modeUI();coachUI?.load();state(loadSaved&&!isTestRun()?'Saved answers opened. Reloading the page starts a new blank meeting.':runState());
    localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();return true;
   }catch(e){if(current===ticket)error(e.message);return false;}
  }
@@ -134,6 +151,30 @@
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;return await choose(id);
   }catch(e){error(e.message);return false;}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
+ async function loadLastTestAnswers(){
+  if(!isTestRun()){error('Choose Test run to load discarded practice answers.');return false;}
+  if(!record||!run){error('Choose a prospect first.');return false;}
+  remember();const id=String(record.lead_id),selectedTicket=ticket;$('#sales-load-test-answers').disabled=true;error('');
+  const current=()=>isTestRun()&&String(record?.lead_id)===id&&ticket===selectedTicket;
+  try{
+   const discarded=await api('/api/leads/'+id+'/sales-call/meetings/discarded');if(!current())return false;
+   const entries=Array.isArray(discarded.discarded_meetings)?discarded.discarded_meetings:[];
+   const latest=[...entries].sort((a,b)=>String(b.discarded_at||b.saved_at||'').localeCompare(String(a.discarded_at||a.saved_at||'')))[0];
+   if(!latest){state('No discarded test answers are available for this company.');return false;}
+   const saved=await api('/api/leads/'+id+'/sales-call/meetings/discarded/'+encodeURIComponent(latest.id));if(!current())return false;
+   if(!saved.answers||typeof saved.answers!=='object'||Array.isArray(saved.answers))throw Error('Those test answers could not be loaded.');
+   run={id:meetingId(),revision:record.revision,data:clone(run.data),answers:clone(saved.answers),coaching:clone(saved.coaching||{}),dirty:true,stale:false,saving:null,meeting:null,savedSnapshot:null};runs.set(id,run);
+   answerData=clone(run.answers);coachData=clone(run.coaching);buildQuestions();coachUI?.load();draw();modeUI();
+   state('Last test answers loaded for practice only. Nothing has been saved or restored to real meeting history.');return true;
+  }catch(e){if(current())error(e.message);return false;}finally{modeUI();}
+ }
+ $('#sales-load-test-answers').onclick=loadLastTestAnswers;
+ $('#sales-run-mode').onchange=()=>{
+  remember();runMode=$('#sales-run-mode').value==='real'?'real':'test';
+  try{sessionStorage.setItem('bmt-sales-run-mode',runMode);}catch(_){}
+  try{const url=new URL(location.href);url.searchParams.set('run_mode',runMode);history.replaceState(null,'',url);}catch(_){}
+  error('');modeUI();state(runState());document.dispatchEvent(new CustomEvent('crm-sales-run-mode-changed',{detail:{mode:runMode}}));
+ };
  $('#sales-new-meeting').onclick=()=>record?choose(String(record.lead_id),{fresh:true}):Promise.resolve(false);
  $('#sales-meeting-save').onclick=()=>saveMeeting();
  $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();remember();const id=record.lead_id,popup=window.open('about:blank','bmt-sales-presentation');if(!await savePresentation()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
@@ -144,9 +185,10 @@
  document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
  $('#sales-answers-reload').onclick=()=>record?choose(String(record.lead_id),{loadSaved:true}):Promise.resolve(false);
  $('#sales-prospects-refresh').onclick=refresh;
- window.BMTSalesCall={saveMeeting,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
+ window.BMTSalesCall={isTestRun,saveMeeting,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
  window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call'){if(skipOpenRefresh){skipOpenRefresh=false;return;}refresh();}else{skipOpenRefresh=false;remember();}});
  // A full reload intentionally starts a new blank meeting. Only the selected
  // company persists; answers and check-ins live in this page until explicit save.
+ modeUI();document.dispatchEvent(new CustomEvent('crm-sales-run-mode-changed',{detail:{mode:runMode}}));
  if(location.hash==='#sales-call')refresh();
 })();

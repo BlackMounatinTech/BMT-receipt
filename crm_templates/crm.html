@@ -114,8 +114,9 @@ Black Mountain Technologies
  <details class="stats-section"><summary>Run history</summary><div id="system-runs"></div></details>
 </main>
 <main id="sales-call-page" class="sales-playbook" hidden>
- <div class="title-row"><h1>Sales Call</h1><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-prospects-refresh" type="button">Refresh prospects</button></div></div>
- <p class="booking-hint">Reloading starts a blank meeting. Your answers and check-ins stay together while you work down this page. Save the meeting when you finish.</p>
+ <div class="title-row"><h1>Sales Call</h1><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-load-test-answers" type="button" hidden disabled>Load last test answers</button> <button id="sales-prospects-refresh" type="button">Refresh prospects</button></div></div>
+ <div class="onboarding-picker"><label>Run type<select id="sales-run-mode"><option value="test">Test run · no saving or sending</option><option value="real">Real meeting</option></select></label><p id="sales-run-notice" class="booking-hint" role="status">Test run · saving and sending are disabled.</p></div>
+ <p class="booking-hint">Reloading starts blank. Your answers and check-ins stay together while you work down this page. Test runs stay on this page; choose Real meeting only for an actual client call.</p>
  <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
  <p class="sales-coaching-intro">Section check-ins are optional. Use them to rate warmth or flag a concern when helpful. Later sections update as you record answers. Ask each discovery question once. If they cover another topic early, record it in that topic’s answer box and skip asking it again. Warmth is your assessment, not an agreement to buy.</p>
  <p id="sales-prospect-error" role="alert" hidden></p><div id="sales-booked-details" class="booking-hint"></div><div id="sales-research-brief"></div>
@@ -128,7 +129,7 @@ Black Mountain Technologies
     <label>Google rating and reviews<input name="google_reviews" maxlength="2000" placeholder="For example: 4.8 stars from 45 reviews"></label>
     <label>Project photos<select name="project_photos"><option value="">Not checked</option><option>Before-and-after photos verified</option><option>Completed-project photos verified</option><option>No project photos found</option></select></label>
     <label>Research sources / links<textarea name="sources" rows="2" maxlength="2000"></textarea></label>
-    <button class="primary" type="submit">Save company facts</button><p id="sales-facts-state" role="status"></p>
+    <button id="sales-facts-save" class="primary" type="submit">Save company facts</button><p id="sales-facts-state" role="status"></p>
    </form>
    <h3>Saved prospect notes</h3><p id="sales-saved-research" class="sales-research-notes"></p>
   </details>
@@ -143,7 +144,7 @@ Black Mountain Technologies
  <details id="sales-standard-discovery" open><summary>Discovery questions · ask each once</summary>
  <div class="onboarding-column-head"><span>What to ask</span><span>Their answer</span></div>
  <div id="sales-common-questions"></div><div id="sales-trade-questions" hidden></div>
- </details><button type="submit" class="primary">Save meeting</button><button id="sales-answers-reload" type="button">Open saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-guidance="questions" hidden></div><div data-sales-checkin="questions" hidden></div></section>
+ </details><button id="sales-meeting-save-inline" type="submit" class="primary" disabled>Test run — saving disabled</button><button id="sales-answers-reload" type="button">Open saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-guidance="questions" hidden></div><div data-sales-checkin="questions" hidden></div></section>
  <section class="stats-section"><h2>3. Presentation</h2>
   <div data-sales-guidance="presentation" hidden></div>
   <p><a id="sales-presentation-open" class="practice-launch" href="/api/sales-presentation" target="_blank" rel="noopener">Open 5-slide presentation</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF for Preview</a></p>
@@ -216,7 +217,7 @@ Black Mountain Technologies
    <p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
   </div></details>
  </section>
- <section class="stats-section"><h2>Save this meeting</h2><p>Save the answers and check-ins from this meeting to the selected company. Client emails are reviewed and sent using the email buttons above.</p><button id="sales-meeting-save" type="button" class="primary" disabled>Save meeting</button><p id="sales-meeting-state" role="status"></p></section>
+ <section class="stats-section"><h2>Save this meeting</h2><p>In Real meeting mode, save the answers and check-ins to the selected company. Test runs stay on this page. Client emails are reviewed and sent using the email buttons above.</p><button id="sales-meeting-save" type="button" class="primary" disabled>Test run — saving disabled</button><p id="sales-meeting-state" role="status"></p></section>
 </main>
 <main id="procedures-page" class="sales-playbook" hidden>
  <div class="title-row"><div><h1>Procedures</h1><p>Your company procedures and instructions.</p></div></div>
@@ -496,16 +497,16 @@ Black Mountain Technologies
 <script src="/crm-assets/research.js?v=reliability-1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
-<script src="/crm-assets/presentation.js?v=sales-flow-20261130"></script>
+<script src="/crm-assets/presentation.js?v=test-run-20261203"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/calling.js?v=vision-tab-20261201"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
-<script src="/crm-assets/sales_coach.js?v=audited-flow-20261203"></script>
+<script src="/crm-assets/sales_coach.js?v=test-run-20261203"></script>
 <script src="/crm-assets/sales_coach_ui.js?v=audited-flow-20261203"></script>
-<script src="/crm-assets/sales_call.js?v=audited-flow-20261203"></script>
+<script src="/crm-assets/sales_call.js?v=test-run-20261203"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
-<script src="/crm-assets/sales_close.js?v=meeting-session-20261203"></script>
+<script src="/crm-assets/sales_close.js?v=test-run-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
 <script id="vision-roadmap-data" type="application/json">{{ roadmap|tojson }}</script>
 <script src="/crm-assets/vision.js?v=frontload-20261202"></script>

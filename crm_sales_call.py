@@ -105,6 +105,10 @@ def schema(con):
         id TEXT PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
         number INTEGER NOT NULL, snapshot TEXT NOT NULL, revision INTEGER NOT NULL,
         created_at TEXT NOT NULL, saved_at TEXT NOT NULL, UNIQUE(lead_id,number))''')
+    con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_call_meeting_trash (
+        id TEXT PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+        meeting_json TEXT NOT NULL, facts_json TEXT NOT NULL, cleared_revision INTEGER,
+        discarded_at TEXT NOT NULL, reason TEXT NOT NULL, restored_at TEXT)''')
 
 def _meeting_summary(row):
     return dict(id=row['id'],number=row['number'],saved_at=row['saved_at'])
@@ -173,6 +177,8 @@ def save_meeting(lead_id,payload):
     with store.connect() as con:
         schema(con);con.execute('BEGIN IMMEDIATE')
         row=_eligible_row(con,lead_id)
+        if con.execute('SELECT 1 FROM crm_sales_call_meeting_trash WHERE id=? AND restored_at IS NULL',(meeting_id,)).fetchone():
+            raise store.Conflict('This test save was undone. Start a new meeting before saving.')
         existing=con.execute('SELECT * FROM crm_sales_call_meetings WHERE id=?',(meeting_id,)).fetchone()
         if existing and existing['lead_id']!=lead_id:raise ValueError('This meeting belongs to another prospect. Start a new meeting.')
         # A retried request after a lost HTTP reply must not create another
@@ -203,3 +209,92 @@ def read_meeting(lead_id,meeting_id):
         row=con.execute('SELECT * FROM crm_sales_call_meetings WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
         if not row:raise LookupError('Saved meeting not found.')
         return dict(meeting=_meeting_summary(row),**json.loads(row['snapshot']))
+
+def _discard_summary(row):
+    meeting=json.loads(row['meeting_json'])
+    return dict(id=row['id'],number=meeting['number'],saved_at=meeting['saved_at'],
+        discarded_at=row['discarded_at'],reason=row['reason'],answers_cleared=row['cleared_revision'] is not None,
+        restored_at=row['restored_at'])
+
+def _current_facts(con,lead_id):
+    if not con.execute('SELECT 1 FROM crm_leads WHERE id=?',(lead_id,)).fetchone():raise LookupError('Prospect not found.')
+    return con.execute('SELECT * FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
+
+def _revision(payload):
+    if not isinstance(payload,dict) or type(payload.get('revision')) is not int:
+        raise ValueError('Reload the saved meeting details before continuing.')
+    return payload['revision']
+
+def discarded_meetings(lead_id):
+    with store.connect() as con:
+        schema(con);_current_facts(con,lead_id)
+        return [_discard_summary(row) for row in con.execute('SELECT * FROM crm_sales_call_meeting_trash WHERE lead_id=? AND restored_at IS NULL ORDER BY discarded_at DESC',(lead_id,))]
+
+def read_discarded_meeting(lead_id,meeting_id):
+    with store.connect() as con:
+        schema(con);_current_facts(con,lead_id)
+        row=con.execute('SELECT * FROM crm_sales_call_meeting_trash WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
+        if not row:raise LookupError('Discarded meeting not found.')
+        meeting=json.loads(row['meeting_json'])
+        return dict(discarded_meeting=_discard_summary(row),**json.loads(meeting['snapshot']))
+
+def discard_meeting(lead_id,meeting_id,payload):
+    revision=_revision(payload)
+    if payload.get('reason','test_run')!='test_run':raise ValueError('Choose the test-run undo action.')
+    with store.connect() as con:
+        schema(con);con.execute('BEGIN IMMEDIATE')
+        facts=_current_facts(con,lead_id)
+        meeting=con.execute('SELECT * FROM crm_sales_call_meetings WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
+        archived=con.execute('SELECT * FROM crm_sales_call_meeting_trash WHERE lead_id=? AND id=? AND restored_at IS NULL',(lead_id,meeting_id)).fetchone()
+        if not meeting:
+            if not archived:raise LookupError('Saved meeting not found.')
+            summary=_discard_summary(archived)
+        else:
+            current_revision=facts['revision'] if facts else 0
+            if revision!=current_revision:raise store.Conflict('This worksheet changed elsewhere. Reload its saved details before undoing the test save.')
+            snapshot=json.loads(meeting['snapshot'])
+            current={key:json.loads(facts[key]) for key in ('data','answers','coaching')} if facts else None
+            clear_answers=current==snapshot
+            cleared_revision=current_revision+1 if clear_answers else None
+            stamp=store.now()
+            # Archive the complete row and current worksheet before removing the
+            # active record. A later restore never overwrites newer work.
+            con.execute('INSERT OR REPLACE INTO crm_sales_call_meeting_trash(id,lead_id,meeting_json,facts_json,cleared_revision,discarded_at,reason,restored_at) VALUES(?,?,?,?,?,?,?,NULL)',
+                (meeting_id,lead_id,json.dumps(dict(meeting)),json.dumps(dict(facts)) if facts else 'null',cleared_revision,stamp,'test_run'))
+            if clear_answers:
+                con.execute("UPDATE crm_sales_call_facts SET answers='{}',coaching='{}',revision=?,updated_at=? WHERE lead_id=?",(cleared_revision,stamp,lead_id))
+            con.execute('DELETE FROM crm_sales_call_meetings WHERE lead_id=? AND id=?',(lead_id,meeting_id))
+            summary=_discard_summary(con.execute('SELECT * FROM crm_sales_call_meeting_trash WHERE id=?',(meeting_id,)).fetchone())
+    result=read(lead_id);result['discarded_meeting']=summary
+    return result
+
+def restore_meeting(lead_id,meeting_id,payload):
+    revision=_revision(payload)
+    with store.connect() as con:
+        schema(con);con.execute('BEGIN IMMEDIATE')
+        facts=_current_facts(con,lead_id)
+        archived=con.execute('SELECT * FROM crm_sales_call_meeting_trash WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
+        active=con.execute('SELECT * FROM crm_sales_call_meetings WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
+        if not archived:raise LookupError('Discarded meeting not found.')
+        if archived['restored_at']:
+            if not active:raise LookupError('Restored meeting not found.')
+            summary=_meeting_summary(active);answers_restored=False
+        else:
+            current_revision=facts['revision'] if facts else 0
+            if revision!=current_revision:raise store.Conflict('This worksheet changed elsewhere. Reload its saved details before restoring.')
+            if active:raise store.Conflict('This meeting already exists. Reload its saved details.')
+            original=json.loads(archived['meeting_json']);number=original['number']
+            if con.execute('SELECT 1 FROM crm_sales_call_meetings WHERE lead_id=? AND number=?',(lead_id,number)).fetchone():
+                number=con.execute('SELECT COALESCE(MAX(number),0)+1 FROM crm_sales_call_meetings WHERE lead_id=?',(lead_id,)).fetchone()[0]
+            con.execute('INSERT INTO crm_sales_call_meetings(id,lead_id,number,snapshot,revision,created_at,saved_at) VALUES(?,?,?,?,?,?,?)',
+                (meeting_id,lead_id,number,original['snapshot'],original['revision'],original['created_at'],original['saved_at']))
+            backup=json.loads(archived['facts_json'])
+            answers_restored=bool(facts and backup and archived['cleared_revision']==current_revision and facts['data']==backup['data'] and json.loads(facts['answers'])=={} and json.loads(facts['coaching'])=={})
+            stamp=store.now()
+            if answers_restored:
+                con.execute('UPDATE crm_sales_call_facts SET answers=?,coaching=?,revision=?,updated_at=? WHERE lead_id=?',
+                    (backup['answers'],backup['coaching'],current_revision+1,stamp,lead_id))
+            con.execute('UPDATE crm_sales_call_meeting_trash SET restored_at=? WHERE id=?',(stamp,meeting_id))
+            summary=dict(id=meeting_id,number=number,saved_at=original['saved_at'])
+    result=read(lead_id);result.update(meeting=summary,answers_restored=answers_restored)
+    return result

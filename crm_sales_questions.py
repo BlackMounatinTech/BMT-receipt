@@ -11,7 +11,7 @@ COMMON=[
  ('lead_quality',"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?"),
  ('declined_work','Do you ever turn down work for any reason?\n(Can you give me a few examples?)'),
  ('follow_up','When a new enquiry comes in, who follows up with them?\nHow quickly can they get back to the customer?'),
- ('materials','Are there any project photos or videos you would especially like us to use in your ads?'),
+ ('materials','Do you have at least eight high-quality, high-resolution photos of your work that we could use in the ads?'),
  ('decision','Is anyone else involved in deciding who handles your advertising?')]
 # All trades use one marketing discovery sequence. Historical field keys remain
 # valid so reopening or saving an older meeting does not erase its answers.
