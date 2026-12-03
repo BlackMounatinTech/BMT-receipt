@@ -74,14 +74,6 @@
    return canonical?canonical.trim():place.replace(/\b[a-z]/g,char=>char.toUpperCase());
   }).filter(Boolean).join(', ').slice(0,200);
  }
- function headlineCopy(work){
-  const singular=value=>value.trim().replace(/^(?:more|new)\s+/i,'').replace(/\s+(?:projects?|jobs?|work)$/i,'').replace(/\bpatios\b/gi,'patio').replace(/\bdriveways\b/gi,'driveway').replace(/\bfoundations\b/gi,'foundation').replace(/\bdecks\b/gi,'deck').replace(/\bfences\b/gi,'fence').replace(/\bwalls\b/gi,'wall').replace(/\bslabs\b/gi,'slab').replace(/\brepairs\b/gi,'repair').replace(/\bwalkways\b/gi,'walkway');
-  const parts=work.split(/[,;\n]|\s+and\s+/i).map(singular).filter(Boolean).slice(0,2);
-  const phrase=parts.join(' or ').toLowerCase();
-  if(!phrase||phrase==='your next'||phrase.length>85||/[<>]/.test(phrase))return 'Have a project in mind?';
-  const article=/^(?:excavation|asphalt|outdoor|addition|irrigation)\b/i.test(phrase)?'an':'a';
-  return `Have ${article} ${phrase} project in mind?`;
- }
  function capacityCount(value){
   const text=clean(value,160).toLowerCase();
   if(!text||/%/.test(text))return null;
@@ -102,7 +94,7 @@
   const count=capacityCount(capacity);
   return {
    leadId,company,trade,service,area,job_value,capacity,inquiry,
-   headline:headlineCopy(service),adBody:area?`${service} in ${area}. Tell us about your project and request a quote.`:`${service}. Tell us about your project and request a quote.`,
+   headline:'Have a project in mind?',adServices:service.split(/[,;\n]/).map(part=>part.trim()).filter(Boolean).slice(0,3).map(part=>part.charAt(0).toUpperCase()+part.slice(1)).join(' · '),adBody:area?`${service} in ${area}. Tell us about your project and request a quote.`:`${service}. Tell us about your project and request a quote.`,
    currency:'USD',dailySpendLow:30,dailySpendHigh:50,monthlySpendLow:900,monthlySpendHigh:1500,monthDays:30,
    dailySpendLabel:'$30–$50 USD per day',monthlySpendLabel:'$900–$1,500 USD per 30 days',
    qualifiedLeads:6,illustrativeWins:2,illustrativeCloseRate:2/6,
