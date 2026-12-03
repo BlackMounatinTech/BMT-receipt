@@ -25,7 +25,7 @@
   if(!root||location.hash!=='#followups')return;root.replaceChildren();
   const tools=E('div','fu-toolbar');for(const [id,label] of [['all','All'],['due','Due / overdue'],['upcoming','Upcoming'],['undated','No date']]){const b=button(label,()=>{remember();filter=id;draw();});b.setAttribute('aria-pressed',String(filter===id));tools.append(b);}
   const label=E('label','','Sort');const select=E('select');select.setAttribute('aria-label','Sort follow-ups');for(const [v,t] of [['due','Next follow-up first'],['attempts','Most calls first'],['company','Company A–Z']])select.add(new Option(t,v));select.value=sort;select.onchange=()=>{remember();sort=select.value;draw();};label.append(select);tools.append(label);root.append(tools);
-  root.append(E('p','booking-hint','Companies worth calling again to book a sales call. Record each attempt below.'));
+  root.append(E('p','booking-hint','Callbacks and next attempts, including “call the owner on Monday.” A callback alone does not make someone an active prospect. Interested prospects can also appear here when they need a follow-up.'));
   if(lastRemoved){const undo=E('div','fu-undo');undo.append(E('span','',lastRemoved.company+' moved to Called.'),button('Undo',async()=>{if(busy)return;busy=true;try{await api('/api/followups/'+lastRemoved.id,{method:'POST',body:JSON.stringify({action:'restore',revision:lastRemoved.revision})});selected=lastRemoved.id;lastRemoved=null;localStorage.removeItem('bmt-followup-deleted');await load();}catch(e){showError(e.message);}finally{busy=false;draw();}}));root.append(undo);}
   const err=E('p','error');err.id='fu-error';err.hidden=!errorMessage;err.textContent=errorMessage;err.setAttribute('role','alert');root.append(err);
   const shown=show();if(!shown.some(l=>l.id===selected))selected=shown[0]?.id;
@@ -33,7 +33,7 @@
   if(!shown.length){root.append(E('p','empty','No follow-ups match this view.'));return;}
   const layout=E('div','fu-layout'),list=E('nav','fu-list');list.setAttribute('aria-label','Follow-up companies');
   for(const l of shown){const b=button('',()=>{remember();selected=l.id;draw();},'fu-list-item'+(l.id===selected?' selected':''));b.setAttribute('aria-current',String(l.id===selected));b.append(E('strong','',l.company),E('span','',dateLabel(l.follow_up)+' · '+l.call_count+(l.call_count===1?' call':' calls')));b.append(E('p','fu-note-preview',draft(l).notes?.trim()||'No callback notes yet'));list.append(b);}
-  const l=shown.find(x=>x.id===selected),card=E('section','fu-card');card.setAttribute('aria-label','Selected callback prospect');
+  const l=shown.find(x=>x.id===selected),card=E('section','fu-card');card.setAttribute('aria-label','Selected follow-up');
   card.append(E('h2','',l.company));
   const d=draft(l),notesLabel=E('label','','Follow-up notes'),notes=E('textarea');notes.id='fu-notes';notes.rows=4;notes.maxLength=10000;notes.value=d.notes;notes.disabled=busy;notes.oninput=remember;notesLabel.append(notes);notesLabel.className='fu-priority-notes';card.append(notesLabel);
   const phone=E('a','call-phone',l.phone||'No phone number saved');if(l.phone)phone.href='tel:'+l.phone.replace(/[^+\d]/g,'');card.append(phone);
@@ -55,6 +55,6 @@
   if(l.call_history.length){const history=E('details');history.append(E('summary','','Recent call attempts'));for(const e of l.call_history)history.append(E('p','booking-hint',stamp(e.created_at)+' · '+e.outcome));card.append(history);}
   layout.append(list,card);root.append(layout);
  }
- async function load(){const mine=++request;const data=await api('/api/followups');if(mine!==request)return;rows=data.leads;const summary=document.getElementById('summary');if(location.hash==='#followups')summary.textContent=rows.length+' callback prospects · '+rows.filter(l=>l.follow_up&&l.follow_up<=today()).length+' due / overdue · '+rows.filter(l=>!l.follow_up).length+' without a date';draw();}
+ async function load(){const mine=++request;const data=await api('/api/followups');if(mine!==request)return;rows=data.leads;const summary=document.getElementById('summary');if(location.hash==='#followups')summary.textContent=rows.length+' follow-ups · '+rows.filter(l=>l.follow_up&&l.follow_up<=today()).length+' due / overdue · '+rows.filter(l=>!l.follow_up).length+' without a date';draw();}
  window.BMTFollowups={open(node){root=node;load().catch(e=>{node.textContent='Could not load follow-ups: '+e.message;});}};
 })();
