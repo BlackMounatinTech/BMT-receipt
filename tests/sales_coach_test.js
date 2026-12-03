@@ -21,10 +21,10 @@ test('browser global loads without a document, API or other globals', () => {
  assert.equal(typeof browser.window.BMTSalesCoach.suggest, 'function');
  assert.equal(browser.window.BMTSalesCoach.suggest({}).questions.length, 3);
 });
-test('blank discovery starts with three normal business questions and unknown readiness', () => {
+test('blank discovery starts with three normal business questions about the missing facts', () => {
  const result = coach.suggest({stage:'questions'});
  assert.deepEqual(result.questions.map(q => q.key), ['ideal_jobs','goals','capacity']);
- assert.equal(result.readiness, 'Not assessed');
+ assert.equal(result.readiness, 'Discovery incomplete');
  assert.equal(result.stopClose, true);
  for (const q of result.questions) { assert(q.prompt); assert(q.why); }
 });
@@ -70,7 +70,7 @@ test('an upstream 1 takes priority over the close', () => {
  assert(!result.questions.some(q => q.prompt === coach.FINAL_FIT));
 });
 test('close ratings 1, 2 and 3 guide their own lower question box', () => {
- const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'concerns',stop:true}, 3:{key:'next_step',stop:false}};
+ const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'concerns',stop:true}, 3:{key:'next_step_details',stop:true}};
  for (const warmth of [1,2,3]) {
   const result = coach.suggest({stage:'close', answers:facts, coaching:{...warm, close:{warmth, discussed:true, position:'open'}}});
   assert.equal(result.questions[0].key, expected[warmth].key);
@@ -97,11 +97,13 @@ test('a close rating 3 cannot override unresolved concerns or an explicit declin
   assert.equal(result.stopClose, true);
  }
 });
-test('blank warmth and undisclosed discussion do not imply readiness', () => {
+test('blank optional warmth or discussed fields do not add a clarification gate', () => {
  for (const coaching of [{}, {objections:{warmth:null, discussed:true}}, {objections:{warmth:3, discussed:false}}]) {
   const result = coach.suggest({stage:'close', answers:facts, coaching});
-  assert.equal(result.stopClose, true);
-  assert(!result.questions.some(q => q.prompt === coach.FINAL_FIT));
+  assert.equal(result.stopClose, false);
+  assert.equal(result.questions[0].prompt, coach.FINAL_FIT);
+  assert(!result.questions.some(q => ['warmth_clarification','objections'].includes(q.key)));
+  assert.equal(Object.hasOwn(result,'status'),false);
  }
 });
 test('explicit no and not_now allow permission only, regardless of warm scores and answers', () => {
@@ -129,7 +131,7 @@ test('the exact first and final fit wording is preserved when chosen', () => {
  assert.equal(final.questions[0].answerKey, 'next_step');
 });
 test('generic objections links canonically while permission and warmth prompts stay separate', () => {
- const unclear = coach.suggest({stage:'close', answers:{...facts, concerns:'Discussed'}, coaching:{}});
+ const unclear = coach.suggest({stage:'close', answers:{...facts, concerns:'Discussed'}, coaching:{close:{position:'considering'}}});
  assert.equal(unclear.questions[0].key, 'objections');
  assert.equal(unclear.questions[0].answerKey, 'objections');
  for (const input of [{stage:'close', answers:facts, coaching:{presentation:{warmth:1, discussed:true}}}, {stage:'close', coaching:{close:{position:'no'}}}]) {
@@ -139,7 +141,7 @@ test('generic objections links canonically while permission and warmth prompts s
 test('actual job context is used without inventing prices, results or quotes', () => {
  const result = coach.suggest({stage:'objections', answers:facts, coaching:{questions:{concerns:['lead_quality','capacity']}}});
  assert.match(result.questions[0].prompt, /septic installations and house pads/);
- assert.match(result.questions[1].prompt, /capacity you described/);
+ assert.match(result.questions[1].prompt, /Two extra jobs each month/);
  assert.doesNotMatch(JSON.stringify(result.questions), /guaranteed|50%|three extra jobs|\$90,000/i);
 });
 test('trade-specific saved work answers count as known ideal work', () => {
@@ -170,5 +172,67 @@ test('malformed optional data is safe and unknown flags are ignored', () => {
   assert.equal(typeof result.focus, 'string');
  }
  assert.deepEqual(coach.openConcerns({opening:{concerns:['unknown']}}), []);
+});
+
+test('recorded adaptive discovery answers suppress the same question in this and later stages', () => {
+ const coaching = {questions:{responses:{q_ideal_jobs_abc:{prompt:'Original ideal-work question',answer:'Retaining walls'},q_goals_def:{prompt:'Original goal question',answer:'Add a crew'},q_capacity_xyz:{prompt:'Original capacity question',answer:'Two projects'}}}};
+ for (const stage of ['questions','presentation','close']) {
+  const result = coach.suggest({stage, coaching});
+  assert(!result.questions.some(q => ['ideal_jobs','goals','capacity'].includes(q.key)));
+  assert.equal(result.questions[0].key, 'project_value');
+  assert.match(result.questions[0].prompt, /Retaining walls/);
+ }
+ assert.equal(coach.suggest({stage:'questions', coaching:{questions:{responses:{q_ideal_jobs_abc:{prompt:'Question',answer:'  '}}}}}).questions[0].key,'ideal_jobs');
+});
+test('an answered concern gets one contextual clarification, not its original prompt across stages', () => {
+ const coaching = {...warm, questions:{concerns:['budget'],responses:{q_budget_abc:{prompt:'Original budget question',answer:'I need to understand what ad spend covers'}}}};
+ for (const stage of ['questions','presentation','objections','close']) {
+  const result = coach.suggest({stage, answers:facts, coaching});
+  assert.equal(result.questions[0].key,'budget_clarification');
+  assert.match(result.questions[0].prompt,/I need to understand what ad spend covers/);
+  assert.notEqual(result.questions[0].prompt,'Original budget question');
+  assert.equal(result.stopClose,true);
+  assert.equal(result.concerns[0].kind,'budget');
+ }
+ coaching.close={responses:{q_budget_clarification_abc:{prompt:'Follow-up',answer:'Still need an itemized breakdown'}}};
+ const result=coach.suggest({stage:'close',answers:facts,coaching});
+ assert(!result.questions.some(q=>q.key==='budget'||q.key==='budget_clarification'));
+ assert.equal(result.stopClose,true);assert.equal(result.concerns[0].kind,'budget');
+ assert.match(result.focus,/mark them answered only if confirmed/);
+});
+test('fully resolved topics do not reappear as generic fit or lead-quality questions', () => {
+ const coaching={questions:{concerns:['fit','lead_quality'],resolved:['fit','lead_quality']}};
+ for (const stage of ['questions','presentation','objections']) {
+  const result=coach.suggest({stage,answers:{...facts,fit:'',lead_quality:''},coaching});
+  assert(!result.questions.some(q=>q.key==='fit'||q.key==='lead_quality'));
+  assert.deepEqual(result.concerns,[]);
+ }
+ const reopened=coach.suggest({stage:'close',answers:facts,coaching:{...warm,...coaching,objections:{...warm.objections,concerns:['fit'],resolved:[]}}});
+ assert.equal(reopened.questions[0].key,'fit');assert.equal(reopened.stopClose,true);
+});
+test('answered next-step questions are not repeated and ambiguous answers never become consent', () => {
+ for (const answers of [{...facts,next_step:'I need to think about it'},facts]) {
+  const coaching=answers.next_step?warm:{...warm,close:{responses:{q_next_step_abc:{prompt:coach.FINAL_FIT,answer:'Maybe; send information'}}}};
+  const result=coach.suggest({stage:'close',answers,coaching});
+  assert.equal(result.questions.length,0);assert.equal(result.stopClose,true);
+  assert.equal(result.readiness,'Answer recorded');assert.match(result.focus,/without repeating|without assuming/);
+ }
+ const open=coach.suggest({stage:'close',answers:{...facts,fit:''},coaching:{...warm,close:{position:'open'}}});
+ assert(!open.questions.some(q=>[coach.FIRST_FIT,coach.FINAL_FIT].includes(q.prompt)));
+ assert.equal(open.questions[0].key,'next_step_details');assert.equal(open.stopClose,true);
+});
+test('answered permission and low-warmth clarifications do not repeat or relax safeguards', () => {
+ const declined=coach.suggest({stage:'close',coaching:{close:{position:'no',responses:{q_follow_up_permission_abc:{prompt:'Follow up?',answer:'No follow up'}}}}});
+ assert.equal(declined.questions.length,0);assert.equal(declined.stopClose,true);
+ const coaching={objections:{warmth:1,discussed:true,responses:{q_warmth_clarification_abc:{prompt:'What needs clarity?',answer:'The qualification process'}}}};
+ const clarify=coach.suggest({stage:'close',answers:facts,coaching});
+ assert.equal(clarify.questions[0].key,'warmth_follow_up');assert.match(clarify.questions[0].prompt,/qualification process/);assert.equal(clarify.stopClose,true);
+});
+test('leaving all five check-ins blank adds no extra question after the business answers are recorded', () => {
+ const blank=Object.fromEntries(coach.STAGES.map(stage=>[stage,{warmth:null,discussed:false,concerns:[],resolved:[],notes:'',responses:{}}]));
+ const result=coach.suggest({stage:'close',answers:{...facts,concerns:'No further questions',objections:'Discussed',next_step:'Send me the details to review'},coaching:blank});
+ assert.equal(result.questions.length,0);assert.equal(result.readiness,'Answer recorded');
+ assert.doesNotMatch(result.focus,/rate|check-in|current position above|complete a/i);
+ assert.equal(Object.hasOwn(result,'payment'),false);assert.equal(Object.hasOwn(result,'booking'),false);
 });
 console.log('PASS:', passed, 'sales coach checks');

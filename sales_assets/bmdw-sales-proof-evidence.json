@@ -1,0 +1,87 @@
+{
+  "currency": "CAD",
+  "quote_records": 237,
+  "quoted_total": "2593392.96",
+  "quote_dates": [
+    "2023-04-27",
+    "2026-11-05"
+  ],
+  "recovered_at": "2026-11-26",
+  "annual": [
+    {
+      "year": 2023,
+      "records": 30,
+      "total": "202921.39"
+    },
+    {
+      "year": 2024,
+      "records": 76,
+      "total": "727747.11"
+    },
+    {
+      "year": 2025,
+      "records": 62,
+      "total": "721660.35"
+    },
+    {
+      "year": 2026,
+      "records": 69,
+      "total": "941064.11"
+    }
+  ],
+  "quote_basis": "Latest + Sent records in recovered workbook; excludes explicit self clients Me and Mickey MacKrell. Distinct IDs may include alternative scopes. Quoted value is not collected revenue.",
+  "source": "outputs/bmdw-jobber-quote-recovery-2026-11-26/workbook-data.json",
+  "owner_confirmation": {
+    "date": "2026-12-02",
+    "meta_origin": "Michael confirmed that pretty much all jobs came through Meta ads and selected these four projects.",
+    "typical_quote_close_rate": "25-35%, owner estimate from prior discussion, not independently reconciled closed revenue.",
+    "selected_projects": "Courtenay backyard, tiered wall and patio, institute upgrade; each $25,000+ CAD. Lock block removed per selection."
+  },
+  "projects": [
+    {
+      "name": "Complete Courtenay backyard transformation",
+      "asset": "bmdw-backyard-after-wide.jpg",
+      "url": "https://blackmountaindirtworks.net/#most-recent-job",
+      "minimum_final_value_CAD": 25000,
+      "value_basis": "Owner confirmed $25,000+ in December 2 conversation."
+    },
+    {
+      "name": "Tiered retaining wall and patio",
+      "before": "bmdw-tiered-before.jpg",
+      "after": "bmdw-tiered-after.jpg",
+      "before_stage": "Excavation before walls and patio",
+      "url": "https://blackmountaindirtworks.net/project-tiered-retaining-wall.html",
+      "minimum_final_value_CAD": 25000,
+      "value_basis": "Owner confirmed $25,000+ in December 2 conversation."
+    },
+    {
+      "name": "Institute infrastructure upgrade",
+      "asset": "bmdw-institute.jpg",
+      "url": "https://blackmountaindirtworks.net/project-institute.html",
+      "minimum_final_value_CAD": 25000,
+      "value_basis": "Owner confirmed $25,000+ in December 2 conversation."
+    }
+  ],
+  "ad_example": {
+    "spend": "189.54",
+    "conversations": 20,
+    "cost_per_conversation": "9.48",
+    "period": [
+      "2026-08-19",
+      "2026-08-31"
+    ],
+    "currency": "CAD",
+    "qualified_count": "unverified"
+  },
+  "second_ad": {
+    "asset": "bmdw-spring-ad-preview.png",
+    "source": "bmdw-3creative.png",
+    "crop": [
+      269,
+      348,
+      587,
+      675
+    ],
+    "basis": "Historical saved Meta preview; no attributable metrics included."
+  }
+}

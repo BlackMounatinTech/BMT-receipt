@@ -55,10 +55,32 @@ test('all five sections load with an unset warmth rating and no automatic state 
  for (const stage of engine.STAGES) {
   const radios = all(h.checkin(stage)).filter(node => node.type === 'radio');
   assert.equal(h.checkin(stage).hidden, false);
+  assert.match(h.checkin(stage).textContent,/Section check-in \(optional\)/);
   assert.deepEqual(radios.map(node => node.value), ['', '1', '2', '3']);
   assert.deepEqual(radios.filter(node => node.checked).map(node => node.value), ['']);
  }
  assert.equal(h.state.changes.length, 0); assert.equal(h.state.answers.length, 0); assert.equal(h.state.externalCalls, 0);
+});
+
+test('all check-ins may stay blank while close tools remain available and answers stay savable', () => {
+ for(const answers of [{},{...facts}]){
+  const h=harness({answers});
+  for(const stage of engine.STAGES) assert(!all(h.checkin(stage)).some(node=>node.required||Object.hasOwn(node.attributes,'required')));
+  assert.match(h.checkin('opening').textContent,/leave every check-in blank/);
+  assert.equal(h.controls['#sales-close-tools'].open,true);
+  assert.deepEqual(plain(h.state.data.coaching),{});
+  assert.equal(h.state.changes.length,0);
+  if(answers.fit){
+   const input=activeAnswers(h.guide('close'))[0];assert.equal(prompt(input),engine.FINAL_FIT);
+   type(input,'Send information first');h.ui.refreshFrom('close');
+   assert.equal(activeAnswers(h.guide('close')).length,0);
+   assert.equal(h.state.data.answers.next_step,'Send information first');
+   assert.equal(h.controls['#sales-close-tools'].open,true);
+   for(const stage of engine.STAGES) assert.equal(h.state.data.coaching[stage]?.warmth??null,null);
+  }
+  assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.deepEqual(h.state.data.outcomes,[]);
+  assert.equal(h.state.externalCalls,0);
+ }
 });
 
 test('unset and 1–3 ratings, discussed state and topic flags update only coaching', () => {
@@ -241,6 +263,70 @@ test('lead reset clears and hides all coach content, then loads a different lead
  assert.equal(activeAnswers(h.guide('questions'))[0].value, '');
  assert(!Object.values(h.roots).some(root => root.textContent.includes('Private first-lead draft')));
  assert.deepEqual(engine.openConcerns(h.state.data.coaching), []); assert.equal(h.state.externalCalls, 0);
+});
+
+test('the section check-in refresh advances its own answered panel and later panels', () => {
+ const h=harness(), host=h.guide('questions'), old=activeAnswers(host)[0], originalPrompt=prompt(old);
+ type(old,'Concrete patios');
+ const refresh=find(h.checkin('questions'),node=>node.tagName==='BUTTON'&&node.textContent==='Refresh questions from here');
+ refresh.onclick();
+ assert(!activeAnswers(host).some(input=>prompt(input)===originalPrompt));
+ assert.match(find(host,node=>node.className==='sales-coach-history').textContent,/Concrete patios/);
+ assert(!activeAnswers(h.guide('presentation')).some(input=>prompt(input)===originalPrompt));
+ assert.equal(h.state.data.answers.ideal_jobs,'Concrete patios');
+ assert.equal(h.controls['#sales-standard-discovery'].open,false);
+ assert.equal(h.state.externalCalls,0);
+});
+
+test('a saved concern evolves on refresh and explicit resolution removes it across panels', () => {
+ const h=harness({answers:{...facts},coaching:{presentation:{concerns:['budget'],resolved:[]},objections:{warmth:3,discussed:true}}});
+ const host=h.guide('close'), original=activeAnswers(host)[0], originalPrompt=prompt(original);
+ type(original,'Need to understand what the ad budget covers');
+ find(host,node=>node.tagName==='BUTTON'&&node.textContent==='Refresh').onclick();
+ const followup=activeAnswers(host)[0];
+ assert.notEqual(prompt(followup),originalPrompt);assert.match(prompt(followup),/Need to understand what the ad budget covers/);
+ assert.equal(engine.openConcerns(h.state.data.coaching)[0].kind,'budget');
+ type(followup,'We need an itemized breakdown');
+ h.ui.refreshFrom('close');
+ assert.equal(activeAnswers(host).length,0);assert.match(host.textContent,/mark them answered only if confirmed/);
+ const history=find(host,node=>node.className==='sales-coach-history');
+ assert(history.textContent.includes(originalPrompt));assert(history.textContent.includes('We need an itemized breakdown'));
+ check(find(h.queue,node=>node.dataset.coachResolved==='budget'),true);
+ assert.deepEqual(engine.openConcerns(h.state.data.coaching),[]);
+ for(const stage of ['presentation','objections','close']) assert(!activeAnswers(h.guide(stage)).some(input=>/cost or payment terms|ad budget covers/.test(prompt(input))));
+ assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.externalCalls,0);
+});
+
+test('earlier answers can be deliberately edited without relabelling the question or overwriting current facts', () => {
+ const h=harness(), host=h.guide('questions'), original=activeAnswers(host)[0], originalPrompt=prompt(original);
+ type(original,'Patios');h.ui.refreshFrom('questions');
+ const history=find(host,node=>node.className==='sales-coach-history');
+ assert.equal(inputs(history).length,0);
+ find(history,node=>node.tagName==='BUTTON'&&node.textContent==='Edit recorded answer').onclick();
+ const edit=inputs(history)[0];assert.equal(prompt(edit),originalPrompt);assert.equal(edit.value,'Patios');
+ const responseCount=Object.keys(h.state.data.coaching.questions.responses).length;
+ type(edit,'The earlier answer was patios and walkways');
+ assert.equal(Object.keys(h.state.data.coaching.questions.responses).length,responseCount);
+ assert(Object.values(h.state.data.coaching.questions.responses).some(item=>item.prompt===originalPrompt&&item.answer==='The earlier answer was patios and walkways'));
+ assert.equal(h.state.data.answers.ideal_jobs,'Patios');assert.equal(h.state.answers.length,1);
+ assert.equal(activeAnswers(host)[0].value,'');
+ h.ui.load();assert(find(h.guide('questions'),node=>node.className==='sales-coach-history').textContent.includes('The earlier answer was patios and walkways'));
+ assert.equal(h.state.externalCalls,0);
+});
+
+test('a detached response or history editor cannot write into another prospect after switching', () => {
+ const h=harness(), first=activeAnswers(h.guide('questions'))[0];
+ type(first,'First company projects');h.ui.refreshFrom('questions');
+ const history=find(h.guide('questions'),node=>node.className==='sales-coach-history');
+ find(history,node=>node.tagName==='BUTTON'&&node.textContent==='Edit recorded answer').onclick();
+ const oldEditor=inputs(history)[0];
+ h.state.data={leadId:2,company:'Second company',answers:{},coaching:{}};h.ui.load();
+ const changes=h.state.changes.length,answers=h.state.answers.length;
+ type(first,'Wrong company write');type(oldEditor,'Wrong history write');
+ assert.equal(h.state.changes.length,changes);assert.equal(h.state.answers.length,answers);
+ assert.deepEqual(plain(h.state.data.coaching),{});assert.deepEqual(h.state.data.answers,{});
+ assert.equal(activeAnswers(h.guide('questions'))[0].value,'');
+ assert.equal(h.state.externalCalls,0);
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');

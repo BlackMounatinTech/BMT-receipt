@@ -28,8 +28,9 @@
   function renderCheckin(stage){
    const host=checkins[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-checkin';const saved=section(data,stage),top=el('div',undefined,'sales-checkin-heading');
-   top.append(el('h3','Section check-in'),checkbox('Discussed',saved.discussed,checked=>update(stage,{discussed:checked})));
+   top.append(el('h3','Section check-in (optional)'),checkbox('Discussed',saved.discussed,checked=>update(stage,{discussed:checked})));
    host.append(top);
+   if(stage==='opening')host.append(el('p','Use these only if helpful. You can leave every check-in blank and continue the call.','sales-coach-hint'));
    const warmth=el('fieldset',undefined,'sales-warmth'),options=el('div',undefined,'sales-warmth-options');
    warmth.append(el('legend','Warmth'));
    for(const [value,title] of [[null,'Not rated'],[1,'1 · Unsure'],[2,'2 · Interested'],[3,'3 · Engaged']]){
@@ -58,7 +59,7 @@
     }
     select.value=saved.position||'';select.onchange=()=>{update(stage,{position:select.value});refreshFrom('opening');syncPosition(true);};host.append(label,select);
    }
-   host.append(button(stage==='close'?'Refresh close questions':'Refresh later questions',()=>refreshFrom(stage)));
+   host.append(button(stage==='close'?'Refresh close questions':'Refresh questions from here',()=>refreshFrom(stage)));
   }
   function renderQueue(){
    const data=read();if(!queue)return;queue.replaceChildren();queue.hidden=!data;if(!data)return;
@@ -72,7 +73,7 @@
     const check=checkbox(topics[kind]+' · answered',!isOpen,checked=>{
      const current=read();if(!current)return;const next={...current.coaching};
      for(const stage of sources){const s=section(current,stage),resolved=s.resolved.filter(k=>k!==kind);if(checked)resolved.push(kind);next[stage]={...s,resolved};}
-     onChange(next);renderQueue();
+     onChange(next);refreshFrom('opening');
     });check.querySelector('input').dataset.coachResolved=kind;item.append(check,el('small','Raised in '+sources.map(s=>labels[s]).join(', ')));
     const notes=sources.map(s=>section(data,s).notes?labels[s]+': '+section(data,s).notes:'').filter(Boolean).join('\n');
     if(notes)item.append(el('p',notes,'sales-concern-notes'));
@@ -93,7 +94,7 @@
    const notice=el('p','Updated from the answers and check-ins recorded so far.','sales-coach-hint');notice.setAttribute('role','status');notices[stage]=notice;host.append(notice);
    const visible=new Set();
    function write(key,prompt,value,answerKey){
-    const current=read();if(!current)return;const s=section(current,stage),responses={...s.responses};
+    const current=read();if(!current||current.leadId!==data.leadId)return;const s=section(current,stage),responses={...s.responses};
     if(!responses[key]&&Object.keys(responses).length>=30){notice.textContent='Keep additional detail in the section notes below.';return;}
     responses[key]={prompt,answer:value};if(answerKey)onAnswer(answerKey,value);update(stage,{responses});limitResponses(stage,responses);
    }
@@ -106,7 +107,17 @@
    const history=Object.entries(saved.responses).filter(([key,value])=>!visible.has(key)&&value.answer.trim());
    if(history.length){
     const earlier=el('details',undefined,'sales-coach-history');earlier.append(el('summary','Earlier questions and answers · '+history.length));
-    for(const [,value] of history){const pair=el('div',undefined,'sales-coach-previous');pair.append(el('p',value.prompt,'sales-coach-previous-prompt'),el('p',value.answer));earlier.append(pair);}
+    for(const [key,value] of history){
+     const pair=el('div',undefined,'sales-coach-previous'),answer=el('p',value.answer);
+     const edit=button('Edit recorded answer',()=>{
+      const current=read();if(!current||current.leadId!==data.leadId)return;
+      const savedAnswer=section(current,stage).responses[key]?.answer||'';
+      const row=answerBox(stage,key,value.prompt,savedAnswer,next=>{write(key,value.prompt,next);answer.textContent=next;});
+      row.append(el('small','Edit this recorded response here. Current business facts remain editable in the standard questions.','sales-coach-hint'));
+      answer.hidden=true;edit.hidden=true;pair.append(row);
+     });
+     pair.append(el('p',value.prompt,'sales-coach-previous-prompt'),answer,edit);earlier.append(pair);
+    }
     host.append(earlier);
    }
   }
@@ -126,7 +137,7 @@
    else if(changed)tools.open=true;
   }
   function refreshFrom(stage){
-   const index=stages.indexOf(stage);for(const target of stages)if(stages.indexOf(target)>index||(stage==='close'&&target==='close')){renderGuide(target);foldStandard(target);}
+   const index=stages.indexOf(stage);for(const target of stages)if(stages.indexOf(target)>=index){renderGuide(target);foldStandard(target);}
    renderQueue();syncPosition();
   }
   function markChanged(){

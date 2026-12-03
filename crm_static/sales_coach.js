@@ -16,6 +16,18 @@
  const validWarmth = value => value === 1 || value === 2 || value === 3 ? value : null;
  const contextText = value => text(value).replace(/\s+/g, ' ').slice(0, 180);
 
+ // Saved response keys identify the question, independently of its contextual
+ // wording. Only nonblank recorded answers count; their text never means yes.
+ function responsesFor(coaching, key, prompt = '') {
+  const pattern = new RegExp('^q_' + key + '_[a-z0-9]+(?:_[0-9]+)?$');
+  const result = [];
+  for (const stage of STAGES) for (const [id, value] of Object.entries(object(section(coaching, stage).responses))) {
+   const response = object(value);
+   if (text(response.answer) && (pattern.test(id) || (prompt && response.prompt === prompt))) result.push({stage, ...response});
+  }
+  return result;
+ }
+
  // Resolution belongs to its section. Resolving one section never hides an
  // independently unresolved concern recorded elsewhere in the conversation.
  function collectConcerns(coaching, through = STAGES.length - 1) {
@@ -43,12 +55,18 @@
   const index = STAGES.indexOf(stage), concerns = collectConcerns(coaching, index);
   const position = text(section(coaching, 'close').position);
   const company = contextText(input.company);
-  const jobs = contextText(answers.ideal_jobs) || contextText(answers.excavation_work) || contextText(answers.landscape_work) || contextText(answers.carpentry_work) || contextText(answers.concrete_work);
+  const response = (key, prompt) => responsesFor(coaching, key, prompt).at(-1);
+  const jobs = contextText(answers.ideal_jobs) || contextText(answers.excavation_work) || contextText(answers.landscape_work) || contextText(answers.carpentry_work) || contextText(answers.concrete_work) || contextText(response('ideal_jobs')?.answer);
   const work = jobs ? 'For the work you described (' + jobs + '), ' : '';
-  const has = key => key === 'ideal_jobs' ? Boolean(jobs) : Boolean(text(answers[key]));
+  const has = key => (key === 'ideal_jobs' ? Boolean(jobs) : Boolean(text(answers[key]))) || Boolean(response(key));
+  const globallyOpen = openConcerns(coaching);
+  const resolved = kind => !globallyOpen.some(c => c.kind === kind) && STAGES.some(s => {
+   const data = section(coaching, s);
+   return Array.isArray(data.concerns) && data.concerns.includes(kind) && Array.isArray(data.resolved) && data.resolved.includes(kind);
+  });
   const questions = [];
   const add = (key, prompt, why, answerKey) => {
-   if (questions.length < 3 && !questions.some(q => q.key === key)) {
+   if (questions.length < 3 && !questions.some(q => q.key === key) && !response(key, prompt)) {
     const question = {key, prompt, why};
     if (answerKey) question.answerKey = answerKey;
     questions.push(question);
@@ -59,13 +77,14 @@
   // following section. An unset close rating still falls back upstream.
   for (let i = stage === 'close' ? index : index - 1; i >= 0; i--) {
    const data = section(coaching, STAGES[i]), warmth = validWarmth(data.warmth);
-   if (warmth !== null) { previous = {stage:STAGES[i], warmth, discussed:data.discussed === true}; break; }
+   if (warmth !== null) { previous = {stage:STAGES[i], warmth}; break; }
   }
   const lowWarmth = previous?.warmth === 1;
-  const unknownWarmth = !previous || !previous.discussed;
   const considering = position === 'considering';
-  let stopClose = concerns.length > 0 || lowWarmth || unknownWarmth || considering;
-  let readiness = concerns.length ? 'Concerns unresolved' : lowWarmth ? 'Clarification needed' : unknownWarmth ? 'Not assessed' : considering ? 'Still considering' : 'Explore fit';
+  // Check-ins are optional. Only recorded concerns/positions or missing
+  // business facts shape the questions; a blank rating is not an obstacle.
+  let stopClose = concerns.length > 0 || lowWarmth || considering;
+  let readiness = concerns.length ? 'Concerns unresolved' : lowWarmth ? 'Clarification needed' : considering ? 'Still considering' : 'Explore fit';
   let focus = '';
 
   // Only an explicit position changes the permission to continue. Free text,
@@ -77,6 +96,22 @@
   }
 
   function concernQuestion(concern) {
+   const recorded = response(concern.kind), followUpKey = concern.kind + '_clarification';
+   if (response(followUpKey)) return;
+   const detail = contextText(recorded?.answer || answers[concern.kind]);
+   const followUps = {
+    fit:'Which part still needs adjusting for your business?',
+    lead_quality:'Which of those requirements should we clarify before an enquiry is passed to you?',
+    budget:'What part of the cost or payment terms still needs an answer?',
+    trust:'What evidence would help you evaluate that point?',
+    capacity:'What would need to change to make that workload manageable?',
+    decision:'What information does everyone involved still need?',
+    timing:'What needs to happen before you would want to revisit this?'
+   };
+   if (recorded) {
+    add(followUpKey, (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + followUps[concern.kind], 'Use their recorded answer to clarify the remaining ' + CONCERN_LABELS[concern.kind].toLowerCase() + ' concern. Mark the topic answered only after checking it with them.');
+    return;
+   }
    const prompts = {
     fit:'Which part of this approach fits your business, and which part needs adjusting?',
     lead_quality:work + 'what would make an enquiry worth quoting?',
@@ -86,11 +121,15 @@
     decision:has('decision') ? 'What does everyone involved need in order to evaluate this?' : 'Who else, if anyone, needs to be part of evaluating this?',
     timing:'What needs to be in place before it makes sense to revisit this?'
    };
-   const prompt = prompts[concern.kind];
-   add(concern.kind, prompt.charAt(0).toUpperCase() + prompt.slice(1), CONCERN_LABELS[concern.kind] + ' is unresolved in ' + concern.sections.map(s => STAGE_LABELS[s]).join(', ') + '.');
+   const prompt = detail ? (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + followUps[concern.kind] : prompts[concern.kind];
+   add(concern.kind, prompt.charAt(0).toUpperCase() + prompt.slice(1), CONCERN_LABELS[concern.kind] + ' is unresolved in ' + concern.sections.map(s => STAGE_LABELS[s]).join(', ') + '.' + (concern.notes ? ' Recorded note: ' + contextText(concern.notes) : ''));
   }
   for (const concern of concerns) concernQuestion(concern);
-  if (lowWarmth && !concerns.length) add('warmth_clarification', 'What would you need us to clarify before deciding whether this is a fit?', 'The latest assessed section was rated 1/3. Check understanding before asking for a decision.');
+  if (lowWarmth && !concerns.length) {
+   const recorded = response('warmth_clarification');
+   if (recorded) add('warmth_follow_up', 'You noted “' + contextText(recorded.answer) + '”. What would help clarify that point?', 'Use their earlier answer. A warmth score does not establish agreement.');
+   else add('warmth_clarification', 'What would you need us to clarify before deciding whether this is a fit?', 'The latest assessed section was rated 1/3. Check understanding before asking for a decision.');
+  }
 
   const discovery = [
    ['ideal_jobs','What types of projects would you most like more of?','Choose the work they actually want before tailoring the example.'],
@@ -104,10 +143,11 @@
    ['follow_up','Who handles new enquiries, and how quickly can they respond?','Check the practical follow-up process.'],
    ['decision','Is anyone else involved in deciding who handles your advertising?','Make room for the actual decision process.']
   ];
-  const missing = discovery.filter(([key]) => !has(key));
+  const missing = discovery.filter(([key]) => !has(key) && !resolved(key));
   const essential = missing.filter(([key]) => ['ideal_jobs','goals','capacity','project_value'].includes(key));
+  if (essential.length && !concerns.length && !lowWarmth && !considering) { stopClose = true; readiness = 'Discovery incomplete'; }
   function addDiscovery(items) { for (const [key, prompt, why] of items) add(key, prompt.charAt(0).toUpperCase() + prompt.slice(1), why, key); }
-  function addFit() { if (!has('fit')) add('fit', FIRST_FIT, 'Check whether they see value; do not assume enthusiasm from a warmth rating.', 'fit'); }
+  function addFit() { if (!has('fit') && !resolved('fit') && position !== 'open') add('fit', FIRST_FIT, 'Check whether they see value; do not assume enthusiasm from a warmth rating.', 'fit'); }
   function addConcerns() { if (!has('concerns')) add('concerns', 'Is there anything about this approach that you would like us to clear up?', 'Give them room to raise a concern without suggesting that one must exist.', 'concerns'); }
 
   if (stage === 'opening') {
@@ -121,7 +161,7 @@
   } else if (stage === 'presentation') {
    focus = concerns.length || lowWarmth ? 'Address the open concern before moving through the example.' : essential.length ? 'Confirm the missing business facts before tailoring the example.' : 'Connect the approach to their confirmed work, values and capacity. Keep assumptions explicit.';
    addDiscovery(essential);
-   if (!has('lead_quality')) addDiscovery(discovery.filter(([key]) => key === 'lead_quality'));
+   if (!has('lead_quality') && !resolved('lead_quality')) addDiscovery(discovery.filter(([key]) => key === 'lead_quality'));
    if (!has('follow_up')) addDiscovery(discovery.filter(([key]) => key === 'follow_up'));
    if (!questions.length) add('presentation_check',work ? work + 'does this approach reflect the kind of enquiry you would want?' : 'Does this approach reflect the kind of enquiry you would want?', 'Check that the example matches their actual work without promising results.');
   } else if (stage === 'objections') {
@@ -135,17 +175,25 @@
     addDiscovery(essential);
    } else if (concerns.length || lowWarmth) {
     focus = 'Clarify the unresolved points before asking for a decision.';
-   } else if (unknownWarmth || considering || previous?.warmth === 2) {
+   } else if (considering || previous?.warmth === 2) {
     stopClose = true;
     focus = considering ? 'Give them space to explain what they still need to evaluate.' : 'Check how they see the fit before asking for a next step.';
     addFit(); addConcerns();
     if (!questions.length) add('objections','What would you like us to clarify before you decide?', 'Their readiness is not established; a saved answer is not consent.', 'objections');
    } else {
     focus = 'Ask directly about the next step, then listen to their answer.';
-    if (!has('fit')) { addFit(); readiness = 'Check value first'; stopClose = true; }
+    if (position === 'open') {
+     focus = 'They are open to discussing next steps. Clarify the practical next step without assuming a purchase, payment or booking.';
+     add('next_step_details', 'What would you need to agree on before deciding on a next step?', 'Their explicit position is recorded; do not repeat the value or help question.');
+     readiness = 'Next step to agree'; stopClose = true;
+    } else if (has('next_step')) {
+     focus = 'Their next-step answer is recorded. Use that answer to agree on an appropriate next step without repeating the question or assuming agreement.';
+     readiness = 'Answer recorded'; stopClose = true;
+    } else if (!has('fit') && !resolved('fit')) { addFit(); readiness = 'Check value first'; stopClose = true; }
     else { add('next_step', FINAL_FIT, 'Invite a decision without assuming agreement.', 'next_step'); readiness = 'Ready to ask about the next step'; stopClose = false; }
    }
   }
+  if (concerns.length && !questions.length) focus = 'Their answers are recorded below. Check whether the flagged topics are now clear and mark them answered only if confirmed; do not repeat the recorded questions.';
   return {questions, focus, concerns, stopClose, readiness};
  }
  return Object.freeze({STAGES, stages:STAGES, STAGE_LABELS, CONCERN_LABELS, concernLabels:CONCERN_LABELS, FIRST_FIT, FINAL_FIT, suggest, openConcerns});
