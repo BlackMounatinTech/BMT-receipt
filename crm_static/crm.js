@@ -40,6 +40,16 @@ async function api(path, options = {}) {
   return readAPIResponse(response, options);
 }
 function markCRMStale() { crmRefreshNeeded = true; ++loadTicket; }
+function prospectNotePreview(note) {
+  const lines=(note?.text||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const rationale=lines.find(line=>/^Owner decision \/ rationale:/i.test(line));
+  let text=(rationale?rationale.replace(/^Owner decision \/ rationale:\s*/i,''):lines.find(line=>!/^Phone:\s*/i.test(line))||lines[0]||'').split(/\s+[—–-]\s+/)[0].trim();
+  text=text.replace(/^call\s+back\b/i,'Callback');
+  if(!text)return '';
+  text=text[0].toUpperCase()+text.slice(1);
+  if(text.length>110)return text.slice(0,110).replace(/\s+\S*$/,'').trimEnd()+'…';
+  return /[.!?…]$/.test(text)?text:text+'.';
+}
 function applySavedLead(lead) {
   if(!lead)return;
   ++loadTicket;
@@ -147,19 +157,15 @@ function render() {
     if (due(lead)) right.append(el('span','due',lead.follow_up === today() ? 'Follow up today' : 'Follow-up overdue'));
     if (pipeline==='followups')right.append(el('span','followup-date',lead.follow_up?new Date(lead.follow_up+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'No date set'));
     right.append(el('span','badge' + (lead.status === 'Call booked' ? ' booked' : lead.status === 'Won' ? ' won' : ''),lead.is_test?'Test · excluded from totals':pipeline==='outreach'?(lead.contact_method||'Platform not recorded'):pipeline==='prospects'&&lead.status==='Follow-up'?'Follow-up needed':lead.status),el('span','chevron','›'));
-    row.append(left,right); row.onclick = () => pipeline==='customers' ? window.BMTCustomerProfile.open(lead.id) : openLead(lead);
+    if(pipeline==='prospects'&&!closed(lead)&&lead.latest_note)row.append(left,el('div','contact-trail prospect-note-preview',prospectNotePreview(lead.latest_note)),right);
+    else row.append(left,right);
+    row.onclick = () => pipeline==='customers' ? window.BMTCustomerProfile.open(lead.id) : openLead(lead);
     if(pipeline==='prospects'&&!closed(lead)) {
-      const card=el('article','prospect-card');card.dataset.leadId=String(lead.id);row.className+=' prospect-open';card.append(row);
-      const note=el('section','prospect-latest-note');note.setAttribute('aria-label','Latest saved note');
-      note.append(el('strong','prospect-note-label','Latest saved note'));
-      if(lead.latest_note) {
-        note.append(el('div','prospect-note-meta',[lead.latest_note.author,activityLabel(lead.latest_note.created_at)].filter(Boolean).join(' · ')),el('p','prospect-note-text',lead.latest_note.text));
-      } else note.append(el('p','prospect-note-empty','No saved updates yet. Open the profile to add one.'));
-      card.append(note);
+      const card=el('article','prospect-card');card.dataset.leadId=String(lead.id);row.className+=' prospect-open'+(lead.latest_note?' has-note-preview':'');card.append(row);
       const actions=el('div','prospect-next-actions');
       if(!lead.is_test&&(lead.follow_up||lead.status==='Follow-up')) {
         const done=el('button','prospect-followup-done',followupPending.has(lead.id)?'Saving…':'Followed up today');done.type='button';done.disabled=followupPending.has(lead.id)||followupRefreshRequired.has(lead.id);done.onclick=()=>completeProspectFollowup(lead);actions.append(done);
-      } else if(lead.follow_up_completed_at)actions.append(el('span','prospect-followup-completed','Follow-up completed · '+activityLabel(lead.follow_up_completed_at)));
+      }
       if(followupErrors.has(lead.id)){const error=el('p','prospect-followup-error',followupErrors.get(lead.id));error.setAttribute('role','alert');actions.append(error);}
       if(followupRefreshRequired.has(lead.id)){const refresh=el('button','','Refresh prospect');refresh.type='button';refresh.disabled=followupPending.has(lead.id);refresh.onclick=()=>refreshProspect(lead.id);actions.append(refresh);}
       if(actions.children.length)card.append(actions);
