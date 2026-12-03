@@ -241,7 +241,7 @@ form.onsubmit = async event => {
   delete data.last_contacted_date;
   if (!data.phone.trim() && !data.email.trim() && !data.instagram.trim()) { $('#form-error').textContent = 'Add a phone number, email or Instagram profile.'; $('#form-error').hidden = false; return; }
   const changingMeeting = editing?.call_start_utc && data.status === 'Call booked' && ['call_date','call_time','call_zone'].some(name => data[name] !== editing[name]);
-  busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = changingMeeting ? 'Updating meeting…' : 'Saving…';
+  busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = changingMeeting ? 'Saving appointment…' : 'Saving…';
   try {
     if (editing) { data.revision = editing.revision; data.author = $('#person').value; }
     const savedId = editing?.id;

@@ -224,7 +224,7 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         if (status != previous['status'] and status not in ('Won','Lost')) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
             raise ValueError('Use Edit email / resend confirmation to correct the recipient. Keep the connected meeting link and booking status unchanged.')
         if schedule_changed and _connected_reschedule != booking['id']:
-            raise ValueError('Save appointment in the CRM Calendar to update the connected Zoom and Google Calendar meeting.')
+            raise ValueError('Save appointment in the CRM Calendar to update its date and time while keeping the same Zoom link.')
     instagram = previous['instagram'] if instagram is None else instagram_url(instagram)
     stage = previous['stage'] if stage is None else stage
     if status in ('Call booked', 'Won'):
