@@ -114,7 +114,7 @@
    }
    const prompts = {
     fit:'Which part of this approach fits your business, and which part needs adjusting?',
-    lead_quality:work + 'what would make an enquiry worth quoting?',
+    lead_quality:"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",
     budget:has('budget') ? 'What still needs to be clarified about the cost or payment terms?' : 'What would you need to understand about the management fee and ad spend before deciding whether the cost fits?',
     trust:'What would you like to verify about how we run and report on the advertising?',
     capacity:work + (has('capacity') ? 'what would make the additional workload manageable within the capacity you described?' : 'how much additional work could your team realistically handle each month?'),
@@ -139,7 +139,7 @@
    ['service_area','Which areas should enquiries come from, and how far will your team travel?','Ground targeting in the places they actually serve.'],
    ['current_leads',"How do most new customers hear about you?\nFor example: word of mouth, Google, Facebook, or paid ads.\n\nWhich one brings you more of the types of projects you want?",'Understand what is already working.'],
    ['ad_history','What advertising have you tried, and what results did you see?','Build on their experience without assuming previous advertising failed.'],
-   ['lead_quality',work + 'what would you need to know before deciding an enquiry is worth quoting?','Define a useful enquiry in their terms.'],
+   ['lead_quality',"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",'Define a useful enquiry in their terms.'],
    ['follow_up','Who handles new enquiries, and how quickly can they respond?','Check the practical follow-up process.'],
    ['decision','Is anyone else involved in deciding who handles your advertising?','Make room for the actual decision process.']
   ];

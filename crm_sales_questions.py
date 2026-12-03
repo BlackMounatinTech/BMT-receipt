@@ -8,7 +8,7 @@ COMMON=[
  ('service_area','Which cities or areas should we target, and how far will you travel?'),
  ('current_leads',"How do most new customers hear about you?\nFor example: word of mouth, Google, Facebook, or paid ads.\n\nWhich one brings you more of the types of projects you want?"),
  ('ad_history','What advertising have you tried, what did you spend, and what results did you get?'),
- ('lead_quality','Before you go out to quote, do you need the customer to be in your service area, want one of those projects and have a realistic budget? Is there anything else you need to know?'),
+ ('lead_quality',"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?"),
  ('follow_up','Who answers enquiries, how quickly can they respond, and who quotes the work?'),
  ('materials','Do you have completed-project photos, before-and-afters, videos, and customer reviews we can use?'),
  ('decision','Is anyone else involved in deciding who handles your advertising?')]
