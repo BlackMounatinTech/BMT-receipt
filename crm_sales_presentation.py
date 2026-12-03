@@ -21,7 +21,12 @@ PROJECT_SLIDES=(
  dict(name='Tiered retaining wall and patio',before='bmdw-tiered-before.jpg',after='bmdw-tiered-after.jpg',before_label='BEFORE / EXCAVATION',source='https://blackmountaindirtworks.net/project-tiered-retaining-wall.html'),
 )
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
-WEB_ASSETS={p[k] for p in PROJECT_SLIDES for k in ('before','after')}|{
+INSTITUTE_PHOTOS=(
+ dict(file='bmdw-institute-block-lift.jpg',caption='Moving concrete retaining blocks',width=1600,height=1200),
+ dict(file='bmdw-institute-trench-work.jpg',caption='Trenching and wall preparation',width=1600,height=2133),
+ dict(file='bmdw-institute-wall-progress.jpg',caption='Retaining wall installation',width=1600,height=1200),
+)
+WEB_ASSETS={p[k] for p in PROJECT_SLIDES for k in ('before','after')}|{p['file'] for p in INSTITUTE_PHOTOS}|{
  'bmt-logo-mountains.png','bmdw-messenger-creative.png','bmdw-spring-ad-preview.png','bmdw-actual-ad.png',
  'bmdw-institute-before.mp4','bmdw-institute-after.mp4',
 }
@@ -44,7 +49,7 @@ def web_presentation(lead_id=None):
    'before_url':'/sales-presentation/assets/'+p['before'],
    'after_url':'/sales-presentation/assets/'+p['after'],
    'description':p.get('description','From excavation to a completed retaining wall and patio, shown side by side.')}
-  if i==0:project.update(before_video='/sales-presentation/assets/bmdw-institute-before.mp4',after_video='/sales-presentation/assets/bmdw-institute-after.mp4')
+  if i==0:project['gallery']=[{**p,'url':'/sales-presentation/assets/'+p['file']} for p in INSTITUTE_PHOTOS]
   projects.append(project)
  annual=[row for row in PROOF['annual'] if row['year'] in (2025,2026)]
  total=sum((Decimal(row['total']) for row in annual),Decimal(0))
