@@ -45,8 +45,8 @@ class CloseTests(unittest.TestCase):
   self.assertEqual(store.list_leads()[0]['status'],'Won');self.assertEqual(store.list_leads()[0]['call_start_utc'],'2030-01-01T15:00:00+00:00')
   provider=Provider();booked=close.book(self.id,{'revision':close.read(self.id)['revision']},provider=provider);self.assertEqual(booked['meeting']['state'],'complete')
   close.book(self.id,{'revision':close.read(self.id)['revision']},provider=provider);self.assertEqual(provider.zooms,1);self.assertEqual(provider.calendars,1)
-  with self.assertRaises(ValueError):close.preview(self.id,'package')
-  self.upload('Receipt');download=self.client.get(f'/api/leads/{self.id}/sales-close/document/Receipt');self.assertEqual(download.status_code,200);self.assertEqual(download.mimetype,'application/pdf');p=close.preview(self.id,'package');self.assertEqual(len(p['attachments']),2);self.assertIn('20 minutes',p['body']);self.assertIn('complete and sign',p['body'])
+  self.assertEqual({d['kind'] for d in close.preview(self.id,'package')['attachments']},{'Contract','Receipt'})
+  download=self.client.get(f'/api/leads/{self.id}/sales-close/document/Receipt');self.assertEqual(download.status_code,200);self.assertEqual(download.mimetype,'application/pdf');p=close.preview(self.id,'package');self.assertEqual(len(p['attachments']),2);self.assertIn('20 minutes',p['body']);self.assertIn('signature and signing date',p['body'])
   close.send(self.id,'package',{'digest':p['digest']},sender=sender);self.assertEqual(len(sent),2);self.assertEqual(len(sent[1][3]),2)
   self.assertEqual(len(crm_customers.read(self.id)['documents']),2)
   self.assertEqual(close.appointments()[0]['duration_minutes'],20)
@@ -87,10 +87,28 @@ class CloseTests(unittest.TestCase):
   self.assertEqual(fields['client_signed_date']['/V'],'')
   self.assertEqual(fields['client_legal_name']['/V'],'')
   with self.assertRaises(ValueError):self.upload('Receipt')
-  close.confirm_payment(self.id,{'revision':r['revision'],'payment_received':True});self.upload('Receipt')
+  close.confirm_payment(self.id,{'revision':r['revision'],'payment_received':True})
   close.book(self.id,{'revision':close.read(self.id)['revision']},provider=Provider())
   p=close.preview(self.id,'package');self.assertEqual({d['kind'] for d in p['attachments']},{'Contract','Receipt'})
   self.assertEqual(len(crm_customers.read(self.id)['documents']),2)
+
+ def test_automatic_receipt_amount_identity_and_idempotence(self):
+  from pypdf import PdfReader
+  for plan,amount in [('50% deposit','1,500.00'),('Full upfront','3,000.00')]:
+   with self.subTest(plan=plan):
+    lid=store.add_lead('Receipt company '+plan,contact='Alex',email='alex@example.com')
+    with store.connect() as con:con.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00',call_zone='Arizona' WHERE id=?",(lid,))
+    r=close.save(lid,{'revision':0,'data':{'email':'alex@example.com','payment_plan':plan,'payment_reference':'pi_verified_'+str(lid)}})
+    with self.assertRaises(LookupError):close.document(lid,'Receipt')
+    paid=close.confirm_payment(lid,{'revision':r['revision'],'payment_received':True})
+    receipt=close.document(lid,'Receipt');text=' '.join(page.extract_text() for page in PdfReader(io.BytesIO(receipt['body'])).pages)
+    self.assertIn('$'+amount+' USD',text);self.assertIn('Receipt company '+plan,text);self.assertIn('pi_verified_'+str(lid),text);self.assertIn('BMT-issued payment receipt',text);self.assertIn('Meta ad spend is paid separately',text)
+    if plan=='50% deposit':self.assertIn('due after six qualified leads',text)
+    else:self.assertIn('$0.00 USD',text)
+    close.confirm_payment(lid,{'revision':paid['revision'],'payment_received':True})
+    self.assertEqual(close.document(lid,'Receipt')['body'],receipt['body'])
+    with self.assertRaises(ValueError):close.save(lid,{'revision':paid['revision'],'data':{'payment_reference':'different_payment'}})
+    self.assertEqual(len(crm_customers.read(lid)['documents']),2)
 
  def test_signature_date_uses_original_sales_meeting_in_prospect_timezone(self):
   from crm_sales_contract import meeting_day

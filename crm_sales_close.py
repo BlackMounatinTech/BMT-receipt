@@ -95,6 +95,7 @@ def save(lid,p):
   if rev!=p['revision']:raise store.Conflict('Close details changed elsewhere. Reload before saving.')
   old=json.loads(r['data']) if r else {}
   if old.get('payment_confirmed') and data.get('payment_plan',old.get('payment_plan'))!=old.get('payment_plan'):raise ValueError('Payment was confirmed for the saved plan. Keep that payment option.')
+  if old.get('payment_confirmed') and data.get('payment_reference',old.get('payment_reference'))!=old.get('payment_reference'):raise ValueError('Keep the Stripe reference for the confirmed payment.')
   old.update({k:v.strip() for k,v in data.items()})
   con.execute('INSERT OR REPLACE INTO crm_sales_close VALUES(?,?,?,?)',(lid,json.dumps(old),rev+1,store.now()))
  return read(lid)
@@ -132,6 +133,13 @@ def document(lid,kind):
   return doc
 
 
+def ensure_payment_receipt(con,lead,data):
+ if con.execute("SELECT 1 FROM crm_sales_documents WHERE lead_id=? AND kind='Receipt'",(lead['id'],)).fetchone():return
+ from crm_sales_receipt import build
+ receipt=build(lead,data)
+ con.execute('INSERT INTO crm_sales_documents VALUES(?,?,?,?,?)',(lead['id'],'Receipt',receipt['filename'],receipt['body'],data['payment_confirmed']))
+
+
 def confirm_payment(lid,p):
  import crm_customers
  if not isinstance(p,dict) or p.get('payment_received') is not True:raise ValueError('Check the payment in Stripe, then confirm it here.')
@@ -142,7 +150,8 @@ def confirm_payment(lid,p):
   r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   if not r or r['revision']!=p['revision']:raise store.Conflict('Save or reload the close details first.')
   data=json.loads(r['data'])
-  if data.get('payment_confirmed'):return read_after_commit(con,lid)
+  if data.get('payment_confirmed'):
+   ensure_payment_receipt(con,l,data);sync_documents(con,lid);return read_after_commit(con,lid)
   if data.get('payment_plan') not in PAYMENT_LINKS or not data.get('payment_reference'):raise ValueError('Save the payment option and Stripe payment reference first.')
   # Customer promotion and payment confirmation share one transaction.
   old=con.execute('SELECT * FROM crm_customer_profiles WHERE lead_id=?',(lid,)).fetchone();profile=json.loads(old['data']) if old else {}
@@ -153,8 +162,9 @@ def confirm_payment(lid,p):
   con.execute('INSERT OR REPLACE INTO crm_customer_profiles VALUES(?,?,?,?)',(lid,json.dumps(profile),(old['revision'] if old else 0)+1,stamp))
   con.execute("UPDATE crm_leads SET status='Won',email=?,updated_at=?,revision=revision+1 WHERE id=?",(data.get('email',l['email']),stamp,lid))
   con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lid,'Michael','Payment confirmed by operator in Stripe: '+data['payment_plan']+'. Customer created. Contract status: '+profile['contract_status']+'.',stamp))
-  sync_documents(con,lid)
   data['payment_confirmed']=stamp
+  ensure_payment_receipt(con,l,data)
+  sync_documents(con,lid)
   con.execute('UPDATE crm_sales_close SET data=?,revision=revision+1,updated_at=? WHERE lead_id=?',(json.dumps(data),stamp,lid))
  return read(lid)
 
@@ -169,7 +179,7 @@ def preview(lid,kind,*,include_documents=False):
   if not current['is_test']:raise ValueError('Choose the Sales Call test prospect.')
   with store.connect() as con:doc=next(x for x in documents(con,lid) if x['kind']=='Contract')
   subject='TEST — BMT contract and onboarding email'
-  body='Hey Michael,\n\nThis is a Sales Call test email. No payment has been received and no meeting has been booked.\n\nThe attached agreement includes your typed BMT e-signature and the test meeting date. The client fields, client signature, and client date remain blank.\n\nIn a real close, this package also includes the actual Stripe receipt and the agreed onboarding date, time, and Zoom link. The receipt is added after payment.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
+  body='Hey Michael,\n\nThis is a Sales Call test email. No payment has been received and no meeting has been booked.\n\nThe attached agreement includes your typed BMT e-signature and the test meeting date. The client fields, client signature, and client date remain blank.\n\nIn a real close, this package also includes a BMT payment receipt and the agreed onboarding date, time, and Zoom link. The receipt is created automatically after payment confirmation.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
   digest=hashlib.sha256((to+subject+body).encode()+doc['body']).hexdigest()
   result=dict(to=SENDER,sender=SENDER,subject=subject,body=body,attachments=[{'kind':'Contract','filename':doc['filename']}],digest=digest)
   if include_documents:result['_documents']=[doc]
@@ -185,14 +195,14 @@ def preview(lid,kind,*,include_documents=False):
   meeting=current['meeting']
   if not meeting or meeting['state']!='complete':raise ValueError('Book the onboarding call before sending the package.')
   with store.connect() as con:docs=documents(con,lid)
-  if {x['kind'] for x in docs}!={'Contract','Receipt'}:raise ValueError('Attach the contract and actual payment receipt as PDFs first.')
+  if {x['kind'] for x in docs}!={'Contract','Receipt'}:raise ValueError('The contract and confirmed-payment receipt must be available before sending the package.')
   when=datetime.fromisoformat(meeting['start']).astimezone(ZoneInfo(meeting['timezone']))
   stamp=when.strftime('%A, %B %-d, %Y at %-I:%M %p')+' ('+meeting['zone']+' time)'
   subject='Your BMT receipt, contract and onboarding call'
   signature_request=('Your signed agreement is attached for your records.' if any(x.get('signed') for x in docs) else
    'Our agreement is recorded as signed. The attached agreement is for reference.' if current['contract_status']=='Signed' else
-   'Please complete and sign the agreement, then reply to this email with the signed copy.')
-  body=f'Hey {name},\n\nThank you for your business. We received your ${amount:,} USD payment for {current["company"]}. Your payment receipt and advertising agreement are attached.\n\n{signature_request}\n\nOur onboarding call is on {stamp}.\nLength: 20 minutes.\n\nAt the time of our meeting, click this Zoom link to join:\n{meeting["zoom_url"]}\n\nWe will connect your accounts, confirm the projects and areas to advertise, and collect what we need to create and launch your ads.\n\nTo prepare, be on your computer, logged into Meta Business Suite, with access to your Facebook Page, Instagram account, ad account and verification device. Have your best project photos and videos ready. You will log in yourself and grant access during the call.\n\nPlease reply “confirm” so we know you received this. If you need to change the time, reply to this email.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
+   'Please complete the client details at the top of the agreement, add your signature and signing date, then reply to this email with the signed copy. Our BMT signature is already included.')
+  body=f'Hey {name},\n\nThank you for your business. We received your ${amount:,} USD payment for {current["company"]}. Your BMT payment receipt and advertising agreement are attached.\n\n{signature_request}\n\nOur onboarding call is on {stamp}.\nLength: 20 minutes.\n\nAt the time of our meeting, click this Zoom link to join:\n{meeting["zoom_url"]}\n\nWe will connect your accounts, confirm the projects and areas to advertise, and collect what we need to create and launch your ads.\n\nTo prepare, be on your computer, logged into Meta Business Suite, with access to your Facebook Page, Instagram account, ad account and verification device. Have your best project photos and videos ready. You will log in yourself and grant access during the call.\n\nPlease reply “confirm” so we know you received this. If you need to change the time, reply to this email.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
  signature=json.dumps([to,subject,body,[(x['kind'],x['filename'],hashlib.sha256(x['body']).hexdigest()) for x in docs]],sort_keys=True)
  digest=hashlib.sha256(signature.encode()).hexdigest()
  result=dict(to=to,sender=SENDER,subject=subject,body=body,attachments=[{'kind':x['kind'],'filename':x['filename']} for x in docs],digest=digest)
