@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=prospect-tiers-20261203">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=manual-prospect-choice-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
 <link rel="stylesheet" href="/crm-assets/vision.css?v=business-math-20261202">
@@ -62,7 +62,7 @@
 <dialog id="import-dialog" aria-labelledby="import-title"><div class="dialog-heading"><h2 id="import-title">Upload lead sheet</h2><button id="close-import" class="close" aria-label="Close import">×</button></div><form id="import-form"><label>List name<input name="name" required maxlength="200" placeholder="Monday calling list"></label><label>Lead sheet<input name="file" type="file" accept=".csv,.xlsx" required></label><p class="booking-hint">Company and Phone number are required. Optional: Contact, Email, Location, Notes, Website, Time zone. XLSX uses the first tab. Existing contacts are reused; won, lost and booked leads are excluded.</p><p id="import-preview" role="status"></p><p id="import-error" role="alert" hidden></p><button id="import-submit" class="primary" type="submit">Preview import</button></form></dialog>
 <dialog id="connections-dialog" aria-labelledby="connections-title"><div class="dialog-heading"><h2 id="connections-title">Meeting connections</h2><button id="close-connections" class="close" aria-label="Close connections">×</button></div><div id="connections-status"></div><p class="booking-hint">The account owner connects Zoom, Google Calendar and the sending email on the server. Add each closer as a meeting host. No account passwords belong in a lead sheet.</p></dialog>
 <main id="leads-page">
- <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="prospects-purpose" class="booking-hint">Only companies that have explicitly said they are interested. Their follow-up dates and next steps stay here. Tier 1 is close to booking; Tier 2 needs nurturing.</p><p id="summary">Loading your leads…</p><p id="outreach-total" class="booking-hint" hidden><strong id="outreach-total-count">—</strong> total outreach leads contacted · all platforms, including old outreach</p></div><button id="add" class="primary">+ Add lead</button></div>
+ <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="prospects-purpose" class="booking-hint">Companies that expressed interest, plus strong fits you deliberately chose with a reason saved in their notes. Follow-up dates and next steps stay here. Tier 1 is close to booking; Tier 2 needs nurturing.</p><p id="summary">Loading your leads…</p><p id="outreach-total" class="booking-hint" hidden><strong id="outreach-total-count">—</strong> total outreach leads contacted · all platforms, including old outreach</p></div><button id="add" class="primary">+ Add lead</button></div>
  <details id="outreach-playbook" class="outreach-playbook" hidden>
   <summary>Outreach Playbook</summary>
   <div class="outreach-playbook-body">
@@ -485,7 +485,7 @@ Black Mountain Technologies
   <div class="pair"><label>Contact method<select name="contact_method"><option value="">Not recorded</option><option>Instagram DM</option><option>Facebook DM</option><option>Skool DM</option><option>Phone</option><option>Email</option><option>Website form</option><option>Instagram</option><option>Website contact form</option></select></label><label>Sent from<input name="contact_account" maxlength="200" placeholder="Account or phone used"></label></div>
   <p id="contact-date" class="booking-hint" hidden></p>
   <label>Last contacted on<input name="last_contacted_date" type="date"><small>Leave blank if the date is unknown.</small></label>
-  <p class="booking-hint">Use Active prospects only when the company has explicitly said they are interested. Set their follow-up date here; they stay in Active prospects and leave the Follow-ups queue. Mark Won to move a client into Customers.</p>
+  <p class="booking-hint">Use Active prospects for expressed interest or a deliberate manual choice with your reason in the notes. Set their follow-up date here; they leave the Follow-ups queue. Mark Won to move a client into Customers.</p>
   <label>Email<input name="email" type="email" maxlength="250" placeholder="Email address" autocomplete="email"></label>
   <p id="outreach-research-guide" class="booking-hint" hidden>Record verified owner name and source (or use company name), Google review count and rating, research date, advertising observations and evidence links. Add the company’s email and phone above. Only mark contacted after verifying the email was sent.</p>
   <label>Notes<textarea name="need" maxlength="10000" rows="3" placeholder="What did you discuss? What do they need?"></textarea></label>
@@ -505,8 +505,8 @@ Black Mountain Technologies
 <dialog id="hours-editor" aria-labelledby="hours-title"><div class="dialog-heading"><h2 id="hours-title">Company hours</h2><button id="hours-close" type="button" class="close" aria-label="Close company hours">×</button></div><p id="hours-company"></p><form id="hours-form"><label>Company time zone<select id="hours-zone" required></select></label><p class="booking-hint">Use the company’s local hours. Enter 7 AM–5 PM or 07:00–17:00. Separate split opening periods with a comma. Leave days unverified when the source does not publish them.</p><div id="hours-days"></div><label>Source description<input id="hours-source" maxlength="130" required placeholder="Official company contact page"></label><label>Source link<input id="hours-source-url" type="url" maxlength="2000" required placeholder="https://company.com/contact"></label><label class="sale-check"><input id="hours-checked" type="checkbox" required> I checked this source and these hours.</label><p id="hours-state" class="booking-hint" role="status"></p><p id="hours-error" role="alert"></p><button type="submit" class="primary">Save hours</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=reliability-1"></script>
 <script src="/crm-assets/outreach_table.js?v=reliability-1"></script>
-<script src="/crm-assets/crm.js?v=separate-prospect-followups-20261203"></script>
-<script src="/crm-assets/followups.js?v=separate-prospect-followups-20261203"></script>
+<script src="/crm-assets/crm.js?v=manual-prospect-choice-20261203"></script>
+<script src="/crm-assets/followups.js?v=manual-prospect-choice-20261203"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/research.js?v=reliability-1"></script>

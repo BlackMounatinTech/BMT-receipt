@@ -194,7 +194,7 @@ async function openLead(lead = null) {
   if(ticket!==editorTicket)return;
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
-  for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : '');
+  for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : pipeline === 'followups' ? 'Cold' : 'Prospect') : name === 'status' ? 'New' : '');
   field('prospect_tier').value = String(tierOf(lead||{}));
   const newEmailOutreach=!lead && pipeline==='outreach';
   for(const option of field('stage').options)option.disabled=(lead?.stage==='Outreach'||newEmailOutreach)&&option.value!=='Outreach';

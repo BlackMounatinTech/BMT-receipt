@@ -41,10 +41,17 @@ def rows():
 def update(lead_id,p):
     if not isinstance(p,dict) or type(p.get('revision')) is not int:raise ValueError('Refresh the prospect before saving.')
     action=p.get('action')
-    if action not in ('save','No answer','Follow up','Not interested','remove','restore','nurture'):raise ValueError('Choose a follow-up action.')
+    if action not in ('save','No answer','Follow up','Not interested','remove','restore','nurture','promote'):raise ValueError('Choose a follow-up action.')
     text=p.get('notes','');day=p.get('follow_up') or None
     if not isinstance(text,str) or len(text)>10000:raise ValueError('Keep notes under 10,000 characters.')
     if day:date.fromisoformat(day)
+    if action=='promote':
+        reason=p.get('reason','')
+        if not isinstance(reason,str) or not reason.strip() or len(reason)>4000:
+            raise ValueError('Add your reason for moving this company to Active prospects, under 4,000 characters.')
+        tier=p.get('prospect_tier',2)
+        if isinstance(tier,str) and tier in ('1','2'):tier=int(tier)
+        tier=store.valid_prospect_tier(tier)
     with store.connect() as con:
         schema(con);con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
@@ -60,6 +67,7 @@ def update(lead_id,p):
             con.execute('DELETE FROM crm_followup_removals WHERE lead_id=?',(lead_id,))
         else:
             if not eligible(lead):raise ValueError('Choose an active callback prospect. Outreach conversations stay in Outreach until handed to Calling.')
+            if action=='promote' and lead['stage']!='Cold':raise ValueError('Choose a company in Follow-ups to move to Active prospects.')
             if action=='remove' and lead['stage']=='Prospect':action='nurture'
             from crm_booking import schema as booking_schema,ensure_schedule_ready,correction_schema
             booking_schema(con)
@@ -71,9 +79,14 @@ def update(lead_id,p):
             if action=='nurture' and lead['stage']!='Prospect':raise ValueError('Choose an active prospect to move to Tier 2.')
             n=con.execute('SELECT * FROM crm_call_notes WHERE lead_id=?',(lead_id,)).fetchone()
             version=n['version'] if n else 0
-            if p.get('note_version')!=version:raise store.Conflict('Call notes changed elsewhere. Refresh before saving.')
+            if type(p.get('note_version')) is not int or p.get('note_version')!=version:raise store.Conflict('Call notes changed elsewhere. Refresh before saving.')
             con.execute('INSERT OR REPLACE INTO crm_call_notes VALUES(?,?,?,?)',(lead_id,text,version+1,stamp))
-            if action=='nurture':
+            if action=='promote':
+                next_day=day if 'follow_up' in p else lead['follow_up']
+                con.execute("UPDATE crm_leads SET stage='Prospect',prospect_tier=?,follow_up=?,revision=revision+1,updated_at=? WHERE id=?",(tier,next_day,stamp,lead_id))
+                note=f'Manually moved from Follow-ups to Active prospects — Tier {tier} by Michael.\nOwner decision / rationale: '+reason.strip()
+                con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,stamp))
+            elif action=='nurture':
                 con.execute("UPDATE crm_leads SET prospect_tier=2,status='Contacted',follow_up=NULL,revision=revision+1,updated_at=? WHERE id=?",(stamp,lead_id))
                 con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael','Moved to Tier 2 for ongoing nurturing in Active prospects. Contact and meeting history retained.',stamp))
             elif action=='remove':

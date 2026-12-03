@@ -77,3 +77,57 @@ class FollowupTests(unittest.TestCase):
    self.assertFalse(fu.rows())
  def test_not_interested_leaves_callback_queue(self):
   self.assertEqual(self.action('Not interested').status_code,200);self.assertFalse(fu.rows())
+ def test_manual_promotion_saves_rationale_and_drafts_without_recording_a_call(self):
+  self.assertEqual(self.action('Follow up').status_code,200)
+  before=self.saved_lead();counts=crm_calling.call_counts()
+  with store.connect() as con:events=[dict(row) for row in con.execute('SELECT * FROM crm_call_events WHERE lead_id=?',(self.id,))]
+  reason='Strong fit: two crews, project capacity and a clear need for better advertising.'
+  response=self.action('promote',reason=reason,prospect_tier=1,notes='Owner asked for a Monday call. No interest expressed yet.',follow_up='2030-01-07')
+  self.assertEqual(response.status_code,200,response.get_json())
+  after=self.saved_lead()
+  self.assertEqual((after['stage'],after['prospect_tier'],after['status'],after['follow_up']),('Prospect',1,before['status'],'2030-01-07'))
+  self.assertEqual(response.json['revision'],before['revision']+1);self.assertEqual(after['revision'],response.json['revision'])
+  for field in ('phone','email','contact_method','last_contacted_at','meeting_followup_reason'):
+   self.assertEqual(after[field],before[field],field)
+  self.assertEqual(after['note_version'],before['note_version']+1);self.assertEqual(crm_calling.call_counts(),counts)
+  with store.connect() as con:
+   self.assertEqual([dict(row) for row in con.execute('SELECT * FROM crm_call_events WHERE lead_id=?',(self.id,))],events)
+   self.assertEqual(con.execute('SELECT text FROM crm_call_notes WHERE lead_id=?',(self.id,)).fetchone()['text'],'Owner asked for a Monday call. No interest expressed yet.')
+  note=self.client.get(f'/api/leads/{self.id}/notes').json['notes'][0]
+  self.assertEqual(note['author'],'Michael');self.assertIn(reason,note['text']);self.assertIn('Tier 1',note['text']);self.assertIn('Manually moved',note['text'])
+  self.assertFalse(any(row['id']==self.id for row in self.client.get('/api/followups').json['leads']))
+ def test_manual_promotion_defaults_to_tier_two_and_retains_status_and_omitted_date(self):
+  for status in ('New','Contacted','Follow-up'):
+   with self.subTest(status=status):
+    with store.connect() as con:con.execute("UPDATE crm_leads SET stage='Cold',status=?,prospect_tier=1 WHERE id=?",(status,self.id))
+    before=self.saved_lead()
+    response=self.client.post(f'/api/followups/{self.id}',json=dict(action='promote',revision=before['revision'],note_version=before['note_version'],notes='Fit reviewed by Michael',reason='Michael selected this high-fit company.'),headers=self.headers)
+    self.assertEqual(response.status_code,200,response.get_json())
+    after=self.saved_lead()
+    self.assertEqual((after['stage'],after['status'],after['prospect_tier'],after['follow_up']),('Prospect',status,2,before['follow_up']))
+    self.assertEqual(crm_calling.call_counts()['total'],0)
+ def test_manual_promotion_requires_reason_and_valid_tier_without_partial_saves(self):
+  before=self.saved_lead();notes=store.notes_for(self.id)
+  for changes in ({'reason':''},{'reason':'   '},{'reason':None},{'reason':42},{'reason':'x'*4001},{'prospect_tier':0},{'prospect_tier':3},{'prospect_tier':True},{'prospect_tier':None},{'prospect_tier':'hot'}):
+   with self.subTest(changes=changes):
+    payload=dict(reason='High-fit company selected by Michael.',notes='Unsaved draft',follow_up='2030-01-08');payload.update(changes)
+    response=self.action('promote',**payload)
+    self.assertEqual(response.status_code,400,response.get_json())
+    self.assertEqual(self.saved_lead(),before);self.assertEqual(store.notes_for(self.id),notes)
+  self.assertEqual(crm_calling.call_counts()['total'],0)
+ def test_manual_promotion_obeys_revision_and_note_conflicts(self):
+  before=self.saved_lead()
+  for changes in ({'revision':999},{'note_version':999},{'note_version':False},{'note_version':'0'}):
+   response=self.action('promote',reason='High-fit company selected by Michael.',**changes)
+   self.assertEqual(response.status_code,409,response.get_json());self.assertEqual(self.saved_lead(),before)
+  self.assertEqual(store.notes_for(self.id),[])
+ def test_manual_promotion_rejects_contacts_outside_the_callback_queue(self):
+  for stage,status,is_test,day in [('Prospect','Follow-up',0,'2030-01-02'),('Outreach','Follow-up',0,'2030-01-02'),('Archived','Follow-up',0,'2030-01-02'),('Cold','Call booked',0,'2030-01-02'),('Cold','Won',0,'2030-01-02'),('Cold','Lost',0,'2030-01-02'),('Cold','New',0,None),('Cold','Follow-up',1,'2030-01-02')]:
+   with self.subTest(stage=stage,status=status,is_test=is_test):
+    with store.connect() as con:
+     con.execute('UPDATE crm_leads SET stage=?,status=?,is_test=?,follow_up=? WHERE id=?',(stage,status,is_test,day,self.id))
+     before=dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(self.id,)).fetchone())
+    response=self.client.post(f'/api/followups/{self.id}',json=dict(action='promote',revision=before['revision'],note_version=0,notes='Draft',follow_up=day,reason='High-fit company selected by Michael.'),headers=self.headers)
+    self.assertEqual(response.status_code,400,response.get_json())
+    with store.connect() as con:self.assertEqual(dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(self.id,)).fetchone()),before)
+    self.assertEqual(store.notes_for(self.id),[])
