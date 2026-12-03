@@ -43,10 +43,11 @@
       "url": "https://blackmountaindirtworks.net/#most-recent-job",
       "value_basis": "Owner confirmed this wording and Meta-ad origin in the December 2, 2026 slideshow revision request.",
       "value_description": "Multi-five-figure job",
-      "before": "bmdw-backyard-before-wide.jpg",
-      "after": "bmdw-backyard-after-wide.jpg",
-      "before_sha256": "a4c89151dd0e1b98e414156675758c5d37a5827a24abf12278a7f128f96e1fd5",
-      "after_sha256": "397abe3de522abe6179726027cd09b856512966f7e69c2fc3cfe57ed514c45a1"
+      "before": "bmdw-backyard-before-patio.jpg",
+      "after": "bmdw-backyard-after-patio.jpg",
+      "before_sha256": "0ae62d8e4e86d3457ef52489d7ca3c3693a0e7c990af4b6f0a4d42e1cd241168",
+      "after_sha256": "7ffeb1fa1a0d0b49caefc7d70e024c1cf5c51e5901c38fa30b6b640ed06d510b",
+      "view": "Reverse view toward the house and concrete patio, selected December 3, 2026"
     },
     {
       "name": "Tiered retaining wall and patio",
@@ -64,14 +65,15 @@
       "url": "https://blackmountaindirtworks.net/project-institute.html",
       "value_basis": "Owner confirmed this wording and Meta-ad origin in the December 2, 2026 slideshow revision request.",
       "value_description": "Multi-five-figure job",
-      "before": "bmdw-institute-before.jpg",
-      "after": "bmdw-institute-after.jpg",
+      "before": "bmdw-institute-before-matched.jpg",
+      "after": "bmdw-institute-after-matched.jpg",
       "before_stage": "Excavation before the retaining wall",
-      "after_stage": "Retaining wall installed; work remains underway in the photo",
-      "before_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/01.jpg",
-      "after_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/05.jpg",
-      "before_sha256": "af0a373ae91e498237214587ec390e3fcb12bcc4db251e0b8d153bd8cd2fe552",
-      "after_sha256": "56a0552258cd94036deca5067b764229e9c19f8cdcef6bf0b2c470557d95e2d7"
+      "after_stage": "Retaining wall installed and backfilled; landscaping and paving are not yet complete",
+      "before_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/video-5.mp4",
+      "after_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/video-1.mp4",
+      "before_sha256": "8ff57d51595d2aa1a3be93ae1e6247d4d56aa85aca5af12aac9340ae5067fd3a",
+      "after_sha256": "30be15264ed29403dfeab8f2822cc553fd12445dc4a9c36b95517da1ad39108a",
+      "frame_seconds": 0.5
     }
   ],
   "ad_example": {

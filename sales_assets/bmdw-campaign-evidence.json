@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "checked_at": "2026-12-03",
+  "title": "Black Mountain Dirt Works \u00b7 verified Meta export evidence",
+  "currency": "CAD",
+  "records": [
+    {
+      "id": "messenger-aug19-31-2026",
+      "label": "Messenger campaign \u00b7 13-day result",
+      "campaign": "BMDW Messenger \u2014 Vancouver Island",
+      "period": [
+        "2026-08-19",
+        "2026-08-31"
+      ],
+      "period_label": "19\u201331 August 2026",
+      "period_basis": "Sum of 13 daily export rows for this campaign only.",
+      "currency": "CAD",
+      "spend": "189.54",
+      "reach": null,
+      "impressions": 14510,
+      "link_clicks": 101,
+      "results": 20,
+      "result_type": "messaging_conversations_started",
+      "result_label": "Messaging conversations started",
+      "cost_per_result": "9.48",
+      "link_ctr": 0.696072,
+      "cost_per_link_click": "1.88",
+      "attribution": "7-day click or 1-day view",
+      "creative_asset": "bmdw-actual-ad.png",
+      "source": {
+        "file": "~/Downloads/Michael-MacKrell-Campaigns-Jan-1-2026-Nov-26-2026 (2).csv",
+        "sha256": "1a25315c19d3d1082c347edeca19545f18b77cd911e459ee8400cab6ad817ba1",
+        "selection": {
+          "campaign": "BMDW Messenger \u2014 Vancouver Island",
+          "reporting_dates_inclusive": [
+            "2026-08-19",
+            "2026-08-31"
+          ]
+        },
+        "field_mapping": {
+          "spend": "Amount spent (CAD)",
+          "reach": "Not included: daily reach cannot be summed into unique period reach.",
+          "impressions": "Impressions",
+          "link_clicks": "Link clicks",
+          "results": "Results",
+          "result_type": "Result indicator",
+          "cost_per_result": "Sum Amount spent (CAD) / sum Results",
+          "link_ctr": "100 * sum Link clicks / sum Impressions"
+        }
+      },
+      "limitations": [
+        "Meta-reported campaign results; not independently reconciled customer sales.",
+        "Messaging conversations are not the same as qualified leads, booked jobs, or unique people.",
+        "13 calendar days, including zero-delivery days. Reach is omitted because the export is daily."
+      ],
+      "daily": [
+        {
+          "date": "2026-08-19",
+          "spend": "8.35",
+          "results": 0,
+          "impressions": 639,
+          "link_clicks": 6
+        },
+        {
+          "date": "2026-08-20",
+          "spend": "19.06",
+          "results": 2,
+          "impressions": 944,
+          "link_clicks": 4
+        },
+        {
+          "date": "2026-08-21",
+          "spend": "27.49",
+          "results": 1,
+          "impressions": 1483,
+          "link_clicks": 5
+        },
+        {
+          "date": "2026-08-22",
+          "spend": "7.77",
+          "results": 1,
+          "impressions": 537,
+          "link_clicks": 4
+        },
+        {
+          "date": "2026-08-23",
+          "spend": "0.00",
+          "results": 0,
+          "impressions": 0,
+          "link_clicks": 0
+        },
+        {
+          "date": "2026-08-24",
+          "spend": "3.99",
+          "results": 0,
+          "impressions": 327,
+          "link_clicks": 2
+        },
+        {
+          "date": "2026-08-25",
+          "spend": "15.36",
+          "results": 0,
+          "impressions": 1051,
+          "link_clicks": 5
+        },
+        {
+          "date": "2026-08-26",
+          "spend": "0.00",
+          "results": 0,
+          "impressions": 0,
+          "link_clicks": 0
+        },
+        {
+          "date": "2026-08-27",
+          "spend": "10.17",
+          "results": 1,
+          "impressions": 898,
+          "link_clicks": 7
+        },
+        {
+          "date": "2026-08-28",
+          "spend": "43.09",
+          "results": 4,
+          "impressions": 3721,
+          "link_clicks": 29
+        },
+        {
+          "date": "2026-08-29",
+          "spend": "41.72",
+          "results": 7,
+          "impressions": 3997,
+          "link_clicks": 31
+        },
+        {
+          "date": "2026-08-30",
+          "spend": "12.54",
+          "results": 3,
+          "impressions": 913,
+          "link_clicks": 8
+        },
+        {
+          "date": "2026-08-31",
+          "spend": "0.00",
+          "results": 1,
+          "impressions": 0,
+          "link_clicks": 0
+        }
+      ]
+    },
+    {
+      "id": "website-apr24-report-2026",
+      "label": "Website promotion \u00b7 full report",
+      "campaign": "[4/24/2026] Promoting https://blackmountaindirtworks.net/",
+      "period": [
+        "2026-01-01",
+        "2026-11-26"
+      ],
+      "period_label": "1 January\u201326 November 2026",
+      "period_basis": "Full reporting window in the Meta export; date in campaign name is not an independently verified delivery start.",
+      "currency": "CAD",
+      "spend": "179.01",
+      "reach": 15520,
+      "impressions": 31744,
+      "link_clicks": 563,
+      "results": 395,
+      "result_type": "landing_page_views",
+      "result_label": "Landing-page views",
+      "cost_per_result": "0.45",
+      "link_ctr": 1.773564,
+      "cost_per_link_click": "0.32",
+      "attribution": "7-day click or 1-day view",
+      "source": {
+        "file": "outputs/bmdw-jobber-quote-recovery-2026-11-26/Meta ad spend 2026.csv",
+        "sha256": "f6e5de9cb52c0098348552043212af44763da99f703a462e362a87885442c595",
+        "selection": {
+          "campaign": "[4/24/2026] Promoting https://blackmountaindirtworks.net/",
+          "reporting_period": [
+            "2026-01-01",
+            "2026-11-26"
+          ]
+        },
+        "field_mapping": {
+          "spend": "Amount spent (CAD)",
+          "reach": "Reach",
+          "impressions": "Impressions",
+          "link_clicks": "Link clicks",
+          "results": "Results",
+          "result_type": "Result indicator",
+          "cost_per_result": "Cost per results",
+          "link_ctr": "CTR (link click-through rate)"
+        }
+      },
+      "limitations": [
+        "Website visits are not qualified leads, sales or proof of return on ad spend.",
+        "Campaign name contains 4/24/2026 and Ends column says 2026-04-30; the export reporting window is 1 January\u201326 November 2026. Do not label this as an independently confirmed 24\u201330 April delivery range."
+      ]
+    },
+    {
+      "id": "messenger-report-2026",
+      "label": "Messenger campaign \u00b7 full report",
+      "campaign": "BMDW Messenger \u2014 Vancouver Island",
+      "period": [
+        "2026-01-01",
+        "2026-11-26"
+      ],
+      "period_label": "1 January\u201326 November 2026",
+      "period_basis": "Full reporting window in the Meta export; date in campaign name is not an independently verified delivery start.",
+      "currency": "CAD",
+      "spend": "211.06",
+      "reach": 7987,
+      "impressions": 16690,
+      "link_clicks": 110,
+      "results": 20,
+      "result_type": "messaging_conversations_started",
+      "result_label": "Messaging conversations started",
+      "cost_per_result": "10.55",
+      "link_ctr": 0.659077,
+      "cost_per_link_click": "1.92",
+      "attribution": "7-day click or 1-day view",
+      "source": {
+        "file": "outputs/bmdw-jobber-quote-recovery-2026-11-26/Meta ad spend 2026.csv",
+        "sha256": "f6e5de9cb52c0098348552043212af44763da99f703a462e362a87885442c595",
+        "selection": {
+          "campaign": "BMDW Messenger \u2014 Vancouver Island",
+          "reporting_period": [
+            "2026-01-01",
+            "2026-11-26"
+          ]
+        },
+        "field_mapping": {
+          "spend": "Amount spent (CAD)",
+          "reach": "Reach",
+          "impressions": "Impressions",
+          "link_clicks": "Link clicks",
+          "results": "Results",
+          "result_type": "Result indicator",
+          "cost_per_result": "Cost per results",
+          "link_ctr": "CTR (link click-through rate)"
+        }
+      },
+      "limitations": [
+        "Meta-reported campaign results; not independently reconciled customer sales.",
+        "Messaging conversations are not the same as qualified leads, booked jobs, or unique people.",
+        "Reach is campaign-period reach; reach values from different campaigns must not be added together.",
+        "This is the same Messenger campaign as the 13-day card; the results overlap and must not be added together."
+      ],
+      "creative_asset": "bmdw-actual-ad.png"
+    }
+  ],
+  "display_notes": [
+    "Use the exact period printed on each card.",
+    "Keep the 13-day Messenger result separate from its overlapping full-report result.",
+    "The website promotion has a different objective; compare cost per conversation only with conversations, and cost per landing-page view only with landing-page views.",
+    "No ROAS or ad-attributed revenue can be substantiated from these exports."
+  ],
+  "quote_context": {
+    "year": 2026,
+    "records": 69,
+    "quoted_total": "941064.11",
+    "currency": "CAD",
+    "basis": "Recovered latest sent quote records, through 5 November 2026. Alternative scopes may remain separate quote records.",
+    "source": "outputs/bmdw-jobber-quote-recovery-2026-11-26/annual-quote-totals.json",
+    "limitations": [
+      "Quoted value is not collected revenue.",
+      "Quote records are not advertising-attributed.",
+      "Do not divide quote totals by ad spend or call the result ROAS."
+    ]
+  }
+}
