@@ -40,16 +40,16 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
  const answers = {1:{}, 2:{}, 5:{goals:'Saved customer goal'}}, coaching = {1:clone(firstCoach), 2:clone(secondCoach), 5:{}};
  const rev = {1:0, 2:0, 5:0}, meetings = {1:[],2:[],5:[]};
  const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0, popups:[], blockPopup:false, archiveReads:[], archiveSummaries:{1:[],2:[],5:[]}, archiveSnapshots:{}, beforeArchiveRead:null};
- const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
+ const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?'],['ideal_jobs','Ideal jobs?'],['project_value','Project value?'],['capacity','Capacity?'],['service_area','Service area?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
  const context = {
   Option, URLSearchParams, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
   document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
   window:{BMTPresentation:{save:async () => {state.presentationSaves=(state.presentationSaves||0)+1;return true;}}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
    if(state.blockPopup)return null;
-   const popup={location:{href:url},target,closed:false,close(){this.closed=true;}};state.popups.push(popup);return popup;
+   const popup={location:{href:url},target,closed:false,messages:[],postMessage(data,origin){this.messages.push({data:clone(data),origin});},close(){this.closed=true;}};state.popups.push(popup);return popup;
   }},
-  location:{hash:'#sales-call',search},
+  location:{hash:'#sales-call',search,origin:'https://crm.example'},
   localStorage:{getItem:key => storage.get(key) || null, setItem:(key, value) => { storage.set(key, value); }, removeItem:key => { storage.delete(key); }},
   sessionStorage:{getItem:key => sessionStore.get(key) || null, setItem:(key,value) => {sessionStore.set(key,value);}, removeItem:key => {sessionStore.delete(key);}},
   api:async (path, options) => {
@@ -182,9 +182,20 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
  await test('presentation and rehearsal launch preserve the working meeting without finalizing it',async()=>{
   const h=harness();await flush();await h.select(1);h.editAnswer('goals','More grading');h.editCoach(firstCoach);const link=h.$('#sales-ryan-launch a');assert.match(link.href,/lead_id=1&fresh=1$/);assert.match(link.textContent,/Fernando/);
   link.onclick({preventDefault(){},currentTarget:link});assert.equal(h.state.popups[0].location.href,link.href);assert.equal(h.state.popups[0].target,'_blank');assert.equal(h.state.posts.length,0);
-  await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.posts.length,0);assert.equal(h.state.popups[1].location.href,'/api/leads/1/sales-presentation');assert.equal(h.answer('goals').value,'More grading');
+  await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.posts.length,0);assert.equal(h.state.popups[1].location.href,'/sales-presentation/1');assert.equal(h.answer('goals').value,'More grading');
   h.state.blockPopup=true;link.onclick({preventDefault(){},currentTarget:link});assert.match(h.$('#sales-prospect-error').textContent,/Allow pop-ups/);
   await h.select(100);assert.match(link.href,/scenario=concrete&fresh=1$/);assert.match(link.textContent,/Ryan · Cedar Ridge Concrete/);await h.select('');assert.equal(h.$('#sales-ryan-launch').hidden,true);
+ });
+ await test('web presentation receives only current display answers from its trusted opener without saving',async()=>{
+  const h=harness();await flush();await h.select(1);
+  h.editAnswer('ideal_jobs','Residential grading');h.editAnswer('service_area','Raleigh');h.editAnswer('project_value','12–25k');h.editAnswer('capacity','Two more jobs');h.editAnswer('concerns','PRIVATE DISCOVERY CONCERN');h.editCoach(firstCoach);
+  await h.$('#sales-presentation-open').onclick({preventDefault(){}});const popup=h.state.popups[0];
+  assert.equal(popup.location.href,'/sales-presentation/1');assert.equal(h.state.posts.length,0);assert.equal(h.state.presentationSaves||0,0);
+  const ready={origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}};
+  h.handlers.message({...ready,origin:'https://untrusted.example'});h.handlers.message({...ready,source:{}});h.handlers.message({...ready,data:{type:'unrelated'}});assert.equal(popup.messages.length,0);
+  await h.select(2);h.handlers.message(ready);assert.equal(popup.messages.length,1);
+  assert.deepEqual(popup.messages[0],{origin:'https://crm.example',data:{type:'bmt-presentation-context',leadId:1,service:'Residential grading',area:'Raleigh',job_value:'12–25k',capacity:'Two more jobs'}});
+  assert(!JSON.stringify(popup.messages).includes('PRIVATE'));assert.equal(h.state.posts.length,0);
  });
  await test('Save company facts leaves meeting answers out of the research-only write',async()=>{
   const h=harness();await flush();await h.select(1);h.editAnswer('goals','Current meeting goal');h.editCoach(firstCoach);h.fields.services.value='Site grading';h.form.oninput();assert.equal(await h.form.onsubmit({preventDefault(){}}),true);

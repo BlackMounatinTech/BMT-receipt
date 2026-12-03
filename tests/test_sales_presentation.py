@@ -29,7 +29,7 @@ class SalesPresentationTests(unittest.TestCase):
   self.assertIn('Metrics apply to the Messenger example only',p.pages[0].extract_text())
   self.assertIn('Your work. The same advertising approach.',p.pages[4].extract_text())
   for index,page in enumerate(p.pages):self.assertIn(f'{index+1:02} / 05',page.extract_text())
-  page=self.client.get('/');self.assertIn(b'After screen sharing: what we handle and the guarantee',page.data);self.assertIn(b'Open 5-slide presentation',page.data)
+  page=self.client.get('/');self.assertIn(b'After screen sharing: what we handle and the guarantee',page.data);self.assertIn(b'Open presentation webpage',page.data)
  def test_quoted_history_reconciles_and_revenue_is_not_inferred(self):
   self.assertEqual(sum(Decimal(r['total']) for r in PROOF['annual']),Decimal(PROOF['quoted_total']))
   self.assertEqual(sum(r['records'] for r in PROOF['annual']),PROOF['quote_records'])

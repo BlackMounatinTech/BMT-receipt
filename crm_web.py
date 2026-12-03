@@ -4,7 +4,7 @@ import json
 import secrets
 import hmac
 from datetime import date
-from flask import Flask, jsonify, render_template, request, session, send_file
+from flask import Flask, jsonify, render_template, request, session, send_file, send_from_directory, abort
 import crm_store as store
 
 def session_secret():
@@ -60,6 +60,23 @@ def closer_hiring():
 @app.get('/closer-questionnaire')
 def closer_questionnaire():
     return render_template('hiring/questionnaire.html')
+
+@app.get('/sales-presentation')
+@app.get('/sales-presentation/<int:lead_id>')
+def sales_presentation_page(lead_id=None):
+    from crm_sales_presentation import web_presentation
+    try:presentation=web_presentation(lead_id)
+    except LookupError as e:return jsonify(error=str(e)),404
+    except ValueError as e:return jsonify(error=str(e)),400
+    return render_template('sales_presentation.html', presentation=presentation)
+
+@app.get('/sales-presentation/assets/<path:filename>')
+def sales_presentation_asset(filename):
+    from crm_sales_presentation import ASSETS, WEB_ASSETS
+    # Only presentation-curated images are served, never the evidence ledgers,
+    # internal exports, or arbitrary files from this directory.
+    if filename not in WEB_ASSETS or '/' in filename or '\\' in filename:abort(404)
+    return send_from_directory(ASSETS,filename)
 
 @app.get('/api/sales-presentation')
 def sales_presentation():

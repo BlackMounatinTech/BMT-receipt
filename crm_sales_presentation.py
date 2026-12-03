@@ -1,4 +1,4 @@
-"""Five-slide advertising proof and prospect-specific campaign preview."""
+"""Advertising evidence, presentation webpage, and optional PDF export."""
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -15,11 +15,45 @@ PROOF=json.loads((ASSETS/'bmdw-sales-proof-evidence.json').read_text())
 W,H=1280,720
 SLIDE_COUNT=5
 PROJECT_SLIDES=(
- dict(name='Institute infrastructure upgrade',before='bmdw-institute-before.jpg',after='bmdw-institute-after.jpg',before_label='BEFORE / EXCAVATION',after_label='AFTER / WALL INSTALLED',source='https://blackmountaindirtworks.net/project-institute.html'),
- dict(name='Complete Courtenay backyard transformation',before='bmdw-backyard-before-wide.jpg',after='bmdw-backyard-after-wide.jpg',before_label='BEFORE',source='https://blackmountaindirtworks.net/#most-recent-job'),
+ dict(name='Institute infrastructure upgrade',before='bmdw-institute-before-matched.jpg',after='bmdw-institute-after-matched.jpg',before_label='BEFORE / EXCAVATION',after_label='AFTER / WALL INSTALLED',source='https://blackmountaindirtworks.net/project-institute.html',orientation='portrait',description='The same courtyard, from excavation to the installed retaining wall and backfill.',after_caption='Retaining wall installed and backfilled. Landscaping and paving are not yet complete in this view.'),
+ dict(name='Complete Courtenay backyard transformation',before='bmdw-backyard-before-patio.jpg',after='bmdw-backyard-after-patio.jpg',before_label='BEFORE',source='https://blackmountaindirtworks.net/#most-recent-job',description='The view back toward the house: the original yard beside the finished lawn, garden and concrete patio.'),
  dict(name='Tiered retaining wall and patio',before='bmdw-tiered-before.jpg',after='bmdw-tiered-after.jpg',before_label='BEFORE / EXCAVATION',source='https://blackmountaindirtworks.net/project-tiered-retaining-wall.html'),
 )
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
+WEB_ASSETS={p[k] for p in PROJECT_SLIDES for k in ('before','after')}|{
+ 'bmt-logo-mountains.png','bmdw-messenger-creative.png','bmdw-spring-ad-preview.png','bmdw-actual-ad.png',
+}
+
+def web_presentation(lead_id=None):
+ """Return only client-facing content, with no mutation or private call notes."""
+ from crm_presentation_data import eligible,read
+ r=eligible(lead_id) if lead_id is not None else {}
+ data=read(lead_id) if lead_id is not None else {}
+ company=r.get('practice_company') or r.get('company') or 'Your company'
+ photos=[p for p in data.get('photos',[]) if p.get('creative_ready')]
+ selected=photos[0] if photos else None
+ facts=r.get('data',{})
+ service=(selected or {}).get('service') or (str(facts.get('services','')).split(',')[0]) or 'Your next project'
+ area=facts.get('service_areas') or r.get('location') or 'Your service area'
+ area=', '.join(part.strip() for part in str(area).split(',')[:3])[:140]
+ projects=[]
+ for i,p in enumerate(PROJECT_SLIDES):
+  projects.append({**p,'anchor':('institute','courtenay','retaining-wall')[i],
+   'before_url':'/sales-presentation/assets/'+p['before'],
+   'after_url':'/sales-presentation/assets/'+p['after'],
+   'description':p.get('description','From excavation to a completed retaining wall and patio, shown side by side.')})
+ evidence_path=ASSETS/'bmdw-campaign-evidence.json'
+ raw_campaigns=json.loads(evidence_path.read_text()).get('records',[]) if evidence_path.exists() else []
+ campaigns=[]
+ for c in raw_campaigns:
+  if c['id']=='messenger-report-2026':continue # Same campaign, overlapping window.
+  fields=('id','label','period_label','currency','spend','reach','impressions','link_clicks','results','result_label','cost_per_result')
+  campaigns.append({k:c[k] for k in fields}|dict(ctr=f"{c['link_ctr']:.2f}%"))
+ # Provenance files and internal CRM fields are deliberately not serialized.
+ return dict(lead_id=lead_id,company=company,service=service,area=area,
+  photo=selected,projects=projects,campaigns=campaigns,proof=PROOF,
+  pdf_url=f'/api/leads/{lead_id}/sales-presentation?download=1' if lead_id is not None else '/api/sales-presentation?download=1',
+  practice=bool(r.get('lead',{}).get('is_test')))
 class Slide:
  def __init__(self,n,practice=False):
   self.out=BytesIO();self.c=canvas.Canvas(self.out,pagesize=(W,H));self.c.setFillColor(HexColor('#FFFFFF'));self.c.rect(0,0,W,H,fill=1,stroke=0)
