@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from pypdf import PdfReader
 import crm_store as store,crm_web,crm_sales_call as sales
-from crm_sales_presentation import SLIDE_COUNT,PROOF
+from crm_sales_presentation import SLIDE_COUNT,PROOF,PROJECT_SLIDES
 
 class SalesPresentationTests(unittest.TestCase):
  def setUp(self):
@@ -12,15 +12,21 @@ class SalesPresentationTests(unittest.TestCase):
  def test_base_deck_contains_actual_proof_without_biography_prices_or_private_identifiers(self):
   r=self.client.get('/api/sales-presentation');self.assertEqual(r.status_code,200);p=PdfReader(io.BytesIO(r.data));self.assertEqual(len(p.pages),SLIDE_COUNT)
   text=' '.join(' '.join(x.extract_text() for x in p.pages).split())
-  for value in ['2.59 million','237','April 2023 - November 2026','Quoted value is not closed revenue','owner-reported','189.54','20','messaging conversations','August 19-31, 2026','9.48']:
+  for value in ['Actual Meta advertisements','189.54','20 conversations','August 19-31, 2026','9.48','Project creative','Seasonal creative']:
    self.assertIn(value,text)
-  for value in ['Home Depot','shovel and a rake','Why I built Black Mountain Technologies','MONTHLY MANAGEMENT','$3,000 USD','$1,500 USD','464696935640358','Robert Eastwood']:
+  for value in ['Home Depot','shovel and a rake','Why I built Black Mountain Technologies','MONTHLY MANAGEMENT','$3,000 USD','$1,500 USD','464696935640358','Robert Eastwood','2.59 million','237','Quoted value by year','$25,000+']:
    self.assertNotIn(value,text)
   for name in ['Complete Courtenay backyard transformation','Tiered retaining wall and patio','Institute infrastructure upgrade','BEFORE / EXCAVATION','AFTER']:
    self.assertIn(name,text)
-  self.assertIn('$25,000+ CAD project',text);self.assertNotIn('Lock block retaining wall',text)
-  self.assertEqual(len(p.pages[1].images),2);self.assertEqual(len(p.pages[2].images),2);self.assertEqual(len(p.pages[3].images),2)
-  self.assertIn('Metrics apply to the Messenger example only',p.pages[1].extract_text())
+  self.assertEqual(text.count('Multi-five-figure job secured through Meta ads'),3)
+  self.assertIn('three of dozens of jobs',text);self.assertNotIn('Lock block retaining wall',text)
+  self.assertEqual(len(p.pages[0].images),2)
+  for index,project in enumerate(PROJECT_SLIDES,1):
+   self.assertIn(project['name'],p.pages[index].extract_text())
+   self.assertIn(project['before_label'],p.pages[index].extract_text())
+   self.assertIn('AFTER',p.pages[index].extract_text())
+   self.assertEqual(len(p.pages[index].images),2)
+  self.assertIn('Metrics apply to the Messenger example only',p.pages[0].extract_text())
   self.assertIn('Your work. The same advertising approach.',p.pages[4].extract_text())
   for index,page in enumerate(p.pages):self.assertIn(f'{index+1:02} / 05',page.extract_text())
   page=self.client.get('/');self.assertIn(b'After screen sharing: what we handle and the guarantee',page.data);self.assertIn(b'Open 5-slide presentation',page.data)
@@ -57,7 +63,7 @@ class SalesPresentationTests(unittest.TestCase):
      if value.strip() in ('Questions','Do you have any questions about that?'):
       question_spans.append((value.strip(),fill,float(cm[4])+float(tm[4]),720-float(cm[5])-float(tm[5])))
     page.extract_text(visitor_operand_before=operand,visitor_text=text)
-    if index in (1,3,4):
+    if index in (0,3,4):
      self.assertEqual([value[0] for value in question_spans],['Questions','Do you have any questions about that?'])
      for _,color,x,y in question_spans:
       self.assertTrue(all(abs(a-b)<0.00001 for a,b in zip(color,expected)));self.assertGreaterEqual(x,64);self.assertGreater(y,640);self.assertLess(y,680)

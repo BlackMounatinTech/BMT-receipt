@@ -14,6 +14,11 @@ BASE=ASSETS/'BMT Advertising Sales Presentation.pdf'
 PROOF=json.loads((ASSETS/'bmdw-sales-proof-evidence.json').read_text())
 W,H=1280,720
 SLIDE_COUNT=5
+PROJECT_SLIDES=(
+ dict(name='Institute infrastructure upgrade',before='bmdw-institute-before.jpg',after='bmdw-institute-after.jpg',before_label='BEFORE / EXCAVATION',after_label='AFTER / WALL INSTALLED',source='https://blackmountaindirtworks.net/project-institute.html'),
+ dict(name='Complete Courtenay backyard transformation',before='bmdw-backyard-before-wide.jpg',after='bmdw-backyard-after-wide.jpg',before_label='BEFORE',source='https://blackmountaindirtworks.net/#most-recent-job'),
+ dict(name='Tiered retaining wall and patio',before='bmdw-tiered-before.jpg',after='bmdw-tiered-after.jpg',before_label='BEFORE / EXCAVATION',source='https://blackmountaindirtworks.net/project-tiered-retaining-wall.html'),
+)
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 class Slide:
  def __init__(self,n,practice=False):
@@ -45,50 +50,32 @@ def short(v,limit=160):
  first=re.split(r'(?<=[.!?])\s',v)[0]
  return first if len(first)<=limit else 'Confirm the agreed scope from our discovery conversation.'
 
-def results_slide():
- s=Slide(1);s.t('Our contracting company’s track record',64,91,1152,38,bold=True)
- s.t('Black Mountain Dirt Works / April 2023 - November 2026 / CAD',64,150,1152,21,MUTED)
- s.t('CAD $2.59 million',64,219,1152,52,BLUE,True)
- s.t('in recorded quotes sent to prospective customers',64,291,1152,23)
- s.t('Quoted value by year / CAD',64,375,550,15,MUTED)
- values=PROOF['annual'];maximum=max(float(v['total']) for v in values)
- for i,v in enumerate(values):
-  x=76+i*132;value=float(v['total']);h=160*value/maximum
-  s.box(x,609-h,85,h,LIGHT,3);s.t('$'+format(value/1000,',.0f')+'k',x-8,579-h,110,16,BLUE,True);s.t(v['year'],x,620,95,15,MUTED)
- s.t('237',724,373,460,43,BLUE,True);s.t('sent quote records',724,433,460,19,MUTED)
- s.t('25-35%',724,493,460,36,BLUE,True);s.t('typical quote win rate, estimated by Michael',724,547,460,18,MUTED)
- s.t('Meta ads brought in the enquiries. Our team quoted and delivered the work.',724,591,460,19,max_h=52)
- s.t('Recovered quote records, excluding self quotes. Alternative scopes may be separate records. Quoted value is not closed revenue. Meta origin and typical win rate are owner-reported.',64,653,1152,11,MUTED,max_h=29)
- return s.done()
-
 def proof_slide():
- s=Slide(2);s.t('Our advertisements and the response',64,91,1152,38,bold=True)
- s.t('Actual Black Mountain Dirt Works advertisements',64,150,1152,21,MUTED)
- s.t('Messenger ad creative',64,200,300,18,bold=True);s.image(str(ASSETS/'bmdw-messenger-creative.png'),64,238,300,370)
- s.t('Another historical creative',416,200,300,18,bold=True);s.image(str(ASSETS/'bmdw-spring-ad-preview.png'),416,238,300,370)
- s.t('Messenger example / August 19-31, 2026',778,201,438,18,MUTED)
- for top,value,label in [(270,'$189.54 CAD','ad spend'),(377,'20','messaging conversations'),(484,'$9.48 CAD','per conversation')]:
-  s.t(value,778,top,438,35,BLUE,True);s.t(label,778,top+49,438,18,MUTED)
- s.t('We check scope, location and budget before an enquiry becomes a quote opportunity.',778,579,438,17,MUTED,max_h=60)
- s.t('Metrics apply to the Messenger example only. Conversations are not verified qualified leads or sales. No performance figures are assigned to the second creative.',64,624,1152,11,MUTED,max_h=20)
+ s=Slide(1);s.t('Actual Meta advertisements',64,80,1152,38,bold=True)
+ s.t('Black Mountain Dirt Works',64,137,1152,21,MUTED)
+ s.t('Project creative',64,191,300,17,bold=True);s.image(str(ASSETS/'bmdw-messenger-creative.png'),64,224,300,375)
+ s.t('Seasonal creative',410,191,318,17,bold=True);s.image(str(ASSETS/'bmdw-spring-ad-preview.png'),410,224,318,375)
+ s.t('Messenger example',784,195,432,21,bold=True)
+ s.t('August 19-31, 2026',784,230,432,17,MUTED)
+ example=PROOF['ad_example']
+ s.t(str(example['conversations'])+' conversations',784,277,432,33,BLUE,True)
+ s.t('$'+example['cost_per_conversation']+' CAD each',784,327,432,33,BLUE,True)
+ s.t('$'+example['spend']+' CAD ad spend',784,380,432,19,MUTED)
+ s.t('The approach',784,453,432,23,bold=True)
+ s.t('Show real projects in the service area. Give people a clear way to enquire, then check their scope and budget.',784,493,432,21,MUTED,max_h=108)
+ s.t('Metrics apply to the Messenger example only. Conversations are enquiries, not verified sales.',64,620,1152,14,MUTED,max_h=22)
  s.questions();return s.done()
 
-def projects_slide():
- s=Slide(3);s.t('Projects that came through our advertising',64,91,1152,38,bold=True)
- s.t('Our work at Black Mountain Dirt Works',64,150,1152,21,MUTED)
- for x,title,name in [(64,'Complete Courtenay backyard transformation','bmdw-backyard-after-wide.jpg'),(674,'Institute infrastructure upgrade','bmdw-institute.jpg')]:
-  s.t(title,x,209,542,24,bold=True,max_h=64);s.image(str(ASSETS/name),x,293,542,280)
-  s.t('$25,000+ CAD project',x,598,542,22,BLUE,True)
- s.t('Project origins and approximate values confirmed by Michael.',64,653,1152,11,MUTED)
+def project_slide(number,project):
+ s=Slide(number);s.t(project['name'],64,80,1152,36,bold=True)
+ s.t('Multi-five-figure job secured through Meta ads',64,137,1152,23,BLUE)
+ for x,label,name in [(64,project['before_label'],project['before']),(674,project.get('after_label','AFTER'),project['after'])]:
+  s.t(label,x,189,542,16,BLUE,True);s.image(str(ASSETS/name),x,215,542,397)
+  s.c.linkURL(project['source'],(x,H-612,x+542,H-215),relative=0,thickness=0)
+ if number==4:
+  s.t('These are three of dozens of jobs we secured through Meta ads.',64,620,1152,18,MUTED)
+  s.questions()
  return s.done()
-
-def project_details_slide():
- s=Slide(4);s.t('Tiered retaining wall and patio',64,91,1152,38,bold=True)
- s.t('$25,000+ CAD project / Black Mountain Dirt Works',64,150,1152,23,BLUE)
- for x,label,name in [(64,'BEFORE / EXCAVATION','bmdw-tiered-before.jpg'),(674,'AFTER','bmdw-tiered-after.jpg')]:
-  s.t(label,x,223,542,13,BLUE,True);s.image(str(ASSETS/name),x,258,542,342)
- s.t('Matching views of the same home, before the walls and patio and after completion.',64,618,1152,18,MUTED)
- s.questions();return s.done()
 
 def creative_slide(company='Your company',service='Your service',area='Your service area',phone='',practice=False,photos=None):
  s=Slide(5,practice);s.t('Your work. The same advertising approach.',64,91,1152,38,bold=True)
@@ -115,8 +102,8 @@ def creative_slide(company='Your company',service='Your service',area='Your serv
   s.t('CALL OR TEXT' if phone else 'SEND US A MESSAGE',x+74,y+365,w-148,11,'#20242A',True)
   s.t(phone or "Let's talk about your project",x+74,y+380,w-148,18,'#20242A',True,max_h=24)
  else:
-  s.box(x,y,w,h);s.t('A high-resolution photo of your work',x+28,y+125,w-56,29,BLUE,True)
-  s.t('Gather more information will look for one clear project photo. The creative appears here once a suitable photo is saved.',x+28,y+225,w-56,20,MUTED)
+  s.box(x,y,w,h);s.t('Your project photo',x+28,y+125,w-56,29,BLUE,True)
+  s.t('An example ad using a photo of your completed work.',x+28,y+225,w-56,20,MUTED)
  s.t('The same message, built around you.',575,210,630,27,bold=True)
  s.t('Your project photo becomes the creative. Your company name, service and location replace ours.',575,260,630,22,MUTED)
  for top,label,value in [(365,'SERVICE SHOWN',service),(445,'LOCATION',area)]:
@@ -144,7 +131,7 @@ def build(record=None,data=None):
  if len(digits)==11 and digits.startswith('1'):digits=digits[1:]
  if len(digits)==10:phone=f'{digits[:3]}-{digits[3:6]}-{digits[6:]}'
  practice=bool(r.get('lead',{}).get('is_test'))
- pages=[results_slide(),proof_slide(),projects_slide(),project_details_slide(),creative_slide(company,short(service,160),short(area,160),phone,practice,assets)]
+ pages=[proof_slide(),*[project_slide(number,project) for number,project in enumerate(PROJECT_SLIDES,2)],creative_slide(company,short(service,160),short(area,160),phone,practice,assets)]
  for p in pages:writer.add_page(PdfReader(p).pages[0])
  writer.add_metadata({'/Title':'BMT Advertising | '+company,'/Author':'Black Mountain Technologies'});out=BytesIO();writer.write(out);out.seek(0);return out
 
