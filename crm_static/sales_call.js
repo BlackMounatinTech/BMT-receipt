@@ -42,10 +42,12 @@
   opening.replaceChildren();if(!record){paragraph('Choose a booked prospect above to load their opening.');return;}
   const name=(record.contact||'').trim().split(/\s+/)[0]||'there';
   paragraph(`“Hey ${name}, how’s it going?`);
-  paragraph('I’ll ask about your business, show you a few real examples, then explain how we could help and what it costs. Sound fair?');
+  paragraph('Good. Let’s just jump right into this.');
+  paragraph('I’m going to ask you a bunch of questions to see if your company is a good fit for us to work with, and to see if we could even help you.');
+  paragraph('Then I’ll give you a brief introduction to myself and my company and our success with advertising. Then I’ll ask you a couple more questions. We’ll go through a slideshow. I’ll show you what our advertising looks like and what your advertising would look like, and we’ll go over the details at the end, including the management fee.');
+  paragraph('How does that sound? Do you have any questions?');
   const d=values();
-  const services=d.services.split(/,|;|\n/).map(x=>x.trim()).filter(Boolean).slice(0,3).join(', ');
-  paragraph(`I had a look at ${record.practice_company||record.company}. You’re based in ${record.location||'[location — confirm]'} and do ${services||'[services — confirm]'}. Correct me if I’ve got that wrong.`);
+  paragraph(`I’ve already done some research on your company, ${record.practice_company||record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
   paragraph(record.company_research?.google.status==='unverified'?'[Google rating and review count — unverified in the latest research check.]':d.google_reviews?`I see that you have ${d.google_reviews} on Google.`:'[Google rating and review count — confirm before mentioning.]');
   if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.before_after==='yes'))&&d.project_photos==='Before-and-after photos verified')paragraph('I see that you definitely have some before-and-after photos.');
   else if((!record.company_research||[record.company_research.facebook].some(p=>p.status==='verified'&&p.usable_photos_seen>0))&&d.project_photos==='Completed-project photos verified')paragraph('I see that you have photos of your completed projects.');
@@ -55,7 +57,9 @@
   if(research){for(const [name,p] of [['Facebook',research.facebook]]){if(p.status==='verified'&&p.usable_photos_seen)paragraph(`I counted at least ${p.usable_photos_seen} usable project photos on your ${name}.`);}
    if(research.ads.status==='running')paragraph('I can see that you’re currently running Meta ads.');
   }
-  paragraph('First, I want to understand your business so I can be straight with you about whether we can help.');
+  paragraph('Correct me if I got any of that wrong.');
+  paragraph('But I do need to ask you more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. That’ll give me a better understanding of your business so I can see what actually helps.');
+  paragraph('Because when I give you our guarantee, I don’t want to be blowing smoke up your ass. I want you to understand your situation and be confident that we can deliver. Does that sound fair?”');
  }
  function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
  function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());meetingRefreshUI();}
