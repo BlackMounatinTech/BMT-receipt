@@ -157,7 +157,7 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertFalse(re.search(r'\b3\s*[–-]\s*5\s+(?:jobs|sales)\b', text))
         self.assertFalse(re.search(r'\bthree\s+to\s+five\s+(?:jobs|sales)\b', text, re.I))
 
-    def test_institute_shows_three_actual_progress_photos_without_before_after_labels(self):
+    def test_institute_shows_the_two_selected_block_work_photos_in_order(self):
         from crm_sales_presentation import INSTITUTE_PHOTOS
         response = self.client.get('/sales-presentation')
         html = response.get_data(as_text=True)
@@ -166,8 +166,11 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertFalse(page.videos)
         images = [attrs for tag, attrs in page.elements if tag == 'img']
         enlarge = [attrs for tag, attrs in page.elements if tag == 'button' and 'data-photo' in attrs]
-        self.assertEqual(len(images), 3)
-        self.assertEqual(len(enlarge), 3)
+        self.assertEqual(len(images), 2)
+        self.assertEqual(len(enlarge), 2)
+        self.assertEqual([image['src'].rsplit('/', 1)[-1] for image in images],
+                         ['bmdw-institute-block-lift.jpg', 'bmdw-institute-wall-progress.jpg'])
+        self.assertNotIn('bmdw-institute-trench-work.jpg', institute)
         expected = {'/sales-presentation/assets/' + photo['file'] for photo in INSTITUTE_PHOTOS}
         self.assertEqual({image['src'] for image in images}, expected)
         self.assertEqual({button['data-photo'] for button in enlarge}, expected)

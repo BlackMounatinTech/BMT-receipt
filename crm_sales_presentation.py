@@ -23,7 +23,6 @@ PROJECT_SLIDES=(
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 INSTITUTE_PHOTOS=(
  dict(file='bmdw-institute-block-lift.jpg',caption='Moving concrete retaining blocks',width=1600,height=1200),
- dict(file='bmdw-institute-trench-work.jpg',caption='Trenching and wall preparation',width=1600,height=2133),
  dict(file='bmdw-institute-wall-progress.jpg',caption='Retaining wall installation',width=1600,height=1200),
 )
 WEB_ASSETS={p[k] for p in PROJECT_SLIDES for k in ('before','after')}|{p['file'] for p in INSTITUTE_PHOTOS}|{

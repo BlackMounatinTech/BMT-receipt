@@ -19,12 +19,13 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  dialog.getBoundingClientRect = () => ({left:100,right:500,top:100,bottom:500});
  const photo = new Element();photo.dataset = {photo:'/sales-presentation/assets/project.jpg',caption:'Courtenay backyard · AFTER'};
  const services = [new Element('Driveway grading')], areas = [new Element('Raleigh'),new Element('Raleigh')];
- const headlines = [new Element('Have a driveway grading project in mind?')], adBodies = [new Element('Driveway grading in Raleigh. Tell us about your project and request a quote.')];
+ const adServices = [new Element('Driveway grading')];
+ const headlines = [new Element('Have a project in mind?')], adBodies = [new Element('Driveway grading in Raleigh. Tell us about your project and request a quote.')];
  const inquiries = [new Element('Project, location, budget and contact details.')], jobValues = [new Element('$15,000 USD')], twoJobRevenue = [new Element('$30,000 USD')], explanations = [new Element('Potential gross revenue before costs.')], capacityNotes = [new Element('')];
  const nodes = {'#photo-dialog':dialog,'#photo-full':full,'#photo-caption':caption,'#photo-close':close,'#present-toggle':toggle,
   '#campaign-context':new Element(initialText === undefined ? JSON.stringify(initial) : initialText)};
  const groups = {'[data-photo]':[photo],'[data-prospect-service]':services,'[data-prospect-area]':areas,
-  '[data-campaign-headline]':headlines,'[data-campaign-ad-body]':adBodies,'[data-prospect-inquiry]':inquiries,
+  '[data-campaign-headline]':headlines,'[data-campaign-services]':adServices,'[data-campaign-ad-body]':adBodies,'[data-prospect-inquiry]':inquiries,
   '[data-job-value]':jobValues,'[data-two-job-revenue]':twoJobRevenue,'[data-revenue-explanation]':explanations,'[data-capacity-note]':capacityNotes};
  const parent = {postMessage:(data,origin)=>ready.push({data:JSON.parse(JSON.stringify(data)),origin})};
  const document = {
@@ -38,7 +39,7 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  const sandbox={document,window,location:{origin:'https://crm.example'}};
  vm.createContext(sandbox);vm.runInContext(campaignSource,sandbox);sandbox.BMTCampaign=window.BMTCampaign;vm.runInContext(source,sandbox);
  const message=data=>windowEvents.message({origin:'https://crm.example',source:parent,data:{type:'bmt-presentation-context',leadId:1931,...data}});
- return {windowEvents,documentEvents,ready,parent,document,services,areas,headlines,adBodies,inquiries,jobValues,twoJobRevenue,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
+ return {windowEvents,documentEvents,ready,parent,document,services,areas,headlines,adServices,adBodies,inquiries,jobValues,twoJobRevenue,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
 }
 (async()=>{
  let checks=0;
@@ -59,7 +60,8 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  h.windowEvents.message(allowed);
  assert(h.services.every(node=>node.textContent==='Site preparation'));
  assert(h.areas.every(node=>node.textContent==='Wendell'));
- assert(h.headlines.every(node=>/site preparation/i.test(node.textContent)));
+ assert(h.headlines.every(node=>node.textContent==='Have a project in mind?'));
+ assert(h.adServices.every(node=>node.textContent==='Site preparation'));
  assert(h.adBodies.every(node=>/site preparation/i.test(node.textContent)&&/Wendell/.test(node.textContent)));
  assert(h.inquiries.every(node=>node.textContent==='Project details and quote request.'));
  pass('presentation context requires its same-origin opener and rendered prospect');
@@ -68,7 +70,8 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  assert(h.twoJobRevenue.every(node=>/\$30,000/.test(node.textContent)));
  assert(h.explanations.every(node=>/two/i.test(node.textContent)&&/six/i.test(node.textContent)&&/before costs/i.test(node.textContent)));
  h.message({service:'Stamped patios',area:'cary',job_value:'12-25k\n3k'});
- assert(h.headlines.every(node=>/stamped patio/i.test(node.textContent)));
+ assert(h.headlines.every(node=>node.textContent==='Have a project in mind?'));
+ assert(h.adServices.every(node=>node.textContent==='Stamped patios'));
  assert(h.adBodies.every(node=>/Stamped patios/.test(node.textContent)&&/Cary/.test(node.textContent)));
  assert(h.jobValues.every(node=>/\$12,000/.test(node.textContent)&&/\$25,000/.test(node.textContent)));
  assert(h.twoJobRevenue.every(node=>/\$24,000/.test(node.textContent)&&/\$50,000/.test(node.textContent)));
@@ -108,7 +111,8 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  assert.equal(foreign.twoJobRevenue[0].textContent,'$30,000 USD');
  const known=harness({initialContext:{leadId:1931,trade:'Concrete',service:'Concrete patios',area:'cary, wendel',knownAreas:['Cary','Wendell'],job_value:'15000',capacity:'one'}});
  assert(known.areas.every(node=>node.textContent==='Cary, Wendell'));
- assert(known.headlines.every(node=>/concrete patio/i.test(node.textContent)));
+ assert(known.headlines.every(node=>node.textContent==='Have a project in mind?'));
+ assert(known.adServices.every(node=>node.textContent==='Concrete patios'));
  assert(known.capacityNotes.every(node=>/capacity/i.test(node.textContent)));
  pass('initial context builds the plan while invalid or wrong-prospect JSON leaves server content intact');
 

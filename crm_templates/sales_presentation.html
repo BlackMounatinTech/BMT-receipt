@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#101d31">
   <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
-  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=campaign-plan-20261203">
-  <script defer src="/crm-assets/campaign_plan.js?v=campaign-plan-20261203"></script>
-  <script defer src="/crm-assets/sales_presentation.js?v=campaign-plan-20261203"></script>
+  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=simple-creative-20261203">
+  <script defer src="/crm-assets/campaign_plan.js?v=simple-creative-20261203"></script>
+  <script defer src="/crm-assets/sales_presentation.js?v=simple-creative-20261203"></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
 <a class="skip" href="#main">Skip to presentation</a>
@@ -76,11 +76,10 @@
           <article class="social-ad">
             <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div></div>
             <div class="campaign-creative">
+              <div class="creative-heading"><h3 data-campaign-headline>Have a project in mind?</h3><p>Let’s talk.</p></div>
               {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>{% endif %}
-              <div class="creative-heading"><h3 data-campaign-headline>Have a project in mind?</h3></div>
-              <div class="creative-details"><strong data-prospect-service>{{ presentation.service }}</strong><span data-prospect-area>{{ presentation.area }}</span><span class="creative-action">REQUEST A QUOTE</span></div>
+              <div class="creative-details"><span class="creative-area" data-prospect-area>{{ presentation.area }}</span><strong data-campaign-services>{{ presentation.service }}</strong><span class="creative-action">GET A QUOTE</span></div>
             </div>
-            <p class="social-copy" data-campaign-ad-body>{{ presentation.service }} in {{ presentation.area }}. Tell us about your project and request a quote.</p>
           </article>
         </div>
         <div class="campaign-plan">

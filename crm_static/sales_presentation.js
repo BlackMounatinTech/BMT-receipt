@@ -17,7 +17,7 @@
  function renderCampaign(){
   const plan=window.BMTCampaign?.prepare?.({...context,knownAreas});if(!plan)return;
   text('[data-campaign-headline]',plan.headline);text('[data-campaign-ad-body]',plan.adBody);
-  text('[data-prospect-service]',plan.service);text('[data-prospect-area]',plan.area||'Service area to confirm');text('[data-prospect-inquiry]',plan.inquiry);
+  text('[data-prospect-service]',plan.service);text('[data-campaign-services]',plan.adServices);text('[data-prospect-area]',plan.area||'Service area to confirm');text('[data-prospect-inquiry]',plan.inquiry);
   text('[data-job-value]',plan.jobValueLabel);text('[data-two-job-revenue]',plan.twoJobLabel);text('[data-revenue-explanation]',plan.revenueExplanation);
   for(const target of document.querySelectorAll('[data-capacity-note]')){target.textContent=plan.capacityNote;target.hidden=!plan.capacityNote;}
  }
