@@ -147,7 +147,7 @@
    ['lead_quality',"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",'Define a useful enquiry in their terms.'],
    ['declined_work','Do you ever turn down work for any reason?\n(Can you give me a few examples?)','Learn which jobs to avoid without assuming technical problems.'],
    ['follow_up','Who handles new enquiries, and how quickly can they respond?','Check the practical follow-up process.'],
-   ['materials','Do you have project photos and reviews we could use in your advertising?','Check that useful creative material is available.'],
+   ['materials','Do you have at least eight high-quality, high-resolution photos of your work that we could use in the ads?','Check that useful creative material is available.'],
    ['decision','Is anyone else involved in deciding who handles your advertising?','Make room for the actual decision process.']
   ];
   const missing = discovery.filter(([key]) => !has(key) && !resolved(key));

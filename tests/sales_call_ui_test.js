@@ -8,7 +8,8 @@ async function until(predicate, message) { for (let i = 0; i < 30 && !predicate(
 const firstCoach = {opening:{warmth:2, discussed:true, concerns:['budget'], resolved:[], notes:'Compare the fee', responses:{}}};
 const secondCoach = {questions:{warmth:3, discussed:true, concerns:['capacity'], resolved:[], notes:'One additional patio', responses:{}}};
 
-function harness({withCoach = true,sessionStore = new Map(),localStore = new Map()} = {}) {
+function harness({withCoach = true,sessionStore = new Map(),localStore = new Map(),runMode='real',search=''} = {}) {
+ if(runMode)sessionStore.set('bmt-sales-run-mode',runMode);
  const ids = {}, storage = localStore, handlers = {}, docHandlers = {};
  class Element {
   constructor() { this.value = ''; this.children = []; this.hidden = false; this.dataset = {}; this.attributes = {}; }
@@ -38,17 +39,17 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
  };
  const answers = {1:{}, 2:{}, 5:{goals:'Saved customer goal'}}, coaching = {1:clone(firstCoach), 2:clone(secondCoach), 5:{}};
  const rev = {1:0, 2:0, 5:0}, meetings = {1:[],2:[],5:[]};
- const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0, popups:[], blockPopup:false};
+ const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0, popups:[], blockPopup:false, archiveReads:[], archiveSummaries:{1:[],2:[],5:[]}, archiveSnapshots:{}, beforeArchiveRead:null};
  const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
  const context = {
-  Option, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+  Option, URLSearchParams, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
   document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
   window:{BMTPresentation:{save:async () => {state.presentationSaves=(state.presentationSaves||0)+1;return true;}}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
    if(state.blockPopup)return null;
    const popup={location:{href:url},target,closed:false,close(){this.closed=true;}};state.popups.push(popup);return popup;
   }},
-  location:{hash:'#sales-call'},
+  location:{hash:'#sales-call',search},
   localStorage:{getItem:key => storage.get(key) || null, setItem:(key, value) => { storage.set(key, value); }, removeItem:key => { storage.delete(key); }},
   sessionStorage:{getItem:key => sessionStore.get(key) || null, setItem:(key,value) => {sessionStore.set(key,value);}, removeItem:key => {sessionStore.delete(key);}},
   api:async (path, options) => {
@@ -57,6 +58,12 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
    if (path === '/api/sales-call/questions') return defs;
    if (path === '/api/leads') return {leads:[{id:1, company:'One', status:'Call booked', call_start_utc:'2030-01-01'}, {id:2, company:'Two', status:'Call booked', call_start_utc:'2030-01-02'}, {id:3, company:'Cold', status:'New', call_start_utc:null}, {id:4, company:'Test', status:'Call booked', call_start_utc:'2030-01-01', is_test:1}, {id:5, company:'Customer', status:'Won', call_start_utc:'2030-01-01'}]};
    const id = Number(path.split('/')[3]);
+   if(path.includes('/meetings/discarded')){
+    assert.equal(options,undefined,'Loading test answers must use GET only');state.archiveReads.push(path);
+    if(state.beforeArchiveRead)await state.beforeArchiveRead(path);
+    if(path.endsWith('/meetings/discarded'))return {discarded_meetings:clone(state.archiveSummaries[id]||[])};
+    return clone(state.archiveSnapshots[path.split('/').at(-1)]);
+   }
    if(id===100)return {lead_id:100,company:'TEST — Ryan AI · Cedar Ridge Concrete',practice_company:'Cedar Ridge Concrete',contact:'Ryan',practice_scenario:'concrete',location:'Sacramento, California',data:clone(server[1]),answers:{},coaching:{},revision:0};
    let meeting=null;
    if (options) {
@@ -93,6 +100,55 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
 let passed = 0;
 async function test(name, run) { await run(); passed++; console.log('PASS:', name); }
 (async () => {
+ await test('Test run is the default and cannot save worksheet or research, while rehearsal remains available',async()=>{
+  const h=harness({runMode:null});await flush();await h.select(1);h.editAnswer('goals','Practice only');h.editCoach(firstCoach);
+  assert.equal(h.context.window.BMTSalesCall.isTestRun(),true);assert.equal(h.$('#sales-run-mode').value,'test');
+  assert.equal(h.$('#sales-meeting-save').disabled,true);assert.equal(h.$('#sales-meeting-save-inline').disabled,true);assert.equal(h.$('#sales-facts-save').disabled,true);
+  assert.equal(await h.submit(),false);assert.equal(await h.form.onsubmit({preventDefault(){}}),false);assert.equal(h.state.posts.length,0);
+  assert.match(h.$('#sales-meeting-state').textContent,/Test run/);assert.equal(h.answer('goals').value,'Practice only');
+  const link=h.$('#sales-ryan-launch a');link.onclick({preventDefault(){},currentTarget:link});assert.equal(h.state.popups.length,1);assert.match(h.state.popups[0].location.href,/lead_id=1/);
+  await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.presentationSaves||0,0);assert.equal(h.state.posts.length,0);
+ });
+ await test('switching to Real meeting preserves inputs and enables deliberate save; switching back blocks it',async()=>{
+  const h=harness({runMode:null});await flush();await h.select(1);h.editAnswer('goals','Two new projects');h.editCoach(firstCoach);
+  h.$('#sales-run-mode').value='real';h.$('#sales-run-mode').onchange();assert.equal(h.state.posts.length,0);assert.equal(h.answer('goals').value,'Two new projects');assert.deepEqual(h.view().coaching,firstCoach);
+  assert.equal(h.$('#sales-meeting-save').disabled,false);assert.equal(h.$('#sales-meeting-save-inline').disabled,false);assert.equal(h.$('#sales-facts-save').disabled,false);assert.equal(await h.submit(),true);assert.equal(h.meetings[1].length,1);
+  h.$('#sales-run-mode').value='test';h.$('#sales-run-mode').onchange();h.editAnswer('goals','Another practice answer');assert.equal(await h.submit(),false);assert.equal(h.state.posts.length,1);assert.equal(h.answers[1].goals,'Two new projects');
+  assert.equal(h.sessionStore.get('bmt-sales-run-mode'),'test');assert.equal(h.draft(1),null);
+ });
+ await test('explicit URL run type overrides remembered type and only the mode survives reload',async()=>{
+  const sessionStore=new Map([['bmt-sales-run-mode','real']]),localStore=new Map([['bmt-sales-prospect','1']]);
+  const h=harness({runMode:null,sessionStore,localStore,search:'?run_mode=test'});await until(()=>h.answer('goals'),'Prospect should load');assert.equal(h.context.window.BMTSalesCall.isTestRun(),true);assert.equal(sessionStore.get('bmt-sales-run-mode'),'test');h.editAnswer('goals','Temporary test answer');
+  const reloaded=harness({runMode:null,sessionStore,localStore});await until(()=>reloaded.answer('goals'),'Reloaded prospect should load');assert.equal(reloaded.context.window.BMTSalesCall.isTestRun(),true);assert.equal(reloaded.answer('goals').value,'');assert.equal(reloaded.state.posts.length,0);
+ });
+ await test('Load last test answers uses the discarded archive read-only and starts a fresh in-memory meeting',async()=>{
+  const h=harness({runMode:null});await flush();await h.select(1);h.fields.services.value='Current company research';h.form.oninput();
+  h.state.archiveSummaries[1]=[{id:'older-test',discarded_at:'2026-12-01T00:00:00Z'},{id:'last-test',discarded_at:'2026-12-03T00:00:00Z'}];
+  h.state.archiveSnapshots['last-test']={discarded_meeting:{id:'last-test',number:1},data:{services:'Outdated company research'},answers:{goals:'Recovered practice goal',trade:'Excavation'},coaching:clone(firstCoach)};
+  assert.equal(h.$('#sales-load-test-answers').hidden,false);assert.equal(await h.$('#sales-load-test-answers').onclick(),true);
+  assert.deepEqual(h.state.archiveReads,['/api/leads/1/sales-call/meetings/discarded','/api/leads/1/sales-call/meetings/discarded/last-test']);
+  assert.equal(h.answer('goals').value,'Recovered practice goal');assert.deepEqual(h.view().coaching,firstCoach);assert.equal(h.fields.services.value,'Current company research');
+  assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);assert.equal(h.context.window.BMTSalesCall.isTestRun(),true);assert.match(h.$('#sales-meeting-state').textContent,/practice only/);
+  h.$('#sales-run-mode').value='real';h.$('#sales-run-mode').onchange();assert.equal(h.$('#sales-load-test-answers').hidden,true);
+  assert.equal(await h.$('#sales-load-test-answers').onclick(),false);assert.equal(h.state.archiveReads.length,2);assert.equal(h.state.posts.length,0);
+  assert.equal(await h.submit(),true);assert.notEqual(h.state.posts[0].payload.meeting_id,'last-test');assert.equal(h.answers[1].goals,'Recovered practice goal');assert.equal(h.meetings[1].length,1);
+ });
+ await test('discarded test answers never load automatically and an empty archive explains the result',async()=>{
+  const sessionStore=new Map([['bmt-sales-run-mode','test']]),localStore=new Map([['bmt-sales-prospect','1']]);
+  const h=harness({runMode:null,sessionStore,localStore});await until(()=>h.answer('goals'),'Selected company must reload');
+  assert.equal(h.answer('goals').value,'');assert.equal(h.state.archiveReads.length,0);h.editAnswer('goals','Keep this practice answer');
+  assert.equal(await h.$('#sales-load-test-answers').onclick(),false);assert.match(h.$('#sales-meeting-state').textContent,/No discarded test answers/);assert.equal(h.answer('goals').value,'Keep this practice answer');assert.equal(h.state.posts.length,0);
+  const reloaded=harness({runMode:null,sessionStore,localStore});await until(()=>reloaded.answer('goals'),'Reloaded company must load');assert.equal(reloaded.answer('goals').value,'');assert.equal(reloaded.state.archiveReads.length,0);
+ });
+ await test('late discarded-answer reads cannot overwrite another selected prospect or a real meeting',async()=>{
+  const h=harness({runMode:null});await flush();await h.select(1);
+  h.state.archiveSummaries[1]=[{id:'last-test',discarded_at:'2026-12-03T00:00:00Z'}];h.state.archiveSnapshots['last-test']={discarded_meeting:{id:'last-test'},answers:{goals:'Do not leak this answer'},coaching:clone(firstCoach)};
+  const gate=deferred();h.state.beforeArchiveRead=path=>path.endsWith('/last-test')?gate.promise:undefined;
+  const loading=h.$('#sales-load-test-answers').onclick();await until(()=>h.state.archiveReads.length===2,'Archive snapshot read must start');
+  await h.select(2);h.editAnswer('goals','Second prospect current answer');gate.resolve();assert.equal(await loading,false);assert.equal(h.picker.value,'2');assert.equal(h.answer('goals').value,'Second prospect current answer');assert.deepEqual(h.view().coaching,{});assert.equal(h.state.posts.length,0);
+  await h.select(1);const realGate=deferred();h.state.beforeArchiveRead=()=>realGate.promise;const switched=h.$('#sales-load-test-answers').onclick();await until(()=>h.state.archiveReads.length===3,'Second archive load must start');
+  h.$('#sales-run-mode').value='real';h.$('#sales-run-mode').onchange();realGate.resolve();assert.equal(await switched,false);assert.equal(h.answer('goals').value,'');assert.equal(h.state.archiveReads.length,3);assert.equal(h.state.posts.length,0);
+ });
  await test('reload starts blank even with saved answers, coaching, browser drafts and old practice mode',async()=>{
   const localStore=new Map([['bmt-sales-prospect','5'],['bmt-sales-facts:5',JSON.stringify({revision:0,data:{},answers:{goals:'Old cached goal'},coaching:firstCoach})]]),sessionStore=new Map([['bmt-sales-practice-mode','1']]);
   const h=harness({localStore,sessionStore});await until(()=>h.answer('goals'),'Selected company must reload');
