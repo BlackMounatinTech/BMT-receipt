@@ -193,7 +193,7 @@ def candidate(con,p):
         if original.tzinfo is None or original>instant():raise ValueError('Use the observed historical introduction timestamp.')
         proof=intelligence.evidence(p.get('history_proof'),'existing conversation history')
         if not lead:
-            n=con.execute("INSERT INTO crm_leads(company,phone,email,need,created_at,updated_at,stage,status) VALUES(?,?,?,?,?,?,'Prospect','Follow-up')",(clean['company'],clean['phone'],clean['email'],clean['issue'],stamp(),stamp())).lastrowid
+            n=con.execute("INSERT INTO crm_leads(company,phone,email,need,created_at,updated_at,stage,status) VALUES(?,?,?,?,?,?,'Outreach','Follow-up')",(clean['company'],clean['phone'],clean['email'],clean['issue'],stamp(),stamp())).lastrowid
             con.execute('UPDATE crm_leads SET location=?,website=? WHERE id=?',(clean['location'],clean['website'],n))
             con.execute('UPDATE crm_ai_prospects SET lead_id=? WHERE id=?',(n,ident))
         else:n=lead['id']

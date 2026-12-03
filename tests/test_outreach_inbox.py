@@ -43,17 +43,41 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(len(store.list_leads()),1);self.assertEqual(calling.call_counts()['total'],before)
         lead=calling.items('dm-leads')[0];self.assertEqual(lead['id'],n);self.assertEqual(lead['phone'],'555-555-0100');self.assertEqual(lead['dm_context'],payload['summary'])
         self.assertEqual(lead['lead_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly']['0'],[[420,1320]])
+        self.assertEqual(lead['stage'],'Cold')
         self.assertTrue(next(x for x in calling.lists() if x['id']=='dm-leads')['scheduled'])
         import crm_schedules
         self.assertEqual(crm_schedules.imported(),[])
         row=inbox.snapshot()['conversations'][0];self.assertTrue(row['dm_call_handoff']);self.assertFalse(row['outreach_archived'])
-        calling.outcome('dm-leads',n,lead['revision'],'No answer','Tried their agreed callback.')
+        calling.outcome('dm-leads',n,lead['revision'],'Follow up','Permission to call the owner Monday, without interest yet.','2026-12-07')
         self.assertEqual(calling.items('dm-leads'),[])
+        import crm_followups
+        callback=next(x for x in crm_followups.rows() if x['id']==n)
+        self.assertEqual(callback['stage'],'Cold');self.assertEqual(callback['follow_up'],'2026-12-07')
         self.assertEqual(inbox.snapshot()['conversations'][0]['contact_method'],'Instagram DM')
         self.post({'op':'request-inbox-check'});run=self.post({'op':'claim'}).json['run']
         self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Instagram',source_url='https://www.instagram.com/fictional',proof='Isolated test of the known original Instagram thread after a phone call.',messages=[dict(text='Can you call me Friday morning instead?',classification='Question',external_key='after-call')]))
         updated=inbox.snapshot()['conversations'][0]
         self.assertTrue(updated['new_reply']);self.assertEqual(updated['last_dm_contacted_at'],'2026-11-24')
+        self.assertEqual(next(x for x in store.list_leads() if x['id']==n)['stage'],'Cold')
+        self.post(dict(op='inbox-check-result',run_id=run,lead_id=n,channel='Instagram',source_url='https://www.instagram.com/fictional',proof='Verified a new reply explicitly asking for advertising help.',messages=[dict(text='I am interested in having you handle our advertising.',classification='Interested',external_key='explicit-interest')]))
+        self.assertEqual(next(x for x in store.list_leads() if x['id']==n)['stage'],'Prospect')
+
+    def test_call_handoff_preserves_existing_explicit_interest(self):
+        run=self.claim()
+        hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
+        for manual in (False,True):
+            with self.subTest(manually_selected=manual):
+                phone='555555010'+str(int(manual))
+                pid=self.post(self.candidate(run,name='Interested '+str(manual),site='https://interested'+str(int(manual))+'.example',phone=phone)).json['id']
+                self.post({'op':'begin-send','id':pid,'run_id':run})
+                n=self.post({'op':'send-result','id':pid,'state':'sent','proof':'Verified outgoing message in the isolated test thread.'}).json['lead_id']
+                self.post(dict(op='reply',id=pid,text='We want your help with our advertising.',classification='Interested',source_url='https://www.facebook.com/messages/t/123'))
+                with store.connect() as con:con.execute('UPDATE crm_leads SET lead_timezone=?,business_hours=?,prospect_tier=1 WHERE id=?',('America/Chicago',json.dumps(hours),n))
+                current=next(x for x in store.list_leads() if x['id']==n)
+                payload=dict(revision=current['revision'],phone=phone,summary='They explicitly want help with their advertising.',agreed=not manual,manually_selected=manual)
+                result=inbox.push_to_call_list(n,payload)
+                lead=next(x for x in calling.items(result['list_id']) if x['id']==n)
+                self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['prospect_tier'],1)
 
     def test_dm_list_exists_empty_and_closed_or_stale_leads_cannot_be_handed_off(self):
         self.assertEqual(next(x for x in calling.lists() if x['id']=='dm-leads')['total'],0)
@@ -84,7 +108,7 @@ class InboxTests(unittest.TestCase):
         lead=calling.items('warm-leads')[0];self.assertEqual(calling.items('dm-leads'),[])
         self.assertEqual(lead['id'],n);self.assertEqual(lead['dm_context'],disclaimer+'\n'+payload['summary'])
         self.assertEqual(lead['status'],before_lead['status']);self.assertEqual(lead['last_contacted_at'],before_lead['last_contacted_at'])
-        self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['revision'],before_lead['revision']+1)
+        self.assertEqual(lead['stage'],'Cold');self.assertEqual(lead['revision'],before_lead['revision']+1)
         self.assertEqual(calling.call_counts()['total'],before_calls);self.assertEqual(len(store.list_leads()),1)
         with store.connect() as con:
             self.assertEqual(dict(con.execute('SELECT * FROM crm_ai_prospects WHERE id=?',(pid,)).fetchone()),before_prospect)
@@ -190,7 +214,7 @@ class InboxTests(unittest.TestCase):
         self.assertTrue(inbox.push_to_call_list(n,promotion)['duplicate'])
         self.assertEqual(calling.items('warm-leads'),[])
         lead=calling.items('dm-leads')[0]
-        self.assertEqual(lead['id'],n);self.assertEqual(lead['stage'],'Prospect');self.assertEqual(lead['dm_context'],promotion['summary'])
+        self.assertEqual(lead['id'],n);self.assertEqual(lead['stage'],'Cold');self.assertEqual(lead['dm_context'],promotion['summary'])
         self.assertEqual(lead['last_call_outcome'],'No answer');self.assertEqual(calling.call_counts()['total'],before_calls)
         with store.connect() as con:
             self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone()[0],1)

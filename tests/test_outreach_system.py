@@ -284,10 +284,20 @@ class OutreachSystemTests(unittest.TestCase):
         data=self.client.get('/api/outreach-system').json
         self.assertEqual(data['prospects'][0]['lead_id'],lead)
         self.assertEqual(data['prospects'][0]['id'],ident)
+        self.assertEqual(next(x for x in store.list_leads() if x['id']==lead)['stage'],'Prospect')
         self.assertEqual(len(data['intelligence']['conversations']),1)
         with store.connect() as con:
             self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_outreach_events').fetchone()[0],0)
             self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_call_events').fetchone()[0],0)
+
+    def test_adopt_existing_callback_does_not_infer_interest(self):
+        run=self.claim();lead=store.add_lead('Demo Concrete',phone='5555550100',stage='Cold',follow_up='2026-12-07')
+        p=self.candidate(run);p.update(op='adopt',original_sent_at=store.now(),history_proof='The original advertising introduction is visible; no reply expressing interest is recorded.')
+        ident=self.post(p).json['id']
+        entry=self.client.get('/api/outreach-system').json['prospects'][0]
+        self.assertEqual(entry['id'],ident);self.assertEqual(entry['lead_id'],lead)
+        current=next(x for x in store.list_leads() if x['id']==lead)
+        self.assertEqual(current['stage'],'Cold');self.assertEqual(current['follow_up'],'2026-12-07')
 
     def block_facebook(self,run,kind='history_missing',blocks_history=True):
         return self.post({'op':'channel-block','run_id':run,'channel':'Facebook','kind':kind,'reason':'Facebook displays Chat history is missing.','action':'Restore Messenger history with the code prompt, then select Check next run.','proof':'Observed missing-history prompt in the signed-in Messenger inbox.','blocks_history':blocks_history})
@@ -397,6 +407,7 @@ class OutreachSystemTests(unittest.TestCase):
         self.assertEqual(entry['id'],ident);self.assertEqual(entry['message'],original)
         self.assertEqual(entry['variant'],'historical-import')
         self.assertEqual(entry['source_type'],'existing_conversation')
+        self.assertEqual(next(x for x in store.list_leads() if x['id']==entry['lead_id'])['stage'],'Outreach')
         self.assertEqual(self.post({'op':'begin-send','run_id':run,'id':ident},False).status_code,400)
         with store.connect() as con:self.assertEqual(con.execute('SELECT COUNT(*) FROM crm_outreach_events').fetchone()[0],0)
 

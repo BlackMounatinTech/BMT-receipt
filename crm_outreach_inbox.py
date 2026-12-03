@@ -157,7 +157,9 @@ def push_to_call_list(lead_id,payload):
         con.execute('''INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,contacted_at,list_id) VALUES(?,?,?,?,?,?,?)
             ON CONFLICT(lead_id) DO UPDATE SET pushed_at=excluded.pushed_at,summary=excluded.summary,list_id=excluded.list_id''',
             (lead_id,stamp,context,row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at'],list_id))
-        con.execute("UPDATE crm_leads SET phone=?,lead_timezone=?,stage='Prospect',updated_at=?,revision=revision+1 WHERE id=?",(formatted,zone,stamp,lead_id))
+        # Permission to call is not interest in working with us. Keep existing
+        # prospects active, but make other outreach contacts eligible for Calling.
+        con.execute("UPDATE crm_leads SET phone=?,lead_timezone=?,stage=CASE WHEN stage='Outreach' THEN 'Cold' ELSE stage END,updated_at=?,revision=revision+1 WHERE id=?",(formatted,zone,stamp,lead_id))
         con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,stamp))
     return dict(ok=True,list_id=list_id,lead_id=lead_id)
 
