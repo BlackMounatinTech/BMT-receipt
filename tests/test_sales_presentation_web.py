@@ -1,12 +1,54 @@
 """The presentation webpage is read-only and shares no private call notes."""
 import os
+import re
 import tempfile
 import unittest
+from decimal import Decimal
+from html.parser import HTMLParser
 from unittest.mock import patch
 
 import crm_sales_call as sales
 import crm_store as store
 import crm_web
+
+
+class PresentationMarkup(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.text = []
+        self.elements = []
+        self.in_main = False
+        self.sections = []
+        self.videos = []
+        self.video = None
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.elements.append((tag, attrs))
+        if tag == 'main':
+            self.in_main = True
+        if self.in_main and tag == 'section':
+            self.sections.append(attrs.get('id'))
+        if tag == 'video':
+            self.video = {'attrs': attrs, 'sources': []}
+            self.videos.append(self.video)
+        if tag == 'source' and self.video is not None:
+            self.video['sources'].append(attrs)
+
+    def handle_endtag(self, tag):
+        if tag == 'main':
+            self.in_main = False
+        if tag == 'video':
+            self.video = None
+
+    def handle_data(self, data):
+        if data.strip():
+            self.text.append(data.strip())
+
+    @property
+    def visible_text(self):
+        return ' '.join(' '.join(self.text).split())
 
 
 class SalesPresentationWebTests(unittest.TestCase):
@@ -78,20 +120,85 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertEqual(self.client.get(f'/sales-presentation/{lid}').status_code, 400)
         self.assertEqual(self.client.get('/sales-presentation/999999').status_code, 404)
 
-    def test_asset_endpoint_serves_curated_images_and_rejects_internal_files(self):
+    def test_asset_endpoint_serves_curated_media_and_rejects_internal_files(self):
         from crm_sales_presentation import WEB_ASSETS
         self.assertTrue(WEB_ASSETS)
         for filename in WEB_ASSETS:
             with self.subTest(filename=filename):
                 response = self.client.get('/sales-presentation/assets/' + filename)
                 self.assertEqual(response.status_code, 200)
-                self.assertTrue(response.mimetype.startswith('image/'))
+                if filename.endswith('.mp4'):
+                    self.assertEqual(response.mimetype, 'video/mp4')
+                else:
+                    self.assertTrue(response.mimetype.startswith('image/'))
                 response.close()
         for filename in ('bmdw-sales-proof-evidence.json', 'bmdw-story-evidence.json',
                          'BMT Advertising Sales Presentation.pdf', '../crm_web.py',
                          '%2e%2e%2fcrm_web.py', 'not-an-asset.jpg'):
             with self.subTest(filename=filename):
                 self.assertEqual(self.client.get('/sales-presentation/assets/' + filename).status_code, 404)
+
+    def test_call_presentation_starts_with_one_campaign_result_without_marketing_fluff(self):
+        response = self.client.get('/sales-presentation')
+        self.assertEqual(response.status_code, 200)
+        page = PresentationMarkup(response.get_data(as_text=True))
+        text = page.visible_text
+        self.assertEqual(page.sections[0], 'results')
+        self.assertIn('Ads that start the conversation.', text)
+        for phrase in ('Real projects. Real advertising.', 'Good work.',
+                       'Seen by the right people.', 'Different campaigns.',
+                       'Website traffic', 'A closer look at the data'):
+            self.assertNotIn(phrase.lower(), text.lower())
+        self.assertFalse(any('hero' in attrs.get('class', '').split()
+                             for _, attrs in page.elements))
+        for metric in ('$189.54', '$9.48', '14,510', '101'):
+            self.assertEqual(sum(metric == item for item in page.text), 1, metric)
+        self.assertEqual(sum(item == '20' for item in page.text), 1)
+        self.assertFalse(re.search(r'\b3\s*[–-]\s*5\s+(?:jobs|sales)\b', text))
+        self.assertFalse(re.search(r'\bthree\s+to\s+five\s+(?:jobs|sales)\b', text, re.I))
+
+    def test_institute_examples_are_playable_videos_with_seekable_media(self):
+        response = self.client.get('/sales-presentation')
+        page = PresentationMarkup(response.get_data(as_text=True))
+        self.assertEqual(len(page.videos), 2)
+        sources = []
+        for video in page.videos:
+            attrs = video['attrs']
+            self.assertIn('controls', attrs)
+            self.assertIn('playsinline', attrs)
+            self.assertEqual(attrs.get('preload'), 'metadata')
+            self.assertNotIn('autoplay', attrs)
+            self.assertTrue(attrs.get('poster', '').endswith('.jpg'))
+            video_sources = video['sources'] or [{'src': attrs.get('src', '')}]
+            self.assertEqual(len(video_sources), 1)
+            source = video_sources[0]['src']
+            self.assertTrue(source.startswith('/sales-presentation/assets/'))
+            self.assertTrue(source.endswith('.mp4'))
+            sources.append(source)
+            media = self.client.get(source, headers={'Range': 'bytes=0-1023'})
+            self.assertEqual(media.status_code, 206)
+            self.assertEqual(media.mimetype, 'video/mp4')
+            self.assertTrue(media.headers.get('Content-Range', '').startswith('bytes 0-1023/'))
+            self.assertEqual(len(media.data), 1024)
+            self.assertIn(b'ftyp', media.data[:32])
+            media.close()
+        self.assertEqual(len(set(sources)), 2)
+
+    def test_quote_results_show_the_correct_two_year_value_without_calling_it_revenue(self):
+        from crm_sales_presentation import PROOF
+        annual = [row for row in PROOF['annual'] if row['year'] in (2025, 2026)]
+        self.assertEqual(sum(Decimal(row['total']) for row in annual), Decimal('1662724.46'))
+        self.assertEqual(sum(row['records'] for row in annual), 131)
+        response = self.client.get('/sales-presentation')
+        page = PresentationMarkup(response.get_data(as_text=True))
+        text = page.visible_text
+        self.assertLess(page.sections.index('results'), page.sections.index('quoted-work'))
+        self.assertLess(page.sections.index('quoted-work'), page.sections.index('projects'))
+        for figure in ('$1.66M', '$69K', '131'):
+            self.assertEqual(sum(item == figure for item in page.text), 1, figure)
+        self.assertIn('24-month comparison', text)
+        self.assertIn('through November 5', text)
+        self.assertIn('Quote value, not collected revenue.', text)
 
 
 if __name__ == '__main__':

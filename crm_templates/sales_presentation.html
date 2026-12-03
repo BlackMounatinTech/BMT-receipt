@@ -7,121 +7,83 @@
   <meta name="theme-color" content="#101d31">
   <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
-  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=web-20261203">
+  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=focused-20261203">
   <script defer src="/crm-assets/sales_presentation.js?v=web-20261203"></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
 <a class="skip" href="#main">Skip to presentation</a>
 <header class="topbar">
-  <a class="brand" href="#main" aria-label="Black Mountain Technologies presentation">
-    <img src="/sales-presentation/assets/bmt-logo-mountains.png" alt="" width="46" height="46">
-    <span>BLACK MOUNTAIN<small>TECHNOLOGIES</small></span>
-  </a>
-  <nav aria-label="Presentation sections"><a href="#results">The results</a><a href="#projects">The projects</a><a href="#your-campaign">Your campaign</a></nav>
+  <a class="brand" href="#main" aria-label="Black Mountain Technologies presentation"><img src="/sales-presentation/assets/bmt-logo-mountains.png" alt="" width="38" height="38"><span>BLACK MOUNTAIN<small>TECHNOLOGIES</small></span></a>
+  <nav aria-label="Presentation sections"><a href="#results">The ad</a><a href="#quoted-work">Quoted work</a><a href="#projects">Projects</a><a href="#your-campaign">Your campaign</a></nav>
   <button class="present-button" id="present-toggle" type="button">Full screen</button>
 </header>
 <main id="main">
-  <section class="hero">
-    <div class="hero-copy">
-      <p class="eyebrow">Real projects. Real advertising.</p>
-      <h1>Good work.<br>Seen by the<br><em>right people.</em></h1>
-      <p class="hero-intro">Facebook &amp; Instagram advertising.<br>Built on our own contracting experience.</p>
-      <a class="button" href="#results">See the results</a>
-      <p class="prepared">Prepared for <strong>{{ presentation.company }}</strong>{% if presentation.practice %}<span>Fictional practice company</span>{% endif %}</p>
+  <section id="results" class="section results">
+    <div class="result-heading"><h1>Ads that start the conversation.</h1><p>Black Mountain Dirt Works · Meta Messenger · August 19–31, 2026</p></div>
+    <div class="ad-proof">
+      <figure class="actual-creative"><img src="/sales-presentation/assets/bmdw-messenger-creative.png" alt="Actual Black Mountain Dirt Works ad showing foundation excavation, services, service area and the call or text number" fetchpriority="high" width="1080" height="1350"><figcaption>Foundation excavation · Actual ad creative</figcaption></figure>
+      <div class="campaign-result">
+        <div class="main-result"><strong>20</strong><h2>conversations<br>in 13 days.</h2></div>
+        <dl class="metrics"><div><dt>Ad spend · CAD</dt><dd>$189.54</dd></div><div><dt>Per conversation · CAD</dt><dd>$9.48</dd></div><div><dt>Link clicks</dt><dd>101</dd></div><div><dt>Impressions</dt><dd>14,510</dd></div></dl>
+        <div class="ad-points"><span>Clear services</span><span>Local service area</span><span>Simple way to enquire</span></div>
+        <p class="fine">Historical campaign results. Conversations are not confirmed jobs.</p>
+      </div>
     </div>
-    <figure class="hero-photo">
-      <img src="/sales-presentation/assets/bmdw-backyard-after-patio.jpg" alt="Black Mountain Dirt Works' completed Courtenay backyard, with the concrete patio beside the house" fetchpriority="high" width="1800" height="1350">
-      <figcaption><span>BLACK MOUNTAIN DIRT WORKS</span><strong>The work behind the advertising.</strong><a href="#courtenay">View the transformation</a></figcaption>
-    </figure>
   </section>
 
-  <section id="results" class="section results">
-    <div class="section-heading"><div><p class="eyebrow">The evidence</p><h2>Ads that start<br>the conversation.</h2></div><p>These are campaigns for Black Mountain Dirt Works, our own contracting company on Vancouver Island.</p></div>
-    <div class="ad-proof">
-      <div class="creative-column">
-        <figure class="actual-creative"><img src="/sales-presentation/assets/bmdw-messenger-creative.png" alt="Actual Black Mountain Dirt Works project advertisement used for Messenger enquiries" loading="lazy" width="1080" height="1350"><figcaption>Actual project creative · Black Mountain Dirt Works</figcaption></figure>
-        <details class="second-creative"><summary>See another real creative</summary><img src="/sales-presentation/assets/bmdw-spring-ad-preview.png" alt="Historical Black Mountain Dirt Works spring advertisement" loading="lazy"><p class="fine">Historical creative example. The campaign figures shown here apply to the Messenger campaign.</p></details>
-      </div>
-      <div class="campaign-result">
-        <p class="eyebrow">Meta Messenger campaign · August 19–31, 2026</p>
-        <div class="main-result"><strong>20</strong><h3>conversations started<br>in 13 days.</h3></div>
-        <dl class="metrics">
-          <div><dt>Ad spend · CAD</dt><dd>$189.54</dd></div><div><dt>Per conversation · CAD</dt><dd>$9.48</dd></div>
-          <div><dt>Impressions</dt><dd>14,510</dd></div><div><dt>Link clicks</dt><dd>101</dd></div>
-        </dl>
-        <div class="why"><h3>The approach behind the creative</h3><p><strong>Real work in the creative.</strong> Show the kinds of projects a customer can picture at their own property.</p><p><strong>A local, specific message.</strong> Put the service and area at the centre of the campaign.</p><p><strong>A simple next step.</strong> Let someone message the business, then discuss the location, scope and budget.</p></div>
-        <p class="fine">Meta-reported conversations are enquiries, not confirmed qualified leads or booked jobs. These figures are from the same 13-day reporting window.</p>
-      </div>
-    </div>
-    <div class="report-block">
-      <div class="report-heading"><p class="eyebrow">A closer look at the data</p><h3>Different campaigns.<br>Clear, separate results.</h3></div>
-      <div class="report-campaigns">
-      {% for c in presentation.campaigns %}
-        <article class="report-campaign"><header><h4>{{ 'Messenger enquiries' if c.id == 'messenger-aug19-31-2026' else 'Website traffic' }}</h4><p>{{ c.period_label }}<span>{{ 'Selected reporting window' if c.id == 'messenger-aug19-31-2026' else 'Full export reporting window' }}</span></p></header>
-          <dl class="report-metrics">
-            <div><dt>{{ c.result_label }}</dt><dd>{{ '{:,}'.format(c.results) }}</dd></div><div><dt>Ad spend · CAD</dt><dd>${{ c.spend }}</dd></div>
-            <div><dt>{{ 'Cost per conversation · CAD' if c.id == 'messenger-aug19-31-2026' else 'Cost per page view · CAD' }}</dt><dd>${{ c.cost_per_result }}</dd></div><div><dt>Impressions</dt><dd>{{ '{:,}'.format(c.impressions) }}</dd></div>
-            <div><dt>Link clicks</dt><dd>{{ '{:,}'.format(c.link_clicks) }}</dd></div><div><dt>Link click-through rate</dt><dd>{{ c.ctr }}</dd></div>
-            {% if c.reach %}<div><dt>People reached</dt><dd>{{ '{:,}'.format(c.reach) }}</dd></div>{% endif %}
-          </dl>
-          <p class="fine">{{ 'These are the same 20 conversations shown above. The results are not additional.' if c.id == 'messenger-aug19-31-2026' else 'Landing-page views measure website visits. They are not enquiries or sales.' }}</p>
-        </article>
-      {% endfor %}
-      </div>
-      <details class="source-details"><summary>Where these numbers come from</summary><p>Meta campaign exports, checked December 3, 2026. The Messenger figures add the campaign’s daily rows from August 19–31. The website campaign uses the export’s January 1–November 26 reporting window; that is not a claim that it ran every day.</p><p>Attribution setting: 7-day click or 1-day view. Messenger reach is omitted because daily reach cannot be added to produce unique reach across the period. The different campaign objectives should be assessed separately.</p><img src="/sales-presentation/assets/bmdw-actual-ad.png" alt="Saved native Meta preview of the Black Mountain Dirt Works advertisement" loading="lazy"><p class="fine">Saved ad preview. The figures above come from the campaign exports.</p></details>
+  <section id="quoted-work" class="quoted-work">
+    <div class="wrap">
+      <div class="quote-heading"><h2>Quoted work from targeted Meta ads.</h2><p>2025–2026 · through November 5</p></div>
+      <dl class="quote-stats" aria-label="1,662,724.46 Canadian dollars in quoted work across 131 sent quote records, spread across 24 months for comparison">
+        <div><dt>Quoted work · CAD</dt><dd>{{ presentation.quote_summary.total_display }}</dd></div><div><dt>Per month · 24-month comparison</dt><dd>{{ presentation.quote_summary.monthly_display }}</dd></div><div><dt>Quotes sent</dt><dd>{{ presentation.quote_summary.records }}</dd></div>
+      </dl>
+      <p class="fine">Quote value, not collected revenue.</p>
     </div>
   </section>
 
   <section id="projects" class="projects-section">
-    <div class="section-heading wrap"><div><p class="eyebrow">From an ad to a real project</p><h2>The work<br>we won.</h2></div><p>Three multi-five-figure jobs secured through Meta ads. Three examples from dozens of jobs.</p></div>
+    <div class="projects-heading wrap"><h2>The projects.</h2><p>Multi-five-figure jobs secured through Meta ads.</p></div>
     {% for project in presentation.projects %}
     <article id="{{ project.anchor }}" class="project wrap {{ project.get('orientation','landscape') }}">
-      <div class="project-heading"><div><h3>{{ project.name }}</h3><p>{{ project.description }}</p></div><span class="project-value">Multi-five-figure job<span>Secured through Meta ads</span></span></div>
-      <div class="photo-pair">
+      <div class="project-heading"><h3>{{ project.name }}</h3><span>Multi-five-figure job</span></div>
+      <div class="photo-pair{% if project.get('before_video') %} video-pair{% endif %}">
       {% for side in ['before','after'] %}
-        <figure><button type="button" class="photo-open" data-photo="{{ project[side + '_url'] }}" data-caption="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}" aria-label="Enlarge {{ side }} photo: {{ project.name }}"><img src="{{ project[side + '_url'] }}" alt="{{ project.name }} — {{ project.get(side + '_label',side|upper)|lower }}" loading="lazy"></button><figcaption><strong>{{ project.get(side + '_label',side|upper) }}</strong>{% if side == 'after' and project.get('after_caption') %}<span>{{ project.after_caption }}</span>{% endif %}</figcaption></figure>
+        <figure>
+          {% if project.get(side + '_video') %}
+          <video controls playsinline preload="metadata" poster="{{ project[side + '_url'] }}" aria-label="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}"><source src="{{ project[side + '_video'] }}" type="video/mp4">Your browser does not support this video. <a href="{{ project[side + '_video'] }}">Open video</a>.</video>
+          {% else %}
+          <button type="button" class="photo-open" data-photo="{{ project[side + '_url'] }}" data-caption="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}" aria-label="Enlarge {{ side }} photo: {{ project.name }}"><img src="{{ project[side + '_url'] }}" alt="{{ project.name }} — {{ project.get(side + '_label',side|upper)|lower }}" loading="lazy"></button>
+          {% endif %}
+          <figcaption>{{ project.get(side + '_label',side|upper) }}</figcaption>
+        </figure>
       {% endfor %}
       </div>
-      <a class="source-link" href="{{ project.source }}" target="_blank" rel="noopener">View the project on Black Mountain Dirt Works</a>
     </article>
     {% endfor %}
-    <p class="project-basis wrap">Project values and Meta-ad origin confirmed by the business owner. These projects are separate examples; they are not attributed to the specific reporting windows above.</p>
-  </section>
-
-  <section class="section business-context wrap">
-    <div><p class="eyebrow">The scale of the work</p><h2>Substantial projects.<br>A focused pipeline.</h2><p>Our own quote records show the kind of work we were pricing. The aim is to create relevant conversations about work that fits the business.</p><p class="fine">Business context, separate from the campaign results. Quoted work is not collected revenue, and these totals are not attributed to advertising.</p></div>
-    <div class="quote-chart" aria-label="Sent quote value: 2025 $721,660.35 CAD across 62 records; 2026 $941,064.11 CAD across 69 records">
-      <div class="chart-row"><div><span>2025</span><strong>$721,660 <small>CAD</small></strong></div><div class="bar-track"><span style="width:76.7%"></span></div><p>62 sent quote records</p></div>
-      <div class="chart-row"><div><span>2026</span><strong>$941,064 <small>CAD</small></strong></div><div class="bar-track"><span style="width:100%"></span></div><p>69 sent quote records · through November 5</p></div>
-      <p class="fine">Recovered quote records, checked November 26, 2026. Alternative scopes can appear as separate records. Bars start at zero.</p>
-    </div>
   </section>
 
   <section id="your-campaign" class="your-campaign section">
     <div class="wrap">
-      <div class="section-heading"><div><p class="eyebrow">Your work. Your market.</p><h2>Now, picture<br><em>your company.</em></h2></div><p>Real project photography. A clear service. A local audience. A straightforward way to request a quote.</p></div>
+      <h2>Your campaign.</h2>
       <div class="prospect-layout">
         <div class="ad-concept">
-          <p class="concept-label">Illustrative ad concept · not published</p>
+          <p class="concept-label">Illustrative ad · {{ presentation.company }}</p>
           <article class="social-ad">
-            <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div><span class="ad-menu" aria-hidden="true">···</span></div>
+            <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div></div>
             <p class="social-copy">Ready to get your next project moving?<br>{{ presentation.service }} in <span data-prospect-area>{{ presentation.area }}</span>. Tell us what you have in mind.</p>
-            {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your completed work,<br>front and centre.</strong><p>We build the creative around a real project photo from your company.</p></div>{% endif %}
-            <div class="social-action"><div><span>{{ presentation.company }}</span><h3>Let’s talk about your project.</h3></div><span class="mock-cta">Get a quote</span></div>
+            {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>{% endif %}
+            <div class="social-action"><h3>Let’s talk about your project.</h3><span class="mock-cta">Get a quote</span></div>
           </article>
-          {% if presentation.photo %}<a class="source-link" href="{{ presentation.photo.source_url }}" target="_blank" rel="noopener">View the original company project photo</a>{% endif %}
         </div>
-        <div class="campaign-plan"><p class="eyebrow">The campaign we build around you</p><h3>Make the right<br>work the focus.</h3>
-          <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd>Project details, location, budget and contact information.</dd></div></dl>
-          <div class="responsibility"><h4>We handle the advertising.</h4><p>Creative, copy, local targeting, the enquiry form and campaign review.</p><h4>You handle the estimate and the job.</h4><p>Follow up with the customer, confirm the scope, quote the work and close the project.</p></div>
+        <div class="campaign-plan">
+          <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd>Project, location, budget and contact details.</dd></div></dl>
+          <p>We handle the creative, targeting and enquiry form. Your team follows up, quotes and closes the work.</p>
         </div>
       </div>
-      <div class="customer-path"><span>The customer’s next steps</span><ol><li>See your project</li><li>Send an enquiry</li><li>Discuss the fit</li><li>Arrange a quote</li></ol></div>
     </div>
   </section>
-  <section class="closing wrap"><p class="eyebrow">Let’s talk it through</p><h2>What would you<br>like to know?</h2><p>A clear campaign, built around the work you want more of.</p></section>
 </main>
 <footer class="footer wrap"><span>BLACK MOUNTAIN TECHNOLOGIES</span><a href="https://blackmountaintech.ca/" target="_blank" rel="noopener">blackmountaintech.ca</a><a href="{{ presentation.pdf_url }}">Download PDF copy</a></footer>
-<dialog id="photo-dialog" aria-label="Project photo"><button id="photo-close" type="button">Close photo</button><img id="photo-full" src="" alt=""><p id="photo-caption"></p></dialog>
+<dialog id="photo-dialog" aria-label="Project photo"><button id="photo-close" type="button">Close photo</button><img id="photo-full" alt=""><p id="photo-caption"></p></dialog>
 </body>
 </html>
