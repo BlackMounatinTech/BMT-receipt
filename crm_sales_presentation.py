@@ -1,6 +1,7 @@
 """Advertising evidence, presentation webpage, and optional PDF export."""
 from io import BytesIO
 from pathlib import Path
+from decimal import Decimal
 from xml.sax.saxutils import escape
 import re,json
 from pypdf import PdfReader,PdfWriter
@@ -22,6 +23,7 @@ PROJECT_SLIDES=(
 INK='#20242A';MUTED='#69727B';BLUE='#478FC8';GREEN='#267044';PALE='#F5F8FA';LIGHT='#ACD8FB';LINE='#E9EFF3'
 WEB_ASSETS={p[k] for p in PROJECT_SLIDES for k in ('before','after')}|{
  'bmt-logo-mountains.png','bmdw-messenger-creative.png','bmdw-spring-ad-preview.png','bmdw-actual-ad.png',
+ 'bmdw-institute-before.mp4','bmdw-institute-after.mp4',
 }
 
 def web_presentation(lead_id=None):
@@ -38,20 +40,19 @@ def web_presentation(lead_id=None):
  area=', '.join(part.strip() for part in str(area).split(',')[:3])[:140]
  projects=[]
  for i,p in enumerate(PROJECT_SLIDES):
-  projects.append({**p,'anchor':('institute','courtenay','retaining-wall')[i],
+  project={**p,'anchor':('institute','courtenay','retaining-wall')[i],
    'before_url':'/sales-presentation/assets/'+p['before'],
    'after_url':'/sales-presentation/assets/'+p['after'],
-   'description':p.get('description','From excavation to a completed retaining wall and patio, shown side by side.')})
- evidence_path=ASSETS/'bmdw-campaign-evidence.json'
- raw_campaigns=json.loads(evidence_path.read_text()).get('records',[]) if evidence_path.exists() else []
- campaigns=[]
- for c in raw_campaigns:
-  if c['id']=='messenger-report-2026':continue # Same campaign, overlapping window.
-  fields=('id','label','period_label','currency','spend','reach','impressions','link_clicks','results','result_label','cost_per_result')
-  campaigns.append({k:c[k] for k in fields}|dict(ctr=f"{c['link_ctr']:.2f}%"))
+   'description':p.get('description','From excavation to a completed retaining wall and patio, shown side by side.')}
+  if i==0:project.update(before_video='/sales-presentation/assets/bmdw-institute-before.mp4',after_video='/sales-presentation/assets/bmdw-institute-after.mp4')
+  projects.append(project)
+ annual=[row for row in PROOF['annual'] if row['year'] in (2025,2026)]
+ total=sum((Decimal(row['total']) for row in annual),Decimal(0))
+ quotes=dict(total=str(total),monthly=f'{total/24:.2f}',records=sum(row['records'] for row in annual),
+  total_display=f'${total/Decimal(1000000):.2f}M',monthly_display=f'${total/24/1000:.0f}K')
  # Provenance files and internal CRM fields are deliberately not serialized.
  return dict(lead_id=lead_id,company=company,service=service,area=area,
-  photo=selected,projects=projects,campaigns=campaigns,proof=PROOF,
+  photo=selected,projects=projects,quote_summary=quotes,proof=PROOF,
   pdf_url=f'/api/leads/{lead_id}/sales-presentation?download=1' if lead_id is not None else '/api/sales-presentation?download=1',
   practice=bool(r.get('lead',{}).get('is_test')))
 class Slide:
