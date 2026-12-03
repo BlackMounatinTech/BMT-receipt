@@ -157,32 +157,31 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertFalse(re.search(r'\b3\s*[–-]\s*5\s+(?:jobs|sales)\b', text))
         self.assertFalse(re.search(r'\bthree\s+to\s+five\s+(?:jobs|sales)\b', text, re.I))
 
-    def test_institute_examples_are_playable_videos_with_seekable_media(self):
+    def test_institute_shows_three_actual_progress_photos_without_before_after_labels(self):
+        from crm_sales_presentation import INSTITUTE_PHOTOS
         response = self.client.get('/sales-presentation')
-        page = PresentationMarkup(response.get_data(as_text=True))
-        self.assertEqual(len(page.videos), 2)
-        sources = []
-        for video in page.videos:
-            attrs = video['attrs']
-            self.assertIn('controls', attrs)
-            self.assertIn('playsinline', attrs)
-            self.assertEqual(attrs.get('preload'), 'metadata')
-            self.assertNotIn('autoplay', attrs)
-            self.assertTrue(attrs.get('poster', '').endswith('.jpg'))
-            video_sources = video['sources'] or [{'src': attrs.get('src', '')}]
-            self.assertEqual(len(video_sources), 1)
-            source = video_sources[0]['src']
-            self.assertTrue(source.startswith('/sales-presentation/assets/'))
-            self.assertTrue(source.endswith('.mp4'))
-            sources.append(source)
-            media = self.client.get(source, headers={'Range': 'bytes=0-1023'})
-            self.assertEqual(media.status_code, 206)
-            self.assertEqual(media.mimetype, 'video/mp4')
-            self.assertTrue(media.headers.get('Content-Range', '').startswith('bytes 0-1023/'))
-            self.assertEqual(len(media.data), 1024)
-            self.assertIn(b'ftyp', media.data[:32])
+        html = response.get_data(as_text=True)
+        institute = html[html.index('id="institute"'):html.index('id="courtenay"')]
+        page = PresentationMarkup(institute)
+        self.assertFalse(page.videos)
+        images = [attrs for tag, attrs in page.elements if tag == 'img']
+        enlarge = [attrs for tag, attrs in page.elements if tag == 'button' and 'data-photo' in attrs]
+        self.assertEqual(len(images), 3)
+        self.assertEqual(len(enlarge), 3)
+        expected = {'/sales-presentation/assets/' + photo['file'] for photo in INSTITUTE_PHOTOS}
+        self.assertEqual({image['src'] for image in images}, expected)
+        self.assertEqual({button['data-photo'] for button in enlarge}, expected)
+        self.assertNotIn('BEFORE', page.visible_text)
+        self.assertNotIn('AFTER', page.visible_text)
+        for photo, image in zip(INSTITUTE_PHOTOS, images):
+            self.assertIn(photo['caption'], page.visible_text)
+            self.assertEqual(image['alt'], photo['caption'])
+            self.assertEqual(int(image['width']), photo['width'])
+            self.assertEqual(int(image['height']), photo['height'])
+            media = self.client.get(image['src'])
+            self.assertEqual(media.status_code, 200)
+            self.assertEqual(media.mimetype, 'image/jpeg')
             media.close()
-        self.assertEqual(len(set(sources)), 2)
 
     def test_quote_results_show_the_correct_two_year_value_without_calling_it_revenue(self):
         from crm_sales_presentation import PROOF

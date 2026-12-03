@@ -77,7 +77,40 @@
       "after_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/video-1.mp4",
       "before_sha256": "8ff57d51595d2aa1a3be93ae1e6247d4d56aa85aca5af12aac9340ae5067fd3a",
       "after_sha256": "30be15264ed29403dfeab8f2822cc553fd12445dc4a9c36b95517da1ad39108a",
-      "frame_seconds": 0.5
+      "frame_seconds": 0.5,
+      "gallery": [
+        {
+          "asset": "bmdw-institute-block-lift.jpg",
+          "caption": "Moving concrete retaining blocks",
+          "source_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/02.jpg",
+          "width": 1600,
+          "height": 1200,
+          "sha256": "87dad1c2d94f2add1b932df89042527a34c051b7085b4ebf7c51809c794fd62b",
+          "original_photograph": true,
+          "video_frame": false
+        },
+        {
+          "asset": "bmdw-institute-trench-work.jpg",
+          "caption": "Trenching and wall preparation",
+          "source_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/04.jpg",
+          "width": 1600,
+          "height": 2133,
+          "sha256": "2f051b6e56f6b18cedcc0989f04e2a17807133138e6a53cfddd5654bb97e2fbd",
+          "original_photograph": true,
+          "video_frame": false
+        },
+        {
+          "asset": "bmdw-institute-wall-progress.jpg",
+          "caption": "Retaining wall installation",
+          "source_url": "https://blackmountaindirtworks.net/assets/projects/institute-project/05.jpg",
+          "width": 1600,
+          "height": 1200,
+          "sha256": "56a0552258cd94036deca5067b764229e9c19f8cdcef6bf0b2c470557d95e2d7",
+          "original_photograph": true,
+          "video_frame": false
+        }
+      ],
+      "gallery_basis": "Actual project photographs selected December 3, 2026 to show work in progress without a before/after pairing."
     }
   ],
   "ad_example": {

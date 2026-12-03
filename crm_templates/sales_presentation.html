@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#101d31">
   <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
-  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=focused-20261203">
+  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=institute-photos-20261203">
   <script defer src="/crm-assets/sales_presentation.js?v=web-20261203"></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
@@ -46,18 +46,22 @@
     {% for project in presentation.projects %}
     <article id="{{ project.anchor }}" class="project wrap {{ project.get('orientation','landscape') }}">
       <div class="project-heading"><h3>{{ project.name }}</h3><span>Multi-five-figure job</span></div>
-      <div class="photo-pair{% if project.get('before_video') %} video-pair{% endif %}">
+      {% if project.get('gallery') %}
+      <div class="project-gallery" aria-label="Institute infrastructure upgrade project photos">
+      {% for photo in project.gallery %}
+        <figure><button type="button" class="photo-open" data-photo="{{ photo.url }}" data-caption="{{ photo.caption }}" aria-label="Enlarge Institute project photo: {{ photo.caption }}"><img src="{{ photo.url }}" alt="{{ photo.caption }}" loading="lazy" width="{{ photo.width }}" height="{{ photo.height }}"></button><figcaption>{{ photo.caption }}</figcaption></figure>
+      {% endfor %}
+      </div>
+      {% else %}
+      <div class="photo-pair">
       {% for side in ['before','after'] %}
         <figure>
-          {% if project.get(side + '_video') %}
-          <video controls playsinline preload="metadata" poster="{{ project[side + '_url'] }}" aria-label="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}"><source src="{{ project[side + '_video'] }}" type="video/mp4">Your browser does not support this video. <a href="{{ project[side + '_video'] }}">Open video</a>.</video>
-          {% else %}
           <button type="button" class="photo-open" data-photo="{{ project[side + '_url'] }}" data-caption="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}" aria-label="Enlarge {{ side }} photo: {{ project.name }}"><img src="{{ project[side + '_url'] }}" alt="{{ project.name }} — {{ project.get(side + '_label',side|upper)|lower }}" loading="lazy"></button>
-          {% endif %}
           <figcaption>{{ project.get(side + '_label',side|upper) }}</figcaption>
         </figure>
       {% endfor %}
       </div>
+      {% endif %}
     </article>
     {% endfor %}
   </section>
