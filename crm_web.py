@@ -388,6 +388,14 @@ def outreach_read(n):
         return jsonify(ok=True)
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
+@app.post('/api/outreach-inbox/<int:n>/manual-reply')
+def outreach_manual_reply(n):
+    import crm_outreach_inbox
+    try:return jsonify(crm_outreach_inbox.record_manual_reply(n,request.get_json(silent=True)))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
 @app.get('/api/leads/<int:n>/notes')
 def notes(n):
     return jsonify(notes=store.notes_for(n))
