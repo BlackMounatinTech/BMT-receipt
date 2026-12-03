@@ -7,7 +7,7 @@
   const outcomeNeedsReview = new Set();
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
-  const pages = ['calling','called','booked','booking','leads','calendar','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'];
+  const pages = ['calling','called','booked','booking','leads','calendar','stats','system','employees','sales-call','onboarding','practice','procedures','scripts','vision'];
   let noteTimer=null, noteWrites=Promise.resolve(), displayedLeadId=null;
   const noteKey=id=>'bmt-call-notes:'+id;
   function localDraft(id){try{return JSON.parse(localStorage.getItem(noteKey(id))||'null');}catch{return null;}}
