@@ -107,7 +107,11 @@
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
    if(!answerData.trade){const text=[data.company,d.services,data.research].join(' ');answerData.trade=/excavat|grading/i.test(text)?'Excavation':/concrete/i.test(text)?'Concrete':/deck|fenc|gazebo|pergola|carpentry/i.test(text)?'Carpentry':/landscap|hardscap|paver/i.test(text)?'Landscaping':'';}
    $('#sales-prospect-context').hidden=false;questions.hidden=false;$('#sales-questions-empty').hidden=true;$('#sales-prospect-summary').textContent=[data.company,data.contact,data.location].filter(Boolean).join(' · ');
-   const launch=$('#sales-ryan-launch');launch.hidden=!data.practice_scenario;
+   const launch=$('#sales-ryan-launch'),practiceLink=$('#sales-ryan-launch a'),practiceName=[data.contact,data.practice_company||data.company].filter(Boolean).join(' · ');
+   launch.hidden=false;
+   practiceLink.href='http://127.0.0.1:4318/?call=1&'+(data.practice_scenario?'scenario='+encodeURIComponent(data.practice_scenario):'lead_id='+encodeURIComponent(data.lead_id));
+   practiceLink.textContent='Practice with '+practiceName;
+   $('#sales-ryan-launch small').textContent=data.practice_scenario?'Fictional practice buyer. Keep this worksheet alongside the practice window. Test mode does not create real payments, customers, or meetings.':'Rehearse this prospect using saved company research and answers. This is a simulated conversation; unknown details are not verified facts. Keep this worksheet alongside the practice window.';
    bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();coachUI?.load();state(stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
    localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();return true;
   }catch(e){if(current===ticket)error(e.message);return false;}
@@ -127,7 +131,14 @@
  }
  $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()||!await window.BMTPresentation.save()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
  $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save()&&await window.BMTPresentation.save())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
- $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();window.open(e.currentTarget.href,'bmt-ryan-practice','popup,width=800,height=900');};
+ $('#sales-ryan-launch a').onclick=async e=>{
+  e.preventDefault();if(!record)return;
+  const url=e.currentTarget.href,popup=window.open('about:blank','_blank','popup,width=800,height=900');
+  if(!popup){error('Allow pop-ups for the CRM, then open practice again.');return;}
+  popup.opener=null;
+  if(!await save()){popup.close();return;}
+  popup.location.href=url;
+ };
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);tradeHeading();changed();};
  document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});

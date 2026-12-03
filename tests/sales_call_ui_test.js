@@ -38,13 +38,16 @@ function harness({withCoach = true} = {}) {
  };
  const answers = {1:{}, 2:{}, 5:{goals:'Saved customer goal'}}, coaching = {1:clone(firstCoach), 2:clone(secondCoach), 5:{}};
  const rev = {1:0, 2:0, 5:0};
- const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0};
+ const state = {failure:null, beforePost:null, posts:[], coach:null, loads:0, marked:0, popups:[], blockPopup:false};
  const defs = {trades:['Excavation','Concrete','Landscaping','Carpentry'], common:[['goals','Goals?']], specific:{Excavation:[['excavation_work','Excavation work?']], Landscaping:[['landscape_work','Landscape work?']]}, follow_up:[['concerns','Concerns?']]};
  const context = {
   Option, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
   document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
-  window:{BMTPresentation:{save:async () => true}, addEventListener:(name, callback) => { handlers[name] = callback; }},
+  window:{BMTPresentation:{save:async () => true}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
+   if(state.blockPopup)return null;
+   const popup={location:{href:url},target,closed:false,close(){this.closed=true;}};state.popups.push(popup);return popup;
+  }},
   location:{hash:'#sales-call'},
   localStorage:{getItem:key => storage.get(key) || null, setItem:(key, value) => { storage.set(key, value); }, removeItem:key => { storage.delete(key); }},
   api:async (path, options) => {
@@ -53,6 +56,7 @@ function harness({withCoach = true} = {}) {
    if (path === '/api/sales-call/questions') return defs;
    if (path === '/api/leads') return {leads:[{id:1, company:'One', status:'Call booked', call_start_utc:'2030-01-01'}, {id:2, company:'Two', status:'Call booked', call_start_utc:'2030-01-02'}, {id:3, company:'Cold', status:'New', call_start_utc:null}, {id:4, company:'Test', status:'Call booked', call_start_utc:'2030-01-01', is_test:1}, {id:5, company:'Customer', status:'Won', call_start_utc:'2030-01-01'}]};
    const id = Number(path.split('/')[3]);
+   if(id===100)return {lead_id:100,company:'TEST — Ryan AI · Cedar Ridge Concrete',practice_company:'Cedar Ridge Concrete',contact:'Ryan',practice_scenario:'concrete',location:'Sacramento, California',data:clone(server[1]),answers:{},coaching:{},revision:0};
    if (options) {
     const payload = JSON.parse(options.body);
     state.posts.push({id, payload:clone(payload)});
@@ -86,6 +90,26 @@ function harness({withCoach = true} = {}) {
 let passed = 0;
 async function test(name, run) { await run(); passed++; console.log('PASS:', name); }
 (async () => {
+ await test('practice follows the selected prospect and saves pending answers before opening its call', async () => {
+  const h=harness();await flush();await h.select(1);
+  const link=h.$('#sales-ryan-launch a');
+  assert.equal(h.$('#sales-ryan-launch').hidden,false);assert.equal(link.href,'http://127.0.0.1:4318/?call=1&lead_id=1');assert.match(link.textContent,/Fernando · One/);
+  assert.match(h.$('#sales-ryan-launch small').textContent,/simulated conversation/);
+  h.editAnswer('goals','More grading projects');const gate=deferred();h.state.beforePost=()=>gate.promise;
+  const opened=link.onclick({preventDefault(){},currentTarget:link});
+  assert.equal(h.state.popups.length,1,'Popup must open synchronously before saving');assert.equal(h.state.popups[0].location.href,'about:blank');
+  gate.resolve();await opened;
+  assert.equal(h.answers[1].goals,'More grading projects');assert.equal(h.state.popups[0].location.href,'http://127.0.0.1:4318/?call=1&lead_id=1');assert.equal(h.state.popups[0].target,'_blank','An existing active call must not be navigated away');
+  await h.select(2);assert.equal(link.href,'http://127.0.0.1:4318/?call=1&lead_id=2');assert.match(link.textContent,/John · Two/);
+  await h.select(100);assert.equal(link.href,'http://127.0.0.1:4318/?call=1&scenario=concrete');assert.match(link.textContent,/Ryan · Cedar Ridge Concrete/);assert.match(h.$('#sales-ryan-launch small').textContent,/Fictional practice buyer/);
+  await h.select('');assert.equal(h.$('#sales-ryan-launch').hidden,true);
+ });
+ await test('practice closes its blank popup if the selected prospect cannot be saved', async () => {
+  const h=harness();await flush();await h.select(1);h.editAnswer('goals','Unsaved goal');h.state.failure=Error('Save failed');
+  const link=h.$('#sales-ryan-launch a');await link.onclick({preventDefault(){},currentTarget:link});
+  assert.equal(h.state.popups[0].closed,true);assert.equal(h.state.popups[0].location.href,'about:blank');assert.match(h.$('#sales-prospect-error').textContent,/Save failed/);
+  h.state.blockPopup=true;await link.onclick({preventDefault(){},currentTarget:link});assert.match(h.$('#sales-prospect-error').textContent,/Allow pop-ups/);
+ });
  await test('existing worksheet works without the optional coaching UI', async () => {
   const h = harness({withCoach:false}); await flush();
   assert.deepEqual(h.picker.children.map(option => option.value), ['', '100', '99', '5', '1', '2']);
