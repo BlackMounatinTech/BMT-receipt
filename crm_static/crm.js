@@ -9,8 +9,7 @@ const followupPending = new Set(), followupRefreshRequired = new Set(), followup
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const closed = lead => ['Won', 'Lost'].includes(lead.status);
-const due = lead => !closed(lead) && lead.follow_up && lead.follow_up <= today();
-const needsFollowup = lead => !closed(lead) && lead.status!=='Call booked' && (lead.status==='Follow-up' || due(lead));
+const needsFollowup = lead => !closed(lead) && lead.status!=='Call booked' && (lead.status==='Follow-up' || !!lead.follow_up);
 const tierOf = lead => Number(lead.prospect_tier) === 1 ? 1 : 2;
 const field = name => form.elements.namedItem(name);
 const snapshot = () => JSON.stringify(Object.fromEntries(new FormData(form)));
@@ -85,7 +84,7 @@ function render() {
   const query = $('#search').value.trim().toLowerCase();
   const source=pipeline==='outreach'?inboxRows:leads;
   const pool = source.filter(l => pipeline === 'followups' ? !l.is_test && !['Prospect','Outreach','Archived'].includes(l.stage) && (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : (l.stage === 'Prospect' || closed(l)) && l.status !== 'Call booked');
-  if(pipeline==='followups')pool.sort((a,b)=>(a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31')||a.company.localeCompare(b.company));
+  if(pipeline==='followups')pool.sort((a,b)=>a.company.localeCompare(b.company));
   let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !l.is_test && !closed(l) && !l.seen_at : view === 'due' ? !l.is_test && needsFollowup(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
   const activeProspects = leads.filter(l=>!l.is_test && l.stage==='Prospect' && !closed(l) && l.status!=='Call booked');
   $('#prospect-tiers').hidden = pipeline !== 'prospects' || view === 'closed';
@@ -96,7 +95,7 @@ function render() {
   }
   if(pipeline==='prospects' && view!=='closed') {
     shown=shown.filter(l=>prospectTier==='all'||tierOf(l)===Number(prospectTier));
-    shown.sort((a,b)=>tierOf(a)-tierOf(b)||(a.follow_up||'9999').localeCompare(b.follow_up||'9999')||a.company.localeCompare(b.company));
+    shown.sort((a,b)=>tierOf(a)-tierOf(b)||a.company.localeCompare(b.company));
   }
   $('#outreach-total').hidden = pipeline !== 'outreach';
   $('#outreach-playbook').hidden = pipeline !== 'outreach';
@@ -114,7 +113,7 @@ function render() {
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
   $('#prospects-purpose').hidden = pipeline !== 'prospects';
-  $('#summary').textContent = pipeline === 'followups' ? `${pool.filter(l=>l.follow_up).length} scheduled · ${pool.filter(l=>!l.follow_up).length} without a date · ${pool.filter(due).length} due or overdue` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&needsFollowup(l)).length} to follow up`;
+  $('#summary').textContent = pipeline === 'followups' ? `${pool.length} follow-ups` : pipeline === 'outreach' ? `${shown.length} of ${pool.length} conversations · ${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply` : pipeline === 'customers' ? `${pool.filter(l=>!l.is_test).length} customers${pool.some(l=>l.is_test)?' · '+pool.filter(l=>l.is_test).length+' test record(s)':''}` : `${pool.filter(l=>!l.is_test&&!closed(l)).length} active · ${pool.filter(l=>!l.is_test&&needsFollowup(l)).length} to follow up`;
   if(pipeline==='followups'){window.BMTFollowups?.open(root);return;}
   if(pipeline==='outreach'){
     $('#summary').textContent=`${pool.filter(l=>l.new_reply).length} new replies · ${pool.filter(l=>l.conversation_state==='Needs reply').length} need reply · ${pool.filter(l=>l.outreach_archived).length} in old outreach`;
@@ -138,7 +137,6 @@ function render() {
     if(pipeline==='prospects' && !closed(lead)) {
       left.append(el('span','badge prospect-tier tier-'+tierOf(lead),'Tier '+tierOf(lead)+' · '+(tierOf(lead)===1?'Ready to book':'Nurture')));
       if(lead.meeting_followup_reason)left.append(el('div','contact-trail meeting-followup-reason',lead.meeting_followup_reason==='reschedule_pending'?'Awaiting a new meeting time':'Missed meeting · follow up'));
-      if(lead.follow_up)left.append(el('div','contact-trail','Next follow-up: '+OutreachList.label(lead.follow_up)));
     }
     if (lead.contact_method) left.append(el('div','contact-trail',[lead.contact_method,lead.contact_account ? 'from '+(['Instagram DM','Facebook DM'].includes(lead.contact_method)?'@':'')+lead.contact_account.replace(/^@/,'') : '',pipeline === 'outreach' ? '' : (lead.last_contacted_at ? OutreachList.label(lead.last_contacted_at) : '')].filter(Boolean).join(' · ')));
     if(pipeline==='outreach') {
@@ -147,15 +145,12 @@ function render() {
       left.append(el('div','contact-trail','Latest activity: '+activityLabel(lead.last_activity_at)));
       left.append(el('div','contact-date'+(OutreachList.day(lead.last_contacted_at)?'':' unknown'),'Last contacted: '+OutreachList.label(lead.last_contacted_at)));
       left.append(el('div','sub','Added: '+OutreachList.label(lead.created_at)));
-      if(lead.follow_up) left.append(el('div','contact-trail','Follow up: '+OutreachList.label(lead.follow_up)));
     }
     const right = el('div','lead-right');
     if(pipeline==='outreach') {
       if(lead.new_reply) right.append(el('span','badge new-reply','New reply'));
       right.append(el('span','badge'+(lead.conversation_state==='Needs reply'?' needs-reply':''),lead.conversation_state));
     }
-    if (due(lead)) right.append(el('span','due',lead.follow_up === today() ? 'Follow up today' : 'Follow-up overdue'));
-    if (pipeline==='followups')right.append(el('span','followup-date',lead.follow_up?new Date(lead.follow_up+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'No date set'));
     right.append(el('span','badge' + (lead.status === 'Call booked' ? ' booked' : lead.status === 'Won' ? ' won' : ''),lead.is_test?'Test · excluded from totals':pipeline==='outreach'?(lead.contact_method||'Platform not recorded'):pipeline==='prospects'&&lead.status==='Follow-up'?'Follow-up needed':lead.status),el('span','chevron','›'));
     if(pipeline==='prospects'&&!closed(lead)&&lead.latest_note)row.append(left,el('div','contact-trail prospect-note-preview',prospectNotePreview(lead.latest_note)),right);
     else row.append(left,right);
@@ -164,7 +159,7 @@ function render() {
       const card=el('article','prospect-card');card.dataset.leadId=String(lead.id);row.className+=' prospect-open'+(lead.latest_note?' has-note-preview':'');card.append(row);
       const actions=el('div','prospect-next-actions');
       if(!lead.is_test&&(lead.follow_up||lead.status==='Follow-up')) {
-        const done=el('button','prospect-followup-done',followupPending.has(lead.id)?'Saving…':'Followed up today');done.type='button';done.disabled=followupPending.has(lead.id)||followupRefreshRequired.has(lead.id);done.onclick=()=>completeProspectFollowup(lead);actions.append(done);
+        const done=el('button','prospect-followup-done',followupPending.has(lead.id)?'Saving…':'Followed up');done.type='button';done.disabled=followupPending.has(lead.id)||followupRefreshRequired.has(lead.id);done.onclick=()=>completeProspectFollowup(lead);actions.append(done);
       }
       if(followupErrors.has(lead.id)){const error=el('p','prospect-followup-error',followupErrors.get(lead.id));error.setAttribute('role','alert');actions.append(error);}
       if(followupRefreshRequired.has(lead.id)){const refresh=el('button','','Refresh prospect');refresh.type='button';refresh.disabled=followupPending.has(lead.id);refresh.onclick=()=>refreshProspect(lead.id);actions.append(refresh);}
@@ -247,7 +242,8 @@ async function openLead(lead = null) {
   if(ticket!==editorTicket)return;
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
-  for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : pipeline === 'followups' ? 'Cold' : 'Prospect') : name === 'status' ? 'New' : '');
+  for (const name of ['company','contact','phone','email','need','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : pipeline === 'followups' ? 'Cold' : 'Prospect') : name === 'status' ? 'New' : '');
+  if(lead?.follow_up&&['New','Contacted'].includes(field('status').value))field('status').value='Follow-up';
   field('prospect_tier').value = String(tierOf(lead||{}));
   const newEmailOutreach=!lead && pipeline==='outreach';
   for(const option of field('stage').options)option.disabled=(lead?.stage==='Outreach'||newEmailOutreach)&&option.value!=='Outreach';

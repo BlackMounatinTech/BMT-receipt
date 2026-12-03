@@ -44,7 +44,7 @@ function dom(){
  return {Element,Option,FormData,document,get,walk,makeForm};
 }
 function crmHarness({hash='#prospects',leads=[]}={}){
- const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','follow_up','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
+ const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
  Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],prospect_tier:['1','2'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
  const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
  const response=(data,ok=true)=>({ok,status:ok?200:400,text:async()=>JSON.stringify(data),json:async()=>data});
@@ -159,7 +159,7 @@ test('Booked meeting return actions preserve the other booking and send no custo
  for(const [label,reason,tier]of[['Needs reschedule','reschedule_pending',1],['No-show','no_show',2]]){
   const h=await callingHarness();const booked={...lead,company:'Returned excavation',status:'Call booked',call_start_utc:'2026-12-03T15:00:00Z',zoom_url:'https://zoom.us/j/123'};const fernando={...booked,id:2,company:'Fernando Saturday',call_start_utc:'2026-12-05T16:00:00Z'};h.state.leads=[booked,fernando];await h.get('#refresh-booked').onclick();let posted;
   h.state.callFetch=(p,o)=>{if(p==='/api/leads/1/meeting-followup'){posted=JSON.parse(o.body);h.state.leads[0]={...booked,status:'Follow-up',prospect_tier:tier,meeting_followup_reason:reason,follow_up:posted.follow_up,revision:2};return h.response({ok:true,lead:h.state.leads[0]});}};
-  const action=h.walk(h.get('#booked-list')).find(n=>n.textContent===label);assert(action);await action.onclick();assert.equal(posted.reason,reason);assert.equal(posted.prospect_tier,tier);assert.match(posted.follow_up,/^\d{4}-\d{2}-\d{2}$/);assert.equal(h.state.leads[0].zoom_url,booked.zoom_url);assert.equal(h.state.leads[1].status,'Call booked');assert.equal(h.ctx.location.hash,'#prospects');assert(!h.state.requests.some(([p,o])=>p.includes('appointment-email')&&o.method==='POST'));
+  const action=h.walk(h.get('#booked-list')).find(n=>n.textContent===label);assert(action);await action.onclick();assert.equal(posted.reason,reason);assert.equal(posted.prospect_tier,tier);assert.equal(posted.follow_up,undefined);assert.equal(h.state.leads[0].zoom_url,booked.zoom_url);assert.equal(h.state.leads[1].status,'Call booked');assert.equal(h.ctx.location.hash,'#prospects');assert(!h.state.requests.some(([p,o])=>p.includes('appointment-email')&&o.method==='POST'));
   h.state.leads[0]={...booked,revision:3};await h.get('#refresh-booked').onclick();await h.walk(h.get('#booked-list')).find(n=>n.textContent===label).onclick();assert.equal(posted.revision,3,'a rebooked meeting can return to follow-up again in the same session');
  }
 });
@@ -196,11 +196,21 @@ test('reading a compact conversation updates its cached unread badge immediately
 test('Active prospect follow-ups stay in their own pipeline and retain the selected tier',async()=>{
  const h=crmHarness({leads:[{...lead,company:'Undated interested',status:'Follow-up',prospect_tier:1},{...lead,id:2,company:'Overdue interested',follow_up:'2000-01-01',prospect_tier:1},{...lead,id:3,company:'Future interested',follow_up:'2099-01-01',prospect_tier:1},{...lead,id:4,company:'Cold callback',stage:'Cold',status:'Follow-up'},{...lead,id:5,company:'Test callback',is_test:1,status:'Follow-up',prospect_tier:1},{...lead,id:6,company:'Booked callback',status:'Call booked',follow_up:'2000-01-01',prospect_tier:1},{...lead,id:7,company:'Nurture interested',status:'Follow-up',prospect_tier:2}]});await tick();
  const text=n=>(n.textContent||'')+(n.children||[]).map(text).join(' '),root=h.get('#lead-list');
- assert.match(h.get('#summary').textContent,/3 to follow up/);h.get('#prospect-tier-1').onclick();h.viewButtons.find(b=>b.dataset.view==='due').onclick();
+ assert.match(h.get('#summary').textContent,/4 to follow up/);h.get('#prospect-tier-1').onclick();h.viewButtons.find(b=>b.dataset.view==='due').onclick();
  assert.equal(h.ctx.location.hash,'#prospects');assert.match(text(root),/Undated interested/);assert.match(text(root),/Overdue interested/);
- for(const excluded of ['Future interested','Cold callback','Test callback','Booked callback','Nurture interested'])assert(!text(root).includes(excluded),excluded+' must not appear');
+ assert.match(text(root),/Future interested/);assert(!text(root).includes('2099-01-01'));assert(!text(root).includes('overdue'));
+ for(const excluded of ['Cold callback','Test callback','Booked callback','Nurture interested'])assert(!text(root).includes(excluded),excluded+' must not appear');
  assert.equal(h.get('#prospect-tiers').hidden,false);h.get('#prospect-tier-2').onclick();assert.match(text(root),/Nurture interested/);assert(!text(root).includes('Undated interested'));assert(!text(root).includes('Overdue interested'));
  assert(!h.state.requests.some(([path])=>path==='/api/followups'),'the active filter must not load the callback queue');
+});
+test('Follow up records the call directly without a date prompt',async()=>{
+ const h=await callingHarness();let posted;h.state.callFetch=(path,options)=>{if(path.endsWith('/outcome')){posted=JSON.parse(options.body);h.state.callLeads=[];return h.response({ok:true});}};
+ h.get('#call-note').value='Owner asked for another call';h.get('#call-note').oninput();await h.get('#call-followup-button').onclick();assert.equal(posted.outcome,'Follow up');assert.equal(posted.note,'Owner asked for another call');assert.equal(posted.follow_up,undefined);assert.equal(h.get('#call-card').hidden,true);
+});
+test('saving a legacy dated callback preserves its pending status without submitting a date',async()=>{
+ const original={...lead,status:'Contacted',follow_up:'2099-01-01'},h=crmHarness({leads:[original]});await tick();await h.ctx.openLead(original);assert.equal(h.fields.status.value,'Follow-up');let posted;
+ h.state.fetch=(path,options)=>{if(path==='/api/leads/1'&&options.method==='PATCH'){posted=JSON.parse(options.body);h.state.leads=[{...original,status:posted.status,follow_up:null,revision:2}];return h.response({ok:true,lead:h.state.leads[0]});}};
+ await h.form.onsubmit({preventDefault(){}});assert.equal(posted.status,'Follow-up');assert.equal(posted.follow_up,undefined);assert(h.get('#lead-list').querySelector('.prospect-followup-done'));
 });
 test('adding a callback defaults to Calling while editing an active prospect preserves its stage',async()=>{
  const h=crmHarness({hash:'#followups',leads:[lead]});await tick();await h.ctx.openLead();assert.equal(h.fields.stage.value,'Cold');await h.ctx.openLead(lead);assert.equal(h.fields.stage.value,'Prospect');

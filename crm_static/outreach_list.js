@@ -21,7 +21,6 @@ const OutreachList = (() => {
     result.sort((a,b)=>{
       const name=()=>a.company.localeCompare(b.company) || a.id-b.id;
       if(sort==='company') return name();
-      if(sort==='followup') return (a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31') || name();
       if(sort==='activity') {
         const rank=l=>l.new_reply?3:l.conversation_state==='Needs reply'?2:l.conversation_state==='Needs review'?1:0;
         if(rank(a)!==rank(b))return rank(b)-rank(a);

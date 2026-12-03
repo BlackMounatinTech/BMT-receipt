@@ -372,7 +372,7 @@ def counts(leads, today):
     active = [r for r in leads if r['status'] not in ('Won','Lost') and r.get('stage', 'Prospect') != 'Outreach']
     return {
         'new': sum(not r['seen_at'] for r in active),
-        'due': sum(bool(r['follow_up']) and r['follow_up'] <= today for r in active),
+        'due': sum(r['status']!='Call booked' and (r['status']=='Follow-up' or bool(r['follow_up'])) for r in active),
         'booked': sum(r['status'] == 'Call booked' for r in active),
     }
 

@@ -5,6 +5,7 @@ class Element{
  focus(){}
 }
 const root=new Element(),search=new Element(),summary=new Element(),storage=new Map();
+storage.set('bmt-followup-draft:1',JSON.stringify({notes:'Legacy saved callback notes',date:'2030-01-02'}));
 const walk=n=>[n,...n.children.flatMap(walk)],text=n=>(n.textContent||'')+n.children.map(text).join(' ');
 const get=id=>({search,summary}[id]||walk(root).find(n=>n.id===id));
 const click=t=>{const e=walk(root).find(n=>n.tag==='button'&&text(n)===t);assert(e,'Button '+t);return e.onclick();};
@@ -15,28 +16,38 @@ const context={console,markCRMStale:()=>markedStale++,Option:class extends Eleme
  if(!opts)return {leads:structuredClone(rows)};const p=JSON.parse(opts.body),id=Number(path.split('/').at(-1));payloads.push(p);
  if(p.action==='restore'){rows.push(removed);return {ok:true};}
  const l=rows.find(x=>x.id===id);if(p.action==='remove'){removed=l;rows=rows.filter(x=>x.id!==id);return {revision:2};}
- if(p.action==='promote'){promoted={...l,stage:'Prospect',prospect_tier:p.prospect_tier,call_notes:p.notes,follow_up:p.follow_up,reason:p.reason};rows=rows.map(x=>x.id===id?promoted:x);return {revision:l.revision+1};}
+ if(p.action==='promote'){promoted={...l,stage:'Prospect',prospect_tier:p.prospect_tier,call_notes:p.notes,reason:p.reason};rows=rows.map(x=>x.id===id?promoted:x);return {revision:l.revision+1};}
  if(p.action==='nurture'){nurtured={...l,call_notes:p.notes,status:'Contacted',prospect_tier:2,follow_up:null};rows=rows.filter(x=>x.id!==id);return {ok:true};}
- l.call_notes=p.notes;l.follow_up=p.follow_up;l.revision++;l.note_version++;if(p.action!=='save')l.call_count++;return {ok:true};
+ l.call_notes=p.notes;l.follow_up=null;l.status=p.action==='Not interested'?'Lost':'Follow-up';l.revision++;l.note_version++;if(p.action!=='save')l.call_count++;return {ok:true};
 }};
 vm.createContext(context);vm.runInContext(fs.readFileSync('crm_static/followups.js','utf8'),context);
 const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  context.window.BMTFollowups.open(root);await tick();assert(text(root).includes('A Concrete'));assert(text(root).includes('916-555-0100'));assert(text(root).includes('owner@example.com'));
+ assert.equal(get('fu-notes').value,'Legacy saved callback notes');assert.equal(get('fu-date'),undefined);assert(!walk(root).some(n=>n.type==='date'));
+ for(const removedLabel of ['Due / overdue','Upcoming','No date','Next follow-up first','Follow-up date','Save notes / date'])assert(!text(root).includes(removedLabel),removedLabel+' must be removed');
+ assert.equal(summary.textContent,'2 follow-ups');
  assert(walk(root).some(n=>n.className==='fu-note-preview'&&n.textContent==='Call back'));
  const card=walk(root).find(n=>n.className==='fu-card');assert.equal(card.children[1].className,'fu-priority-notes');
- get('fu-notes').value='Keep these notes';get('fu-notes').oninput();await click('No answer · next');assert.equal(payloads.at(-1).notes,'Keep these notes');assert.equal(get('fu-notes').value,'Call back');assert(text(root).includes('B Excavation'));
+ get('fu-notes').value='Keep these notes';get('fu-notes').oninput();assert.deepEqual(JSON.parse(storage.get('bmt-followup-draft:1')),{notes:'Keep these notes'});
+ await click('Save notes');assert.equal(rows[0].call_count,2,'saving notes must not log a call');assert.equal(get('fu-notes').value,'Keep these notes');
+ await click('No answer · next');assert.equal(payloads.at(-1).notes,'Keep these notes');assert.equal(get('fu-notes').value,'Call back');assert(text(root).includes('B Excavation'));assert.equal(rows[0].call_count,3);assert.equal(rows[0].status,'Follow-up');
  await click('Remove from Follow-ups');assert.equal(rows.length,1);assert(text(root).includes('Undo'));await click('Undo');assert.equal(rows.length,2);
  await click('Book sales call');assert.equal(booked[2],'followups');assert.equal(booked[0].company,'B Excavation');
- click('Due / overdue');assert(!text(root).includes('B Excavation'));click('No date');assert(!text(root).includes('A Concrete'));
+ rows.find(r=>r.id===2).call_count=5;context.window.BMTFollowups.open(root);await tick();
+ const listNames=()=>walk(root).filter(n=>n.className?.includes('fu-list-item')).map(n=>n.children[0].textContent);
+ assert.deepEqual(listNames(),['A Concrete','B Excavation']);
+ const sorter=walk(root).find(n=>n.tag==='select'&&n.attrs['aria-label']==='Sort follow-ups');assert.deepEqual(sorter.children.map(n=>n.value),['company','attempts']);sorter.value='attempts';sorter.onchange();assert.deepEqual(listNames(),['B Excavation','A Concrete']);
+ search.value='A Concrete';context.window.BMTFollowups.open(root);await tick();assert.deepEqual(listNames(),['A Concrete']);search.value='';context.window.BMTFollowups.open(root);await tick();
  rows=[row(4,'Callback only',null),{...row(3,'Returned prospect',null),stage:'Prospect',prospect_tier:1,meeting_followup_reason:'reschedule_pending',booking_job:{state:'complete'},zoom_url:'https://zoom.us/j/existing'}];context.window.BMTFollowups.open(root);await tick();
  assert(text(root).includes('Callback only'));assert(!text(root).includes('Returned prospect'),'interested prospects must be filtered even from an older server response');assert(!text(root).includes('Move to Tier 2'));assert.match(summary.textContent,/1 follow-ups/);
  assert.equal(rows[1].stage,'Prospect');assert.equal(rows[1].zoom_url,'https://zoom.us/j/existing','filtering does not change the prospect');
- click('All');get('fu-notes').value='Owner callback context';get('fu-notes').oninput();get('fu-date').value='2030-01-02';get('fu-date').onchange();
+ get('fu-notes').value='Owner callback context';get('fu-notes').oninput();
  await click('Move to Active Prospects');assert.equal(get('fu-promotion-tier').value,'2');
  const before=payloads.length;await click('Move prospect');assert.equal(payloads.length,before,'blank rationale must not send');assert.match(text(root),/Add why you are choosing/);
  get('fu-promotion-reason').value='No interest yet; their project quality and poor advertising make them a strong fit.';get('fu-promotion-reason').oninput();
  await click('Cancel move');assert.equal(payloads.length,before);await click('Move to Active Prospects');assert.match(get('fu-promotion-reason').value,/No interest yet/);
- await click('Move prospect');assert.equal(payloads.at(-1).action,'promote');assert.equal(promoted.prospect_tier,2);assert.equal(promoted.call_notes,'Owner callback context');assert.equal(promoted.follow_up,'2030-01-02');assert.equal(promoted.call_count,2,'moving a prospect must not log a call');assert.equal(markedStale,1);assert.match(text(root),/moved to Active prospects/);assert(!text(root).includes('Why are you choosing them?'));assert.equal(storage.has('bmt-prospect-promotion:4'),false);
- console.log('Follow-up UI: drafts, callbacks, exclusive queue and deliberate promotion with a saved rationale passed.');
+ await click('Move prospect');assert.equal(payloads.at(-1).action,'promote');assert.equal(promoted.prospect_tier,2);assert.equal(promoted.call_notes,'Owner callback context');assert.equal(promoted.call_count,2,'moving a prospect must not log a call');assert.equal(markedStale,1);assert.match(text(root),/moved to Active prospects/);assert(!text(root).includes('Why are you choosing them?'));assert.equal(storage.has('bmt-prospect-promotion:4'),false);
+ assert(payloads.every(p=>!Object.hasOwn(p,'follow_up')),'callback and promotion requests must omit follow-up dates, including legacy drafts');
+ console.log('Follow-up UI: notes-only drafts, callbacks, company/call sorting, exclusive queue and deliberate promotion passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

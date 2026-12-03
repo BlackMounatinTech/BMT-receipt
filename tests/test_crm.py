@@ -23,6 +23,8 @@ class StoreTests(unittest.TestCase):
         n = store.add_lead('Warm contractor','Pat','555-0100','','Website needs work','2026-11-06')
         row = store.list_leads()[0]
         self.assertEqual(store.counts([row],'2026-11-06'),{'new':1,'due':1,'booked':0})
+        self.assertEqual(store.counts([row],'2020-01-01')['due'],1)
+        self.assertEqual(store.counts([{**row,'status':'Follow-up','follow_up':None}],'2026-11-06')['due'],1)
         store.mark_seen(n,'Closer')
         row = store.list_leads()[0]
         self.assertEqual(row['seen_by'],'Closer')
