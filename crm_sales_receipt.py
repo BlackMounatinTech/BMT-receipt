@@ -8,6 +8,13 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether
 
+# Verified BC Corporate Registry / OrgBook record BC1592763.
+ISSUER_NAME='Michael MacKrell'
+LEGAL_ENTITY='1592763 B.C. LTD.'
+BUSINESS_NUMBER='711275834'
+INCORPORATION_NUMBER='BC1592763'
+ISSUER_LOCATION='Vancouver, British Columbia, Canada'
+
 
 def build(lead,data,*,sample=False):
  plan=data.get('payment_plan')
@@ -24,6 +31,8 @@ def build(lead,data,*,sample=False):
   'name':ParagraphStyle('name',fontName='Helvetica-Bold',fontSize=15,leading=21,textColor=HexColor('#243448'),spaceAfter=5,wordWrap='CJK'),
   'amount':ParagraphStyle('amount',fontName='Helvetica-Bold',fontSize=30,leading=38,textColor=HexColor('#173e5d')),
   'title':ParagraphStyle('title',fontName='Helvetica-Bold',fontSize=23,leading=30,textColor=HexColor('#243448'),spaceAfter=6),
+  'issuer':ParagraphStyle('issuer',fontName='Helvetica',fontSize=9.5,leading=13,textColor=HexColor('#243448'),spaceAfter=2,wordWrap='CJK'),
+  'issuer_name':ParagraphStyle('issuer_name',fontName='Helvetica-Bold',fontSize=11,leading=15,textColor=HexColor('#243448'),spaceAfter=3,wordWrap='CJK'),
  }
  def p(value,style='body'):return Paragraph(escape(str(value)),styles[style])
  def decorate(c,doc):
@@ -37,12 +46,20 @@ def build(lead,data,*,sample=False):
  story=[p('PAYMENT RECEIPT','title'),p(number,'small')]
  if sample:story.append(p('SAMPLE - NOT A PAYMENT RECORD','label'))
  story.append(Spacer(1,10))
+ issuer=[p('FROM','label'),p(ISSUER_NAME,'issuer_name'),p('Black Mountain Technologies','issuer'),p(LEGAL_ENTITY,'issuer'),p('CRA business number: '+BUSINESS_NUMBER,'issuer'),p('BC incorporation: '+INCORPORATION_NUMBER,'issuer'),p(ISSUER_LOCATION,'issuer')]
+ client=[p('RECEIVED FROM','label'),p(lead.get('company',''),'name')]
+ client_name=data.get('receipt_client_name') or lead.get('contact','')
+ client_location=data.get('receipt_client_location') or lead.get('location','')
+ if client_name:client.append(p(client_name))
+ email=data.get('email') or lead.get('email','')
+ if email:client.append(p(email,'small'))
+ if client_location:client.append(p(client_location))
+ parties=Table([[issuer,client]],colWidths=[264,264],hAlign='LEFT',splitInRow=1)
+ parties.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),16),('TOPPADDING',(0,0),(-1,-1),0),('BOTTOMPADDING',(0,0),(-1,-1),0)]))
+ story.extend([parties,Spacer(1,16)])
  box=Table([[p('AMOUNT RECEIVED','label')],[p('${:,.2f} USD'.format(amount),'amount')]],colWidths=[528])
  box.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),HexColor('#eaf3fb')),('LEFTPADDING',(0,0),(-1,-1),20),('RIGHTPADDING',(0,0),(-1,-1),20),('TOPPADDING',(0,0),(-1,0),16),('BOTTOMPADDING',(0,-1),(-1,-1),16)]))
- story.extend([box,Spacer(1,22),p('RECEIVED FROM','label'),p(lead.get('company',''),'name')])
- if lead.get('contact'):story.append(p(lead['contact']))
- email=data.get('email') or lead.get('email','')
- if email:story.append(p(email,'small'))
+ story.append(box)
  description='Advertising management - first 30-day period'+(' (50% deposit)' if amount==1500 else '')
  story.extend([Spacer(1,16),p(description,'name'),Spacer(1,8)])
  rows=[[p(label,'small'),p(value)] for label,value in [('Payment option',plan),('Payment method','Stripe'),('Payment confirmed',when.strftime('%B %-d, %Y at %H:%M UTC')),('Payment reference',data['payment_reference'])]]
@@ -51,6 +68,6 @@ def build(lead,data,*,sample=False):
  story.extend([detail,Spacer(1,14)])
  balance='Remaining management balance: $1,500.00 USD, due after six qualified leads.' if amount==1500 else 'Management fee paid in full: $3,000.00 USD. Remaining management balance: $0.00 USD.'
  story.append(KeepTogether([p(balance),p('Meta ad spend is paid separately to Meta and is not included in this receipt.','small')]))
- story.extend([Spacer(1,15),p('BMT-issued payment receipt for a payment confirmed in Stripe. A separate Stripe processor receipt may also be provided.','small')])
+ story.extend([Spacer(1,15),p('BMT-issued payment receipt from Black Mountain Technologies. A separate Stripe payment receipt will also be provided once the payment has been processed and received.','small')])
  doc.build(story,onFirstPage=decorate,onLaterPages=decorate)
  return dict(filename=('SAMPLE_' if sample else '')+number+'.pdf',body=out.getvalue(),number=number,amount=amount)
