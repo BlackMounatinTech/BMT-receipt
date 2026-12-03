@@ -8,8 +8,8 @@
  const STAGES = Object.freeze(['opening', 'questions', 'presentation', 'objections', 'close']);
  const STAGE_LABELS = Object.freeze({opening:'Opening', questions:'Questions', presentation:'Presentation', objections:'Objections', close:'Close'});
  const CONCERN_LABELS = Object.freeze({fit:'Business fit', lead_quality:'Enquiry quality', budget:'Budget', trust:'Trust and evidence', capacity:'Capacity', decision:'Decision process', timing:'Timing'});
- const FIRST_FIT = 'Based on what we’ve gone over, is getting more of your ideal projects something that would be valuable to you?';
- const FINAL_FIT = 'Okay, so would you like help getting more of your ideal projects?';
+ const FIRST_FIT = 'How does this approach sound for your business?';
+ const FINAL_FIT = 'Would you like to move forward?';
  const text = value => typeof value === 'string' ? value.trim() : '';
  const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
  const section = (coaching, stage) => object(coaching[stage]);
@@ -56,7 +56,8 @@
   const position = text(section(coaching, 'close').position);
   const company = contextText(input.company);
   const response = (key, prompt) => responsesFor(coaching, key, prompt).at(-1);
-  const jobs = contextText(answers.ideal_jobs) || contextText(answers.excavation_work) || contextText(answers.landscape_work) || contextText(answers.carpentry_work) || contextText(answers.concrete_work) || contextText(response('ideal_jobs')?.answer);
+  const workKeys = ['ideal_jobs','excavation_work','landscape_work','carpentry_work','concrete_work'];
+  const jobs = workKeys.map(key => contextText(answers[key]) || contextText(response(key)?.answer)).find(Boolean) || '';
   const work = jobs ? 'For the work you described (' + jobs + '), ' : '';
   const has = key => (key === 'ideal_jobs' ? Boolean(jobs) : Boolean(text(answers[key]))) || Boolean(response(key));
   const globallyOpen = openConcerns(coaching);
@@ -94,6 +95,10 @@
    add('follow_up_permission', declined ? 'Would you like any follow-up, or should we leave it here?' : 'Would you like us to agree on a follow-up, or would you prefer to leave it here?', 'Ask permission; do not assume a follow-up or revisit the close.');
    return {questions, focus:declined ? 'Respect their decision. Only clarify their follow-up preference if needed.' : 'Respect that this is not the right time. Agree on follow-up only if they want it.', concerns, stopClose:true, readiness:declined ? 'Not moving forward' : 'Follow-up only if agreed'};
   }
+
+  // The spoken opening already confirms research and agrees the agenda. It is
+  // not another discovery queue; concerns recorded here carry forward.
+  if (stage === 'opening') return {questions, focus:'Keep the opening brief: confirm the company research, explain the agenda, then continue to Questions.', concerns, stopClose:true, readiness:'Start discovery'};
 
   function concernQuestion(concern) {
    const recorded = response(concern.kind), followUpKey = concern.kind + '_clarification';
@@ -140,57 +145,48 @@
    ['current_leads',"How do most new customers hear about you?\nFor example: word of mouth, Google, Facebook, or paid ads.\n\nWhich one brings you more of the types of projects you want?",'Understand what is already working.'],
    ['ad_history','What advertising have you tried, and what results did you see?','Build on their experience without assuming previous advertising failed.'],
    ['lead_quality',"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",'Define a useful enquiry in their terms.'],
+   ['declined_work','Do you ever turn down work for any reason?\n(Can you give me a few examples?)','Learn which jobs to avoid without assuming technical problems.'],
    ['follow_up','Who handles new enquiries, and how quickly can they respond?','Check the practical follow-up process.'],
+   ['materials','Do you have project photos and reviews we could use in your advertising?','Check that useful creative material is available.'],
    ['decision','Is anyone else involved in deciding who handles your advertising?','Make room for the actual decision process.']
   ];
   const missing = discovery.filter(([key]) => !has(key) && !resolved(key));
   const essential = missing.filter(([key]) => ['ideal_jobs','goals','capacity','project_value'].includes(key));
-  if (essential.length && !concerns.length && !lowWarmth && !considering) { stopClose = true; readiness = 'Discovery incomplete'; }
+  if (stage === 'questions' && essential.length && !concerns.length && !lowWarmth && !considering) { stopClose = true; readiness = 'Discovery incomplete'; }
   function addDiscovery(items) { for (const [key, prompt, why] of items) add(key, prompt.charAt(0).toUpperCase() + prompt.slice(1), why, key); }
   function addFit() { if (!has('fit') && !resolved('fit') && position !== 'open') add('fit', FIRST_FIT, 'Check whether they see value; do not assume enthusiasm from a warmth rating.', 'fit'); }
   function addConcerns() { if (!has('concerns')) add('concerns', 'Is there anything about this approach that you would like us to clear up?', 'Give them room to raise a concern without suggesting that one must exist.', 'concerns'); }
 
-  if (stage === 'opening') {
-   focus = 'Confirm the company facts and agree on the purpose of the conversation.';
-   add('opening_confirmation','Have I understood your company and the work you do correctly?','Let them correct the research before using it.');
-   add('opening_agenda','Does it sound reasonable to learn about your goals and projects, then see whether we can help?','Ask permission for a straightforward business discussion.');
-  } else if (stage === 'questions') {
-   focus = concerns.length || lowWarmth ? 'Clarify the earlier concern, then fill the gaps in discovery.' : 'Learn about the projects, goals and capacity' + (company ? ' at ' + company : '') + ' before presenting an example.';
-   addDiscovery(missing);
-   if (!questions.length) add('discovery_confirmation','Is there anything important about your projects or how your company works that we have missed?','Confirm the picture rather than repeat questions they have answered.');
+  if (stage === 'questions') {
+   focus = concerns.length || lowWarmth ? 'Clarify the earlier concern, then complete the discovery worksheet.' : 'Learn about the projects, goals and capacity' + (company ? ' at ' + company : '') + ' before presenting an example.';
+   // In the CRM, the standard worksheet is the single place for these base
+   // questions. Standalone adaptive callers may still request a missing queue.
+   if (!input.discoveryInWorksheet) addDiscovery(missing);
+   if (!missing.length && !questions.length) add('discovery_confirmation','Is there anything important about your projects or how your company works that we have missed?','Confirm the picture rather than repeat questions they have answered.');
   } else if (stage === 'presentation') {
-   focus = concerns.length || lowWarmth ? 'Address the open concern before moving through the example.' : essential.length ? 'Confirm the missing business facts before tailoring the example.' : 'Connect the approach to their confirmed work, values and capacity. Keep assumptions explicit.';
-   addDiscovery(essential);
-   if (!has('lead_quality') && !resolved('lead_quality')) addDiscovery(discovery.filter(([key]) => key === 'lead_quality'));
-   if (!has('follow_up')) addDiscovery(discovery.filter(([key]) => key === 'follow_up'));
-   if (!questions.length) add('presentation_check',work ? work + 'does this approach reflect the kind of enquiry you would want?' : 'Does this approach reflect the kind of enquiry you would want?', 'Check that the example matches their actual work without promising results.');
+   focus = concerns.length || lowWarmth ? 'Address the open concern, then show the examples.' : 'Show the advertising examples and connect them to what they already told you. Use confirmed facts, then pause for their questions.';
+   // Discovery belongs in Questions. Missing entries never restart it here.
   } else if (stage === 'objections') {
-   focus = concerns.length || lowWarmth ? 'Work through what is still unclear, one concern at a time.' : 'Check their view of the approach and leave room for questions.';
+   focus = concerns.length || lowWarmth ? 'Work through what is still unclear, one concern at a time.' : 'Ask how they feel about the approach, then listen to their questions or concerns.';
    addFit(); addConcerns();
-   if (!has('job_impact')) add('job_impact',work ? work + 'how would additional projects fit the goals and capacity you described?' : 'How would additional projects fit the goals and capacity you described?', 'Discuss their own operational impact without guaranteed revenue or pressure.', 'job_impact');
   } else {
-   if (essential.length && !concerns.length && !lowWarmth) {
-    stopClose = true; readiness = 'Discovery incomplete';
-    focus = 'Confirm the missing business facts before asking for a decision.';
-    addDiscovery(essential);
-   } else if (concerns.length || lowWarmth) {
+   if (concerns.length || lowWarmth) {
     focus = 'Clarify the unresolved points before asking for a decision.';
-   } else if (considering || previous?.warmth === 2) {
+   } else if (considering) {
     stopClose = true;
-    focus = considering ? 'Give them space to explain what they still need to evaluate.' : 'Check how they see the fit before asking for a next step.';
-    addFit(); addConcerns();
-    if (!questions.length) add('objections','What would you like us to clarify before you decide?', 'Their readiness is not established; a saved answer is not consent.', 'objections');
+    focus = 'Give them space to explain what they still need before making a decision.';
+    if (!has('objections')) add('objections','What would you need us to clear up before you decide?','Use their answer to address what remains; do not repeat discovery or assume agreement.','objections');
+   } else if (position === 'open') {
+    focus = 'They are open to discussing next steps. Clarify the practical next step without assuming a purchase, payment or booking.';
+    add('next_step_details', 'What would you need to agree on before deciding on a next step?', 'Their explicit position is recorded; do not repeat the value or help question.');
+    readiness = 'Next step to agree'; stopClose = true;
+   } else if (has('next_step')) {
+    focus = 'Their next-step answer is recorded. Use that answer to agree on an appropriate next step without repeating the question or assuming agreement.';
+    readiness = 'Answer recorded'; stopClose = true;
    } else {
-    focus = 'Ask directly about the next step, then listen to their answer.';
-    if (position === 'open') {
-     focus = 'They are open to discussing next steps. Clarify the practical next step without assuming a purchase, payment or booking.';
-     add('next_step_details', 'What would you need to agree on before deciding on a next step?', 'Their explicit position is recorded; do not repeat the value or help question.');
-     readiness = 'Next step to agree'; stopClose = true;
-    } else if (has('next_step')) {
-     focus = 'Their next-step answer is recorded. Use that answer to agree on an appropriate next step without repeating the question or assuming agreement.';
-     readiness = 'Answer recorded'; stopClose = true;
-    } else if (!has('fit') && !resolved('fit')) { addFit(); readiness = 'Check value first'; stopClose = true; }
-    else { add('next_step', FINAL_FIT, 'Invite a decision without assuming agreement.', 'next_step'); readiness = 'Ready to ask about the next step'; stopClose = false; }
+    focus = 'Ask for a decision, then listen to their answer.';
+    add('next_step', FINAL_FIT, 'Invite a decision without assuming agreement.', 'next_step');
+    readiness = 'Ready to ask about the next step'; stopClose = false;
    }
   }
   if (concerns.length && !questions.length) focus = 'Their answers are recorded below. Check whether the flagged topics are now clear and mark them answered only if confirmed; do not repeat the recorded questions.';

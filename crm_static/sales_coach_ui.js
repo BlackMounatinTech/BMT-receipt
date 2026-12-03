@@ -10,7 +10,7 @@
   const stages=engine.STAGES,labels=engine.STAGE_LABELS,topics=engine.CONCERN_LABELS;
   const checkins=Object.fromEntries(stages.map(s=>[s,doc.querySelector('[data-sales-checkin="'+s+'"]')]));
   const guides=Object.fromEntries(stages.map(s=>[s,doc.querySelector('[data-sales-guidance="'+s+'"]')]));
-  const queue=doc.querySelector('#sales-open-concerns'),notices={},responseInputs={};
+  const queue=doc.querySelector('#sales-open-concerns'),notices={},responseInputs={};let editingGuide=null;
   const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const section=(data,stage)=>({warmth:null,discussed:false,concerns:[],resolved:[],notes:'',responses:{},...(data.coaching?.[stage]||{})});
   function update(stage,patch){const data=read();if(!data)return;onChange({...data.coaching,[stage]:{...section(data,stage),...patch}});}
@@ -89,14 +89,17 @@
   function renderGuide(stage){
    const host=guides[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-guidance';responseInputs[stage]={};const saved=section(data,stage),result=engine.suggest({...data,stage}),header=el('div',undefined,'sales-guidance-heading');
-   header.append(el('h3',stage==='presentation'?'Questions before the presentation':stage==='close'?'Before the close':'Suggested follow-up questions'),button('Refresh',()=>{renderGuide(stage);foldStandard(stage);}));host.append(header);
+   if(data.discoveryInWorksheet&&!result.questions.length&&!Object.values(saved.responses).some(value=>value.answer?.trim())){host.hidden=true;delete notices[stage];return;}
+   header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Before the close':'Suggested follow-up questions'),button('Refresh',()=>{renderGuide(stage);foldStandard(stage);}));host.append(header);
    host.append(el('p',result.focus,'sales-coach-focus'));
    const notice=el('p','Updated from the answers and check-ins recorded so far.','sales-coach-hint');notice.setAttribute('role','status');notices[stage]=notice;host.append(notice);
    const visible=new Set();
    function write(key,prompt,value,answerKey){
     const current=read();if(!current||current.leadId!==data.leadId)return;const s=section(current,stage),responses={...s.responses};
     if(!responses[key]&&Object.keys(responses).length>=30){notice.textContent='Keep additional detail in the section notes below.';return;}
-    responses[key]={prompt,answer:value};if(answerKey)onAnswer(answerKey,value);update(stage,{responses});limitResponses(stage,responses);
+    responses[key]={prompt,answer:value};const previous=editingGuide;editingGuide=stage;
+    try{if(answerKey)onAnswer(answerKey,value);update(stage,{responses});}finally{editingGuide=previous;}
+    limitResponses(stage,responses);
    }
    for(const q of result.questions){
     const key=responseKey(q,saved.responses);visible.add(key);
@@ -126,6 +129,7 @@
    for(const [key,input] of Object.entries(responseInputs[stage]||{}))if(!responses[key]){input.disabled=true;input.placeholder='Use the section notes for additional detail.';}
   }
   function foldStandard(stage){
+   if(stage==='questions'&&read()?.discoveryInWorksheet)return;
    const selector={questions:'#sales-standard-discovery',objections:'#sales-standard-followup'}[stage];
    if(!selector)return;
    const target=doc.querySelector(selector);
@@ -141,8 +145,15 @@
    renderQueue();syncPosition();
   }
   function markChanged(){
-   for(const [stage,notice] of Object.entries(notices))if(guides[stage]&&!guides[stage].hidden)notice.textContent='New notes available. Refresh when you are ready to update these questions.';
-   renderQueue();
+   let focused=editingGuide;
+   if(!focused&&doc.activeElement)for(const stage of stages){
+    let node=doc.activeElement;while(node){if(node===guides[stage]){focused=stage;break;}node=node.parentNode;}if(focused)break;
+   }
+   for(const stage of stages){
+    if(stage===focused){if(notices[stage])notices[stage].textContent='Answer recorded. Other sections are up to date.';}
+    else renderGuide(stage);
+   }
+   renderQueue();syncPosition();
   }
   function load(){
    for(const key of Object.keys(notices))delete notices[key];

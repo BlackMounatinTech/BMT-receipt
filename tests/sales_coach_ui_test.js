@@ -26,12 +26,12 @@ function find(root, predicate) { const node = all(root).find(predicate); assert(
 function inputs(root) { return all(root).filter(node => node.tagName === 'TEXTAREA'); }
 function activeAnswers(host) { return host.children.filter(node => node.className === 'sales-coach-answer').map(row => row.querySelector('textarea')); }
 function prompt(input) { return input.parentNode.querySelector('label').textContent; }
-function type(input, value) { input.value = value; input.oninput(); }
-function check(input, value) { input.checked = value; input.onchange(); }
+function type(input, value) { if(input.ownerDocument)input.ownerDocument.activeElement=input;input.value = value; input.oninput(); }
+function check(input, value) { if(input.ownerDocument)input.ownerDocument.activeElement=input;input.checked = value; input.onchange(); }
 const facts = {ideal_jobs:'Septic installations and house pads', goals:'Add a second crew', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Bowie', current_leads:'Referrals', ad_history:'Boosted posts', lead_quality:'Right location and project', follow_up:'Owner calls back', decision:'Owner only', fit:'Value discussed'};
 
 function harness(initial = {}) {
- const roots = {}, controls = {}, document = {createElement: tag => new Element(tag), querySelector: selector => roots[selector] || controls[selector] || null};
+ const roots = {}, controls = {}, document = {activeElement:null,createElement: tag => {const node=new Element(tag);node.ownerDocument=document;return node;}, querySelector: selector => roots[selector] || controls[selector] || null};
  for (const id of ['sales-close-tools','sales-standard-discovery','sales-standard-followup']) {
   controls['#' + id] = new Element('details'); controls['#' + id].open = true;
  }
@@ -47,7 +47,7 @@ function harness(initial = {}) {
   onAnswer:(key, value) => { state.answers.push([key, value]); state.data.answers = {...state.data.answers, [key]:value}; return true; }
  });
  ui.load();
- return {state, ui, roots, controls, checkin:stage => roots['[data-sales-checkin="' + stage + '"]'], guide:stage => roots['[data-sales-guidance="' + stage + '"]'], queue:roots['#sales-open-concerns']};
+ return {state, ui, roots, controls, document, checkin:stage => roots['[data-sales-checkin="' + stage + '"]'], guide:stage => roots['[data-sales-guidance="' + stage + '"]'], queue:roots['#sales-open-concerns']};
 }
 
 test('all five sections load with an unset warmth rating and no automatic state changes', () => {
@@ -125,8 +125,8 @@ test('typing does not replace question or notes inputs and canonical discovery i
  const notes = find(h.checkin('opening'), node => node.dataset.coachNotes === 'opening');
  type(notes, 'Keep this exact draft');
  assert.equal(find(h.checkin('opening'), node => node.dataset.coachNotes === 'opening'), notes);
- assert.equal(activeAnswers(host)[0], first);
- assert.match(host.textContent, /New notes available/);
+ assert(!activeAnswers(host).some(input=>prompt(input)===originalPrompt),'The answered question should advance after focus moves to section notes');
+ assert.match(find(host,node=>node.className==='sales-coach-history').textContent,/Patios and retaining walls/);
 });
 
 test('refresh retains the original question and answer as read-only history after canonical facts change', () => {
@@ -327,6 +327,47 @@ test('a detached response or history editor cannot write into another prospect a
  assert.deepEqual(plain(h.state.data.coaching),{});assert.deepEqual(h.state.data.answers,{});
  assert.equal(activeAnswers(h.guide('questions'))[0].value,'');
  assert.equal(h.state.externalCalls,0);
+});
+
+test('recording an answer refreshes later-stage questions immediately without replacing the input or caret', () => {
+ const h=harness({answers:{...facts,ideal_jobs:''},coaching:{opening:{concerns:['capacity'],resolved:[]}}});
+ const host=h.guide('questions'),first=activeAnswers(host).find(input=>/What types of projects/.test(prompt(input)));
+ assert(first);const later=h.guide('presentation'),replacements=later.replaceCount;
+ first.selectionStart=4;first.selectionEnd=4;type(first,'Concrete patios');
+ assert(activeAnswers(host).includes(first));assert.equal(h.document.activeElement,first);assert.equal(first.selectionStart,4);assert.equal(first.selectionEnd,4);
+ assert(later.replaceCount>replacements);assert(activeAnswers(later).some(input=>prompt(input).includes('Concrete patios')),'Later prompts must reflect the new answer without Refresh');
+ assert(!activeAnswers(later).some(input=>/What types of projects/.test(prompt(input))));
+ assert(activeAnswers(h.guide('close')).some(input=>prompt(input).includes('Concrete patios')));
+});
+
+test('check-in changes refresh later guides without replacing the check-in being edited', () => {
+ const h=harness({answers:{...facts}}),notes=find(h.checkin('questions'),node=>node.dataset.coachNotes==='questions');
+ notes.selectionStart=3;notes.selectionEnd=3;
+ check(find(h.checkin('questions'),node=>node.dataset.coachConcern==='budget'),true);
+ assert(activeAnswers(h.guide('presentation')).some(input=>/cost|fee|budget/.test(prompt(input))));
+ type(notes,'Need the monthly cost broken down');
+ assert.equal(find(h.checkin('questions'),node=>node.dataset.coachNotes==='questions'),notes);assert.equal(h.document.activeElement,notes);assert.equal(notes.selectionStart,3);
+ assert(h.guide('presentation').textContent.includes('Need the monthly cost broken down'));
+ assert(h.guide('close').textContent.includes('Need the monthly cost broken down'));
+});
+
+test('the production worksheet is the only discovery form and empty follow-up panels stay hidden', () => {
+ const h=harness({discoveryInWorksheet:true}),standard=h.controls['#sales-standard-discovery'];
+ assert.equal(h.guide('questions').hidden,true);assert.equal(h.guide('presentation').hidden,true);
+ assert.equal(activeAnswers(h.guide('questions')).length,0);assert.equal(activeAnswers(h.guide('presentation')).length,0);
+ const current=h.document.createElement('textarea');current.value='House pads';current.selectionStart=5;current.selectionEnd=5;standard.append(current);h.document.activeElement=current;
+ h.state.data.answers.ideal_jobs=current.value;h.ui.markChanged();h.ui.refreshFrom('opening');
+ assert.equal(standard.open,true,'Refreshing guidance must not collapse the primary worksheet');assert.equal(standard.children[0],current);assert.equal(current.selectionStart,5);assert.equal(current.value,'House pads');
+ for(const stage of ['questions','presentation','objections','close'])assert(!activeAnswers(h.guide(stage)).some(input=>/What types of projects would|Where would you like to be six months/.test(prompt(input))));
+});
+
+test('standard worksheet edits update genuine follow-ups without hiding or replacing the standard input', () => {
+ const h=harness({discoveryInWorksheet:true,answers:{...facts},coaching:{questions:{concerns:['capacity'],resolved:[]}}});
+ const standard=h.controls['#sales-standard-discovery'],input=h.document.createElement('textarea');input.value='Stamped patios';input.selectionStart=7;input.selectionEnd=7;standard.append(input);h.document.activeElement=input;
+ h.state.data.answers.ideal_jobs=input.value;h.ui.markChanged();
+ assert.equal(standard.open,true);assert.equal(standard.children[0],input);assert.equal(h.document.activeElement,input);assert.equal(input.selectionStart,7);
+ assert(activeAnswers(h.guide('presentation')).some(field=>prompt(field).includes('Stamped patios')));
+ assert(!activeAnswers(h.guide('questions')).some(field=>/What types of projects/.test(prompt(field))));
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');

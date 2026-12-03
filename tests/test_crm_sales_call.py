@@ -69,6 +69,21 @@ class SalesCallTests(unittest.TestCase):
   page=self.client.get('/').text
   self.assertIn('4. Questions back and forth and objection handling',page);self.assertIn('Brief guide to the five slides',page);self.assertNotIn('Questions for this trade',page)
 
+ def test_one_discovery_sequence_replaces_trade_repeats_without_erasing_legacy_answers(self):
+  from crm_sales_questions import validate
+  defs=self.client.get('/api/sales-call/questions').json
+  keys=[key for key,_ in defs['common']]
+  self.assertEqual(len(keys),len(set(keys)))
+  self.assertEqual(keys.count('ideal_jobs'),1);self.assertEqual(keys.count('declined_work'),1)
+  self.assertTrue(all(not prompts for prompts in defs['specific'].values()))
+  self.assertNotIn('excavation_equipment',keys)
+  legacy={'trade':'Excavation','excavation_work':'House pads','excavation_equipment':'Existing crew notes','excavation_constraints':'No steep sites','growth_gap':'Old planning notes','staying_same':'Existing saved answer'}
+  self.assertEqual(validate(legacy),legacy)
+  current=self.client.get(self.route).json
+  answers={'ideal_jobs':'House pads','declined_work':'Small repair jobs and sites outside our area'}
+  saved=self.client.post(self.route,json={'revision':current['revision'],'data':current['data'],'answers':answers},headers=self.headers)
+  self.assertEqual(saved.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
+
  def test_coaching_roundtrip_is_per_prospect_and_preserves_lead_and_calls(self):
   initial=self.client.get(self.route).json
   self.assertEqual(initial['coaching'],{})
