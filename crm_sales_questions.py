@@ -1,7 +1,7 @@
 """Discovery prompts saved per prospect, with trade-specific follow-up questions."""
 TRADES=['Excavation','Landscaping','Carpentry','Concrete']
 COMMON=[
- ('goals','Thinking about the jobs you want and how busy you’d like the crew to be, what would you like the business to look like three to six months from now?'),
+ ('goals',"Where would you like to be six months from now?\n\nFor example:\n• Add another full-time crew?\n• Increase annual revenue by 30–50%?\n• Keep the schedule booked four to six weeks ahead?\n• Take on more higher-value projects?"),
  ('ideal_jobs','What type of projects do you want to get more of? What is your bread and butter? And bread and butter can be defined as most profitable, easiest for your crew to fulfill, or just your overall preferred work or target service for your company.'),
  ('project_value','What is a typical job worth, and what is the smallest project worth taking?'),
  ('capacity','How many additional jobs could your team realistically handle each month?'),
