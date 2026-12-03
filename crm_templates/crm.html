@@ -199,7 +199,8 @@ Black Mountain Technologies
    <p id="sales-close-error" role="alert" hidden></p><p id="sales-close-test-mode" class="booking-hint" hidden>Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
    <h3>1. Email the Stripe link</h3>
    <p>“I’ll send you the payment link now. If you want to complete that while we’re here, I’ll stay on the call so we can make sure there are no issues.”</p>
-   <form id="sales-close-details"><div class="pair"><label>Send to<input name="email" type="email" required></label><label>Payment option<select name="payment_plan" required><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
+   <form id="sales-close-details"><div class="pair"><label>Send to<input name="email" type="email" required></label><label>Client full name (receipt)<input name="receipt_client_name" maxlength="200" placeholder="Full name, if known"></label></div>
+   <div class="pair"><label>Client location (receipt)<input name="receipt_client_location" maxlength="250" placeholder="City, state or business address, if known"></label><label>Payment option<select name="payment_plan" required><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
    <label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"></label>
    <button type="submit">Save close details</button></form>
    <div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
@@ -519,7 +520,7 @@ Black Mountain Technologies
 <script src="/crm-assets/sales_coach_ui.js?v=meeting-refresh-20261203"></script>
 <script src="/crm-assets/sales_call.js?v=original-opening-restored-20261203"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
-<script src="/crm-assets/sales_close.js?v=automatic-bmt-receipt-20261203"></script>
+<script src="/crm-assets/sales_close.js?v=issuer-client-receipt-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
 <script id="vision-roadmap-data" type="application/json">{{ roadmap|tojson }}</script>
 <script src="/crm-assets/vision.js?v=frontload-20261202"></script>

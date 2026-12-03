@@ -9,7 +9,7 @@ from crm_customers import PAYMENT_LINKS
 
 SENDER='michael@blackmountaintechnologies.ca'
 DEFAULT_CONTRACT=Path(__file__).with_name('crm_documents')/'BMT_Marketing_Services_Agreement.pdf'
-FIELDS={'email','payment_plan','payment_reference','payment_confirmed','host_id','date','time','zone'}
+FIELDS={'email','payment_plan','payment_reference','payment_confirmed','host_id','date','time','zone','receipt_client_name','receipt_client_location'}
 
 def schema(con):
  con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_close (
@@ -62,6 +62,7 @@ def read(lid):
  with store.connect() as con:
   schema(con);l=eligible(con,lid);r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   data=json.loads(r['data']) if r else {};data.setdefault('email',l['email']);data['zone']=prospect_zone(l);data.setdefault('host_id','michael')
+  data.setdefault('receipt_client_name',l['contact']);data.setdefault('receipt_client_location',l['location'])
   if l['is_test']:data.update(email=SENDER,payment_plan=data.get('payment_plan') or 'Full upfront')
   docs=[{k:v for k,v in d.items() if k!='body'} for d in documents(con,lid)]
   job=con.execute('SELECT * FROM crm_sales_onboarding_jobs WHERE lead_id=?',(lid,)).fetchone()
@@ -80,6 +81,7 @@ def save(lid,p):
  data=p.get('data')
  if not isinstance(data,dict) or set(data)-FIELDS:raise ValueError('Check the close details.')
  if any(not isinstance(v,str) or len(v)>1000 for v in data.values()):raise ValueError('Check the close fields.')
+ if len(data.get('receipt_client_name',''))>200 or len(data.get('receipt_client_location',''))>250:raise ValueError('Keep the receipt name under 200 characters and location under 250 characters.')
  if data.get('payment_plan','') not in ['',*PAYMENT_LINKS]:raise ValueError('Choose a payment option.')
  if data.get('email') and not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',data['email']):raise ValueError('Enter a valid customer email.')
  if data.get('zone') and data['zone'] not in [*ZONES,'Vancouver']:raise ValueError('Choose a valid time zone.')
@@ -94,8 +96,10 @@ def save(lid,p):
   r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone();rev=r['revision'] if r else 0
   if rev!=p['revision']:raise store.Conflict('Close details changed elsewhere. Reload before saving.')
   old=json.loads(r['data']) if r else {}
+  old.setdefault('receipt_client_name',lead['contact']);old.setdefault('receipt_client_location',lead['location'])
   if old.get('payment_confirmed') and data.get('payment_plan',old.get('payment_plan'))!=old.get('payment_plan'):raise ValueError('Payment was confirmed for the saved plan. Keep that payment option.')
   if old.get('payment_confirmed') and data.get('payment_reference',old.get('payment_reference'))!=old.get('payment_reference'):raise ValueError('Keep the Stripe reference for the confirmed payment.')
+  if old.get('payment_confirmed') and any(k in data and data[k].strip()!=old[k] for k in ('receipt_client_name','receipt_client_location')):raise ValueError('Keep the client details on the issued receipt.')
   old.update({k:v.strip() for k,v in data.items()})
   con.execute('INSERT OR REPLACE INTO crm_sales_close VALUES(?,?,?,?)',(lid,json.dumps(old),rev+1,store.now()))
  return read(lid)
@@ -150,6 +154,7 @@ def confirm_payment(lid,p):
   r=con.execute('SELECT * FROM crm_sales_close WHERE lead_id=?',(lid,)).fetchone()
   if not r or r['revision']!=p['revision']:raise store.Conflict('Save or reload the close details first.')
   data=json.loads(r['data'])
+  data.setdefault('receipt_client_name',l['contact']);data.setdefault('receipt_client_location',l['location'])
   if data.get('payment_confirmed'):
    ensure_payment_receipt(con,l,data);sync_documents(con,lid);return read_after_commit(con,lid)
   if data.get('payment_plan') not in PAYMENT_LINKS or not data.get('payment_reference'):raise ValueError('Save the payment option and Stripe payment reference first.')

@@ -96,18 +96,24 @@ class CloseTests(unittest.TestCase):
   from pypdf import PdfReader
   for plan,amount in [('50% deposit','1,500.00'),('Full upfront','3,000.00')]:
    with self.subTest(plan=plan):
-    lid=store.add_lead('Receipt company '+plan,contact='Alex',email='alex@example.com')
+    lid=store.add_lead('Receipt company '+plan,contact='Alex',email='alex@example.com',location='Raleigh, NC')
     with store.connect() as con:con.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00',call_zone='Arizona' WHERE id=?",(lid,))
-    r=close.save(lid,{'revision':0,'data':{'email':'alex@example.com','payment_plan':plan,'payment_reference':'pi_verified_'+str(lid)}})
+    self.assertEqual(close.read(lid)['data']['receipt_client_name'],'Alex')
+    self.assertEqual(close.read(lid)['data']['receipt_client_location'],'Raleigh, NC')
+    r=close.save(lid,{'revision':0,'data':{'email':'alex@example.com','payment_plan':plan,'payment_reference':'pi_verified_'+str(lid),'receipt_client_name':'Alex Sample Client','receipt_client_location':'Cary, NC, USA'}})
     with self.assertRaises(LookupError):close.document(lid,'Receipt')
     paid=close.confirm_payment(lid,{'revision':r['revision'],'payment_received':True})
     receipt=close.document(lid,'Receipt');text=' '.join(page.extract_text() for page in PdfReader(io.BytesIO(receipt['body'])).pages)
     self.assertIn('$'+amount+' USD',text);self.assertIn('Receipt company '+plan,text);self.assertIn('pi_verified_'+str(lid),text);self.assertIn('BMT-issued payment receipt',text);self.assertIn('Meta ad spend is paid separately',text)
+    for value in ('Michael MacKrell','1592763 B.C. LTD.','711275834','BC1592763','Vancouver, British Columbia, Canada','Alex Sample Client','alex@example.com','Cary, NC, USA','A separate Stripe payment receipt will also be provided'):
+     self.assertIn(value,text)
     if plan=='50% deposit':self.assertIn('due after six qualified leads',text)
     else:self.assertIn('$0.00 USD',text)
     close.confirm_payment(lid,{'revision':paid['revision'],'payment_received':True})
     self.assertEqual(close.document(lid,'Receipt')['body'],receipt['body'])
     with self.assertRaises(ValueError):close.save(lid,{'revision':paid['revision'],'data':{'payment_reference':'different_payment'}})
+    with self.assertRaises(ValueError):close.save(lid,{'revision':paid['revision'],'data':{'receipt_client_name':'Different client'}})
+    with self.assertRaises(ValueError):close.save(lid,{'revision':paid['revision'],'data':{'receipt_client_location':'Different location'}})
     self.assertEqual(len(crm_customers.read(lid)['documents']),2)
 
  def test_signature_date_uses_original_sales_meeting_in_prospect_timezone(self):

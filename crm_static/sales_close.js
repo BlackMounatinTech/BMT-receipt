@@ -1,6 +1,6 @@
 (() => {
  const $=s=>document.querySelector(s),details=$('#sales-close-details'),schedule=$('#sales-onboarding-details'),workspace=$('#sales-close-workspace');
- const fields=['email','payment_plan','payment_reference','date','time','zone','host_id'];
+ const fields=['email','receipt_client_name','receipt_client_location','payment_plan','payment_reference','date','time','zone','host_id'];
  const input=k=>details.elements.namedItem(k)||schedule.elements.namedItem(k);
  let record=null,selected='',busy=false,ticket=0,preview=null,previewKind='',baseDate='';
  const daySlider=$('#sales-onboarding-day'),timeSlider=$('#sales-onboarding-time');
@@ -51,6 +51,7 @@
   for(const k of fields)input(k).value=data.data[k]||'';
   const paid=!!data.data.payment_confirmed,hasReceipt=data.documents.some(d=>d.kind==='Receipt');input('email').readOnly=!!data.is_test;$('#sales-close-test-mode').hidden=!data.is_test;$('#sales-preview-package').textContent=data.is_test?'Preview test package email':'Preview receipt, contract & onboarding email';$('#sales-payment-checked').disabled=!!data.is_test;$('#sales-payment-status').textContent=paid?'Payment confirmed. '+(hasReceipt?'Receipt attached. ':'')+'Customer profile created. '+contractState():'Not confirmed yet. '+contractState();
   $('#sales-confirm-payment').disabled=paid||!!data.is_test;input('payment_plan').disabled=paid;$('#sales-book-onboarding').disabled=!!data.is_test||!paid||data.meeting?.state==='complete';
+  for(const k of ['receipt_client_name','receipt_client_location'])input(k).readOnly=paid;
   const meeting=data.meeting;abandon.hidden=!meeting?.can_abandon;$('#sales-onboarding-status').textContent=meeting?meeting.state==='complete'?'Onboarding booked: '+new Intl.DateTimeFormat('en-US',{timeZone:meeting.timezone,dateStyle:'full',timeStyle:'short'}).format(new Date(meeting.start))+' · '+meeting.zone+' · 20 minutes':meeting.state==='abandoned'?'Unused draft released. Choose another onboarding time.':meeting.error||'Booking in progress. Check Zoom and Calendar.':'Not booked yet.';
   for(const k of ['date','time','zone','host_id'])input(k).disabled=meeting?.state==='complete';
   initializeTime();
@@ -63,7 +64,7 @@
   $('#sales-payment-checked').checked=false;$('#sales-receipt-upload').reset();
   if(!id)return;
   try{const data=await api('/api/leads/'+id+'/sales-close');if(current!==ticket)return;apply(data);workspace.hidden=false;
-   try{const saved=JSON.parse(localStorage.getItem(key(id))||'null');if(!isTestRun()&&saved&&saved.revision===data.revision){for(const k of fields)if(k!=='zone')input(k).value=saved.data[k]||'';initializeTime();}}catch(_){}
+   try{const saved=JSON.parse(localStorage.getItem(key(id))||'null');if(!isTestRun()&&saved&&saved.revision===data.revision){for(const k of fields)if(k!=='zone'&&Object.hasOwn(saved.data,k)&&!(data.data.payment_confirmed&&['receipt_client_name','receipt_client_location'].includes(k)))input(k).value=saved.data[k]||'';initializeTime();}}catch(_){}
   }catch(e){if(current===ticket){workspace.hidden=false;error(e.message);}}
  }
  async function saveDetails(){
