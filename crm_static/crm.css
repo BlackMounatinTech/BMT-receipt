@@ -85,3 +85,12 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
 .fu-detail-toolbar{position:sticky;top:0;z-index:3;background:#f6f7f3;padding:12px 0;margin-bottom:12px}
 .fu-detail-toolbar button{min-height:44px;border-color:#799b6d}
 .fu-card #fu-company-heading:focus{outline:none}
+
+/* Outreach owns Conversations and Outreach System in one compact subnavigation. */
+.outreach-subnav{max-width:1400px;margin:28px auto 0;padding:0 28px 12px;justify-content:flex-start;flex-wrap:wrap;border-bottom:1px solid #e1e5dc;gap:6px}
+.outreach-subnav[hidden]{display:none}
+.outreach-subnav button{font-size:14px;line-height:1.4}
+.outreach-subnav button:focus-visible{outline:2px solid #2f604a;outline-offset:3px}
+#system-page{max-width:1400px}
+#outreach-navigation:not([hidden])~#leads-page,#outreach-navigation:not([hidden])~#system-page{margin-top:24px}
+@media(max-width:650px){.outreach-subnav{margin-top:22px;padding-left:20px;padding-right:20px}.outreach-subnav button{flex:0 1 auto;white-space:normal}}

@@ -484,6 +484,7 @@ function renderCalendar() {
   renderDaySchedule(dayCalls);
 }
 function showPage(page) {
+  $('#outreach-navigation').hidden=!['outreach','system'].includes(page)||['calling','called','booked','booking'].includes(location.hash.slice(1));
   if (['calling','called','booked','booking'].includes(location.hash.slice(1))) return;
   if(crmRefreshNeeded)load();
   $('#called-page').hidden=true;
@@ -491,11 +492,17 @@ function showPage(page) {
   pipeline=page; view='open'; prospectTier='all';
   $('#leads-page').hidden=['calendar','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'].includes(page);$('#calendar-page').hidden=page!=='calendar';$('#stats-page').hidden=page!=='stats';$('#system-page').hidden=page!=='system';$('#sales-call-page').hidden=page!=='sales-call';$('#onboarding-page').hidden=page!=='onboarding';$('#practice-page').hidden=page!=='practice';$('#procedures-page').hidden=page!=='procedures';$('#scripts-page').hidden=page!=='scripts';$('#vision-page').hidden=page!=='vision';
   for (const [id,name] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures'],['nav-scripts','scripts'],['nav-vision','vision']]) $('#'+id).classList.toggle('active',page===name);
+  $('#nav-outreach').classList.toggle('active',['outreach','system'].includes(page));
+  for(const [id,name] of [['nav-outreach-conversations','outreach'],['nav-system','system']]){
+    const button=$('#'+id);button.classList.toggle('selected',page===name);
+    if(page===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  }
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b.dataset.view==='open'));
   if(page==='outreach')refreshInbox();
   if(page==='calendar')renderCalendar();else if(page==='stats')document.dispatchEvent(new Event('crm-stats-open'));else if(page==='system')document.dispatchEvent(new Event('crm-system-open'));else if(!['sales-call','onboarding','practice','procedures','scripts','vision'].includes(page)) render();
 }
 for (const [id,page] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures'],['nav-scripts','scripts'],['nav-vision','vision']]) $('#'+id).onclick=()=>{if(location.hash==='#'+page)showPage(page);else location.hash=page;};
+$('#nav-outreach-conversations').onclick=()=>{if(location.hash==='#outreach')showPage('outreach');else location.hash='outreach';};
 window.addEventListener('hashchange',()=>showPage(['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'].includes(location.hash.slice(1))?location.hash.slice(1):'prospects'));
 showPage(pipeline);
 $('#calendar-today').onclick=()=>{calendarDay=today();calendarMonth=calendarDay.slice(0,7);renderCalendar()};
