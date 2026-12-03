@@ -8,8 +8,8 @@ async function until(predicate, message) { for (let i = 0; i < 30 && !predicate(
 const firstCoach = {opening:{warmth:2, discussed:true, concerns:['budget'], resolved:[], notes:'Compare the fee', responses:{}}};
 const secondCoach = {questions:{warmth:3, discussed:true, concerns:['capacity'], resolved:[], notes:'One additional patio', responses:{}}};
 
-function harness({withCoach = true} = {}) {
- const ids = {}, storage = new Map(), handlers = {}, docHandlers = {};
+function harness({withCoach = true,sessionStore = new Map(),localStore = new Map()} = {}) {
+ const ids = {}, storage = localStore, handlers = {}, docHandlers = {};
  class Element {
   constructor() { this.value = ''; this.children = []; this.hidden = false; this.dataset = {}; this.attributes = {}; }
   replaceChildren(...children) { this.children = children; }
@@ -44,12 +44,13 @@ function harness({withCoach = true} = {}) {
   Option, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
   document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
-  window:{BMTPresentation:{save:async () => true}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
+  window:{BMTPresentation:{save:async () => {state.presentationSaves=(state.presentationSaves||0)+1;return true;}}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
    if(state.blockPopup)return null;
    const popup={location:{href:url},target,closed:false,close(){this.closed=true;}};state.popups.push(popup);return popup;
   }},
   location:{hash:'#sales-call'},
   localStorage:{getItem:key => storage.get(key) || null, setItem:(key, value) => { storage.set(key, value); }, removeItem:key => { storage.delete(key); }},
+  sessionStorage:{getItem:key => sessionStore.get(key) || null, setItem:(key,value) => {sessionStore.set(key,value);}, removeItem:key => {sessionStore.delete(key);}},
   api:async (path, options) => {
    if (path === '/api/sales-call/ryan-test') return {lead:{id:100, company:'TEST — Ryan AI · Cedar Ridge Concrete', is_test:1, email:'michael@blackmountaintechnologies.ca'}};
    if (path === '/api/sales-call/test') return {lead:{id:99, company:'TEST — Sales Call', is_test:1, email:'michael@blackmountaintechnologies.ca'}};
@@ -84,12 +85,37 @@ function harness({withCoach = true} = {}) {
  const submit = async () => { form.onsubmit({preventDefault() {}}); await flush(); await flush(); };
  const text = () => $('#sales-opening').children.map(node => node.textContent).join('\n');
  const draft = id => JSON.parse(storage.get('bmt-sales-facts:' + id) || 'null');
- return {$, context, fields, form, picker, storage, state, server, answers, coaching, rev, answer, editAnswer, editCoach, view, select, submit, text, draft, docHandlers};
+ return {$, context, fields, form, picker, storage, sessionStore, handlers, state, server, answers, coaching, rev, answer, editAnswer, editCoach, view, select, submit, text, draft, docHandlers};
 }
 
 let passed = 0;
 async function test(name, run) { await run(); passed++; console.log('PASS:', name); }
 (async () => {
+ await test('fresh practice drops saved answers and check-ins without changing the saved call', async () => {
+  const h=harness();await flush();h.answers[1]={goals:'Saved goal',excavation_work:'site prep, grading, foundations'};
+  h.coaching[1]={questions:{...secondCoach.questions,responses:{q_ideal_jobs_previous:{prompt:'What work?',answer:'site prep, grading, foundations'}}}};
+  await h.select(1);const saved=clone({answers:h.answers[1],coaching:h.coaching[1],data:h.server[1],revision:h.rev[1]});
+  await h.$('#sales-fresh-practice').onclick();assert.equal(h.answer('goals').value,'');assert.equal(h.answer('excavation_work').value,'');assert.deepEqual(h.view().coaching,{});assert.equal(h.$('#sales-trade').value,'Excavation');assert.equal(h.fields.services.value,'Excavation');
+  assert.equal(h.$('#sales-practice-notice').hidden,false);assert.equal(h.$('#sales-return-saved').hidden,false);assert.equal(h.sessionStore.get('bmt-sales-practice-mode'),'1');assert.match(h.$('#sales-ryan-launch a').href,/&fresh=1$/);
+  h.editAnswer('goals','Practice only goal');h.editAnswer('excavation_work','Practice only job');h.editCoach({questions:{warmth:3,responses:{q_practice:{prompt:'Goal?',answer:'Practice only goal'}}}});await h.submit();h.handlers.beforeunload();
+  assert.equal(h.state.posts.length,0);assert.equal(h.draft(1),null);assert.deepEqual({answers:h.answers[1],coaching:h.coaching[1],data:h.server[1],revision:h.rev[1]},saved);
+  const link=h.$('#sales-ryan-launch a');await link.onclick({preventDefault(){},currentTarget:link});assert.match(h.state.popups[0].location.href,/&fresh=1$/);assert.equal(h.state.posts.length,0);
+  const presentationSaves=h.state.presentationSaves||0;await h.select(2);assert.equal(h.answer('goals').value,'');assert.deepEqual(h.view().coaching,{});assert.equal(h.state.presentationSaves||0,presentationSaves);
+  await h.select(1);h.editAnswer('goals','Another practice goal');await h.$('#sales-fresh-practice').onclick();assert.equal(h.answer('goals').value,'');assert.deepEqual(h.view().coaching,{});
+  await h.$('#sales-return-saved').onclick();assert.equal(h.answer('goals').value,'Saved goal');assert.equal(h.answer('excavation_work').value,'site prep, grading, foundations');assert.deepEqual(h.view().coaching,saved.coaching);assert.equal(h.sessionStore.has('bmt-sales-practice-mode'),false);assert.equal(h.$('#sales-practice-notice').hidden,true);
+ });
+ await test('refresh in fresh practice keeps only its mode marker and restores no practice or saved answers', async () => {
+  const h=harness();await flush();await h.select(5);await h.$('#sales-fresh-practice').onclick();h.editAnswer('goals','Temporary test goal');h.editCoach(firstCoach);h.handlers.beforeunload();
+  h.storage.set('bmt-sales-facts:5',JSON.stringify({revision:0,data:h.server[5],answers:{goals:'Old cached draft'},coaching:secondCoach}));
+  const refreshed=harness({sessionStore:h.sessionStore,localStore:h.storage});await until(()=>refreshed.answer('goals'),'Practice prospect should reload');
+  assert.equal(refreshed.picker.value,'5');assert.equal(refreshed.answer('goals').value,'');assert.deepEqual(refreshed.view().coaching,{});assert.equal(refreshed.state.posts.length,0);assert.equal(refreshed.answers[5].goals,'Saved customer goal');assert.equal(refreshed.draft(5).answers.goals,'Old cached draft','A fresh run must not delete a real local draft');
+ });
+ await test('starting fresh waits for the latest real save and preserves failed real drafts', async () => {
+  const h=harness();await flush();await h.select(1);h.editAnswer('goals','Real goal before practice');const gate=deferred();let claimed=false;h.state.beforePost=()=>{claimed=true;return gate.promise;};h.form.onsubmit({preventDefault(){}});
+  await until(()=>claimed,'Save should start');const fresh=h.$('#sales-fresh-practice').onclick();assert.equal(h.sessionStore.has('bmt-sales-practice-mode'),false);h.editAnswer('goals','Latest real goal');gate.resolve();await fresh;
+  assert.equal(h.answers[1].goals,'Latest real goal');assert.equal(h.answer('goals').value,'');assert.equal(h.sessionStore.get('bmt-sales-practice-mode'),'1');
+  const failed=harness();await flush();await failed.select(1);failed.editAnswer('goals','Real unsaved answer');failed.state.failure=Error('Save failed');assert.equal(await failed.$('#sales-fresh-practice').onclick(),false);assert.equal(failed.sessionStore.has('bmt-sales-practice-mode'),false);assert.equal(failed.answer('goals').value,'Real unsaved answer');assert.equal(failed.draft(1).answers.goals,'Real unsaved answer');
+ });
  await test('practice follows the selected prospect and saves pending answers before opening its call', async () => {
   const h=harness();await flush();await h.select(1);
   const link=h.$('#sales-ryan-launch a');
