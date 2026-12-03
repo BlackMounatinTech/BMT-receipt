@@ -11,7 +11,7 @@
  const remember=()=>{const l=rows.find(x=>x.id===selected),n=document.getElementById('fu-notes');if(l&&n){try{localStorage.setItem(key(l.id),JSON.stringify({notes:n.value}));}catch{}}};
  function openDetail(id){
   if(busy)return;listPosition=window.scrollY;lastSelected=id;selected=id;draw();
-  document.getElementById('fu-detail-toolbar')?.scrollIntoView({block:'start'});
+  document.getElementById('fu-detail-start')?.scrollIntoView({block:'start'});
   document.getElementById('fu-company-heading')?.focus({preventScroll:true});
  }
  function closeDetail(){
@@ -50,7 +50,8 @@
    for(const l of shown){const b=button('',()=>openDetail(l.id),'fu-list-item');b.id='fu-company-'+l.id;b.append(E('strong','',l.company),E('span','',l.call_count+(l.call_count===1?' call':' calls')));b.append(E('p','fu-note-preview',draft(l).notes?.trim()||'No callback notes yet'));list.append(b);}
    layout.append(list);root.append(layout);return;
   }
-  const navigation=E('div','fu-detail-toolbar');navigation.id='fu-detail-toolbar';navigation.append(button('Back to all follow-ups',closeDetail));root.append(navigation);
+  const start=E('div');start.id='fu-detail-start';
+  const navigation=E('div','fu-detail-toolbar');navigation.id='fu-detail-toolbar';navigation.append(button('Back to all follow-ups',closeDetail));root.append(start,navigation);
   const l=shown.find(x=>x.id===selected),card=E('section','fu-card');card.setAttribute('aria-label','Selected follow-up');
   const heading=E('h2','',l.company);heading.id='fu-company-heading';heading.tabIndex=-1;card.append(heading);
   const d=draft(l),notesLabel=E('label','','Follow-up notes'),notes=E('textarea');notes.id='fu-notes';notes.rows=4;notes.maxLength=10000;notes.value=d.notes;notes.disabled=busy;notes.oninput=remember;notesLabel.append(notes);notesLabel.className='fu-priority-notes';card.append(notesLabel);
