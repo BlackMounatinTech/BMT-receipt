@@ -90,6 +90,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   const h = harness({withCoach:false}); await flush();
   assert.deepEqual(h.picker.children.map(option => option.value), ['', '100', '99', '5', '1', '2']);
   await h.select(1); assert.match(h.text(), /Hey Fernando, how’s it going/); assert.match(h.text(), /good fit for us to work with/); assert.match(h.text(), /details at the end, including the management fee/); assert.equal(h.fields.services.value, 'Excavation');
+  assert.match(h.text(), /company, One/); assert.match(h.text(), /located in Arizona/); assert.match(h.text(), /services include Excavation/); assert.match(h.text(), /service areas: Phoenix/); assert.match(h.text(), /not checked/); assert.doesNotMatch(h.text(), /definitely have/);
   assert.equal(h.$('#sales-trade-heading').textContent, 'Details about their excavation jobs');
   const exampleChanged = h.docHandlers['crm-presentation-example-changed'];
   exampleChanged({detail:{id:1, settings:{job_low:8000, job_high:12000, basis:'confirmed'}}});
@@ -98,6 +99,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   assert.match(h.$('#sales-opportunity-recap').textContent, /\$24,000 to \$36,000 USD/);
   h.editAnswer('goals', 'More septic jobs'); h.fields.services.value = 'Foundation excavation'; h.form.oninput();
   await h.select(2); assert.match(h.text(), /Hey John, how’s it going/); assert.equal(h.fields.services.value, 'Pavers'); assert.equal(h.answers[1].goals, 'More septic jobs'); assert.equal(h.fields.project_photos.value, 'Before-and-after photos verified'); assert.doesNotMatch(h.text(), /Foundation excavation/);
+  assert.match(h.text(), /services include Pavers/); assert.match(h.text(), /4.8 stars from 20 reviews on Google/); assert.match(h.text(), /definitely have some before-and-after photos/); assert.match(h.text(), /Correct me if I got any of that wrong/);
   assert.doesNotMatch(h.$('#sales-opportunity-recap').textContent, /\$24,000/);
   exampleChanged({detail:{id:2, settings:{job_low:5000, job_high:10000, basis:'illustrative'}}}); assert.match(h.$('#sales-opportunity-recap').textContent, /illustrative job values/); assert.match(h.$('#sales-opportunity-recap').textContent, /\$15,000 to \$30,000 USD/);
   assert.equal(h.$('#sales-trade').value, 'Landscaping'); assert(h.answer('landscape_work'));
