@@ -201,16 +201,18 @@ def reschedule_connected(lead_id, revision, fields):
             raise store.Conflict('This lead changed in another session. Refresh the list before saving again.')
         job = con.execute("SELECT * FROM crm_booking_jobs WHERE lead_id=? AND state!='abandoned' ORDER BY updated_at DESC LIMIT 1",(lead_id,)).fetchone()
         pending = con.execute("SELECT * FROM crm_booking_reschedules WHERE lead_id=? AND state!='complete'",(lead_id,)).fetchone()
-        changed = fields.get('status') == 'Call booked' and any(
+        changed = fields.get('status') == 'Call booked' and (lead['status']!='Call booked' or any(
             (fields.get(key) if fields.get(key) is not None else lead[key]) != lead[key]
-            for key in ('call_date','call_time','call_zone'))
+            for key in ('call_date','call_time','call_zone')))
         if not job or not changed:
             if pending:
                 raise ValueError('Finish saving the pending meeting reschedule before editing this lead.')
             return False
         if job['state'] != 'complete' or job['busy']:
             raise ValueError('Finish or review the existing booking before editing its appointment.')
-        if lead['status'] != 'Call booked':
+        returned_meeting = (lead['status'] in ('Follow-up','Contacted') and
+                            lead['meeting_followup_reason'] in ('reschedule_pending','no_show'))
+        if lead['status'] != 'Call booked' and not returned_meeting:
             raise ValueError('Open the existing booked appointment before rescheduling.')
         if pending:
             # The retired provider workflow may have rejected an update before

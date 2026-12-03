@@ -3,13 +3,14 @@ const form = $('#lead-form'), modal = $('#editor');
 const reviewBookingButton=document.createElement('button');reviewBookingButton.id='review-lead-booking';reviewBookingButton.type='button';reviewBookingButton.className='book-button';reviewBookingButton.textContent='Review unfinished booking';reviewBookingButton.hidden=true;$('#book-appointment').after(reviewBookingButton);
 let pipeline = ['outreach','customers','calendar','followups','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'prospects';
 let inboxRows=[], inboxView='replies', inboxRefreshBusy=false, inboxRefreshQueued=false, inboxRefreshPromise=null, outreachRevealId=null;
-let leads = [], view = 'open', editing = null, baseline = '', busy = false, loadTicket = 0, editorTicket = 0;
+let leads = [], view = 'open', prospectTier = 'all', editing = null, baseline = '', busy = false, loadTicket = 0, editorTicket = 0;
 let crmRefreshNeeded = false;
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const closed = lead => ['Won', 'Lost'].includes(lead.status);
 const due = lead => !closed(lead) && lead.follow_up && lead.follow_up <= today();
 const needsFollowup = lead => !closed(lead) && lead.status!=='Call booked' && (lead.status==='Follow-up' || due(lead));
+const tierOf = lead => Number(lead.prospect_tier) === 1 ? 1 : 2;
 const field = name => form.elements.namedItem(name);
 const snapshot = () => JSON.stringify(Object.fromEntries(new FormData(form)));
 function apiUnavailable(response, options = {}, unreadable = false) {
@@ -43,9 +44,20 @@ function render() {
   const root = $('#lead-list');
   const query = $('#search').value.trim().toLowerCase();
   const source=pipeline==='outreach'?inboxRows:leads;
-  const pool = source.filter(l => pipeline === 'followups' ? (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : l.stage === 'Prospect' || closed(l));
+  const pool = source.filter(l => pipeline === 'followups' ? (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : (l.stage === 'Prospect' || closed(l)) && l.status !== 'Call booked');
   if(pipeline==='followups')pool.sort((a,b)=>(a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31')||a.company.localeCompare(b.company));
   let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !l.is_test && !closed(l) && !l.seen_at : view === 'due' ? due(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
+  const activeProspects = leads.filter(l=>!l.is_test && l.stage==='Prospect' && !closed(l) && l.status!=='Call booked');
+  $('#prospect-tiers').hidden = pipeline !== 'prospects' || view === 'closed';
+  for(const [value,label] of [['all','All active'],['1','Tier 1 · Ready to book'],['2','Tier 2 · Nurture']]) {
+    const button = $('#prospect-tier-'+value);
+    button.textContent = label+' ('+activeProspects.filter(l=>value==='all'||tierOf(l)===Number(value)).length+')';
+    button.classList.toggle('selected',prospectTier===value);button.setAttribute('aria-pressed',String(prospectTier===value));
+  }
+  if(pipeline==='prospects' && view!=='closed') {
+    shown=shown.filter(l=>prospectTier==='all'||tierOf(l)===Number(prospectTier));
+    shown.sort((a,b)=>tierOf(a)-tierOf(b)||(a.follow_up||'9999').localeCompare(b.follow_up||'9999')||a.company.localeCompare(b.company));
+  }
   $('#outreach-total').hidden = pipeline !== 'outreach';
   $('#outreach-playbook').hidden = pipeline !== 'outreach';
   $('#outreach-filters').hidden = pipeline !== 'outreach';
@@ -57,7 +69,7 @@ function render() {
     platform:$('#outreach-platform').value,status:$('#outreach-status').value,
     from:$('#outreach-from').value,to:$('#outreach-to').value,sort:$('#outreach-sort').value
   });
-  const fresh = leads.filter(l => !l.is_test && l.stage === 'Prospect' && !closed(l) && !l.seen_at).length;
+  const fresh = activeProspects.filter(l => !l.seen_at).length;
   $('#new-count').textContent = fresh || '';
   $('#pipeline-title').textContent = pipeline === 'followups' ? 'Follow-ups' : pipeline === 'outreach' ? 'Outreach' : pipeline === 'customers' ? 'Customers' : 'Active prospects';
   $('#lead-filters').hidden = pipeline !== 'prospects';
@@ -83,6 +95,10 @@ function render() {
     name.append(document.createTextNode(lead.company));
     const contact = lead.phone || lead.email || (lead.instagram ? '@'+lead.instagram.split('/').filter(Boolean).at(-1) : '');
     left.append(name,el('div','sub',[lead.location,lead.contact,contact].filter(Boolean).join(' · ') || 'Open to view details'));
+    if(pipeline==='prospects' && !closed(lead)) {
+      left.append(el('span','badge prospect-tier tier-'+tierOf(lead),'Tier '+tierOf(lead)+' · '+(tierOf(lead)===1?'Ready to book':'Nurture')));
+      if(lead.meeting_followup_reason)left.append(el('div','contact-trail meeting-followup-reason',lead.meeting_followup_reason==='reschedule_pending'?'Awaiting a new meeting time':'Missed meeting · follow up'));
+    }
     if (lead.contact_method) left.append(el('div','contact-trail',[lead.contact_method,lead.contact_account ? 'from '+(['Instagram DM','Facebook DM'].includes(lead.contact_method)?'@':'')+lead.contact_account.replace(/^@/,'') : '',pipeline === 'outreach' ? '' : (lead.last_contacted_at ? OutreachList.label(lead.last_contacted_at) : '')].filter(Boolean).join(' · ')));
     if(pipeline==='outreach') {
       if(lead.new_reply) name.prepend(el('span','reply-dot'));
@@ -149,6 +165,7 @@ function callFields() {
   $('#save').textContent = booked ? 'Save appointment' : 'Save lead';
   $('#book-appointment').hidden = !editing || booked;
   $('#show-email').hidden = !editing?.call_start_utc;
+  $('#prospect-tier-field').hidden = field('stage').value !== 'Prospect' || ['Won','Lost'].includes(field('status').value);
 }
 async function openLead(lead = null) {
   if(busy)return;
@@ -177,6 +194,7 @@ async function openLead(lead = null) {
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
   for (const name of ['company','contact','phone','email','need','follow_up','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : 'Prospect') : name === 'status' ? 'New' : '');
+  field('prospect_tier').value = String(tierOf(lead||{}));
   const newEmailOutreach=!lead && pipeline==='outreach';
   for(const option of field('stage').options)option.disabled=(lead?.stage==='Outreach'||newEmailOutreach)&&option.value!=='Outreach';
   if(newEmailOutreach)field('contact_method').value='Email';
@@ -206,8 +224,10 @@ function closeEditor() { if (busy) return; if (snapshot() !== baseline && !confi
 $('#close').onclick = $('#cancel').onclick = closeEditor;
 modal.oncancel = e => { e.preventDefault(); closeEditor(); };
 field('status').onchange = callFields;
+field('stage').onchange = callFields;
 $('#add').onclick = () => openLead();
 $('#search').oninput = render;
+for(const value of ['all','1','2'])$('#prospect-tier-'+value).onclick=()=>{prospectTier=value;render();};
 for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to','outreach-sort']) $('#'+id).onchange=render;
 $('#outreach-clear').onclick=()=>{
   for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to']) $('#'+id).value='';
@@ -234,6 +254,7 @@ $('#seen').onclick = async () => {
 form.onsubmit = async event => {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(form));
+  data.prospect_tier = Number(data.prospect_tier);
   // A hidden booking field must not invent a zone for an ordinary lead edit.
   if(data.status!=='Call booked'&&!editing?.call_zone)delete data.call_zone;
   if(data.status==='Won' && editing?.status!=='Won' && !confirm('Only mark this company as a customer after receiving their signed contract and payment. Have both been received?')) return;
@@ -416,7 +437,7 @@ function showPage(page) {
   if(crmRefreshNeeded)load();
   $('#called-page').hidden=true;
   $('#booked-page').hidden=true;
-  pipeline=page; view='open';
+  pipeline=page; view='open'; prospectTier='all';
   $('#leads-page').hidden=['calendar','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'].includes(page);$('#calendar-page').hidden=page!=='calendar';$('#stats-page').hidden=page!=='stats';$('#system-page').hidden=page!=='system';$('#sales-call-page').hidden=page!=='sales-call';$('#onboarding-page').hidden=page!=='onboarding';$('#practice-page').hidden=page!=='practice';$('#procedures-page').hidden=page!=='procedures';$('#scripts-page').hidden=page!=='scripts';$('#vision-page').hidden=page!=='vision';
   for (const [id,name] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures'],['nav-scripts','scripts'],['nav-vision','vision']]) $('#'+id).classList.toggle('active',page===name);
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b.dataset.view==='open'));

@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=meeting-preparation-20261203">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=prospect-tiers-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
 <link rel="stylesheet" href="/crm-assets/vision.css?v=business-math-20261202">
@@ -62,7 +62,7 @@
 <dialog id="import-dialog" aria-labelledby="import-title"><div class="dialog-heading"><h2 id="import-title">Upload lead sheet</h2><button id="close-import" class="close" aria-label="Close import">×</button></div><form id="import-form"><label>List name<input name="name" required maxlength="200" placeholder="Monday calling list"></label><label>Lead sheet<input name="file" type="file" accept=".csv,.xlsx" required></label><p class="booking-hint">Company and Phone number are required. Optional: Contact, Email, Location, Notes, Website, Time zone. XLSX uses the first tab. Existing contacts are reused; won, lost and booked leads are excluded.</p><p id="import-preview" role="status"></p><p id="import-error" role="alert" hidden></p><button id="import-submit" class="primary" type="submit">Preview import</button></form></dialog>
 <dialog id="connections-dialog" aria-labelledby="connections-title"><div class="dialog-heading"><h2 id="connections-title">Meeting connections</h2><button id="close-connections" class="close" aria-label="Close connections">×</button></div><div id="connections-status"></div><p class="booking-hint">The account owner connects Zoom, Google Calendar and the sending email on the server. Add each closer as a meeting host. No account passwords belong in a lead sheet.</p></dialog>
 <main id="leads-page">
- <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="prospects-purpose" class="booking-hint">Companies you’re actively pursuing. Keep their details, notes and next steps here. Use Calling lists to work through calls.</p><p id="summary">Loading your leads…</p><p id="outreach-total" class="booking-hint" hidden><strong id="outreach-total-count">—</strong> total outreach leads contacted · all platforms, including old outreach</p></div><button id="add" class="primary">+ Add lead</button></div>
+ <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="prospects-purpose" class="booking-hint">Tier 1 is close to booking. Tier 2 needs nurturing. Keep interested prospects and their history here; move them between tiers as the conversation changes.</p><p id="summary">Loading your leads…</p><p id="outreach-total" class="booking-hint" hidden><strong id="outreach-total-count">—</strong> total outreach leads contacted · all platforms, including old outreach</p></div><button id="add" class="primary">+ Add lead</button></div>
  <details id="outreach-playbook" class="outreach-playbook" hidden>
   <summary>Outreach Playbook</summary>
   <div class="outreach-playbook-body">
@@ -83,6 +83,7 @@ Black Mountain Technologies
   </div>
  </details>
  <div class="list-toolbar"><div id="lead-filters" class="tabs" role="group" aria-label="Filter leads"><button class="selected" data-view="open">Open</button><button data-view="new">New <span id="new-count"></span></button><button data-view="due">Follow-ups</button><button data-view="closed">Closed</button></div><input id="search" type="search" placeholder="Search leads" aria-label="Search leads"></div>
+ <div id="prospect-tiers" class="tabs prospect-tiers" role="group" aria-label="Prospect tiers"><button id="prospect-tier-all" type="button" class="selected" aria-pressed="true">All active</button><button id="prospect-tier-1" type="button" aria-pressed="false">Tier 1 · Ready to book</button><button id="prospect-tier-2" type="button" aria-pressed="false">Tier 2 · Nurture</button></div>
  <div id="outreach-inbox-tabs" class="tabs inbox-tabs" hidden><button data-inbox="replies" class="selected">Replies</button><button data-inbox="Needs reply">Needs reply</button><button data-inbox="Waiting on them">Waiting</button><button data-inbox="old">Old outreach</button><button data-inbox="dm">DM leads</button><button data-inbox="warm">Warm Leads</button><button data-inbox="Meeting booked">Booked</button><button data-inbox="all">All</button><button data-inbox="Closed">Closed</button></div>
  <button id="outreach-check-now" type="button" hidden>Check DMs</button>
  <p id="outreach-freshness" class="booking-hint" hidden></p>
@@ -478,6 +479,7 @@ Black Mountain Technologies
   <label>Company<input name="company" required maxlength="200" placeholder="Company name" autocomplete="organization"></label>
   <div class="pair"><label>Contact<input name="contact" maxlength="200" placeholder="Their name" autocomplete="name"></label><label>Phone<input name="phone" type="tel" maxlength="80" placeholder="Phone number" autocomplete="tel"></label></div>
   <div class="pair"><label>Keep in<select name="stage"><option value="Cold">Calling list</option><option value="Outreach">Outreach</option><option value="Prospect">Active prospects</option></select></label><label>Location<input name="location" maxlength="200" placeholder="City, state"></label></div>
+  <label id="prospect-tier-field">Prospect tier<select name="prospect_tier"><option value="1">Tier 1 · Ready to book</option><option value="2" selected>Tier 2 · Nurture</option></select><small>Keep interested leads here even when they need more follow-up.</small></label>
   <label>Instagram profile<input name="instagram" type="url" maxlength="500" placeholder="https://www.instagram.com/company/"></label>
   <a id="instagram-link" class="text-button profile-link" target="_blank" rel="noopener noreferrer" hidden>Open Instagram profile</a>
   <div class="pair"><label>Contact method<select name="contact_method"><option value="">Not recorded</option><option>Instagram DM</option><option>Facebook DM</option><option>Skool DM</option><option>Phone</option><option>Email</option><option>Website form</option><option>Instagram</option><option>Website contact form</option></select></label><label>Sent from<input name="contact_account" maxlength="200" placeholder="Account or phone used"></label></div>
@@ -503,8 +505,8 @@ Black Mountain Technologies
 <dialog id="hours-editor" aria-labelledby="hours-title"><div class="dialog-heading"><h2 id="hours-title">Company hours</h2><button id="hours-close" type="button" class="close" aria-label="Close company hours">×</button></div><p id="hours-company"></p><form id="hours-form"><label>Company time zone<select id="hours-zone" required></select></label><p class="booking-hint">Use the company’s local hours. Enter 7 AM–5 PM or 07:00–17:00. Separate split opening periods with a comma. Leave days unverified when the source does not publish them.</p><div id="hours-days"></div><label>Source description<input id="hours-source" maxlength="130" required placeholder="Official company contact page"></label><label>Source link<input id="hours-source-url" type="url" maxlength="2000" required placeholder="https://company.com/contact"></label><label class="sale-check"><input id="hours-checked" type="checkbox" required> I checked this source and these hours.</label><p id="hours-state" class="booking-hint" role="status"></p><p id="hours-error" role="alert"></p><button type="submit" class="primary">Save hours</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=reliability-1"></script>
 <script src="/crm-assets/outreach_table.js?v=reliability-1"></script>
-<script src="/crm-assets/crm.js?v=booking-time-email-20261203"></script>
-<script src="/crm-assets/followups.js?v=reliability-1"></script>
+<script src="/crm-assets/crm.js?v=prospect-tiers-20261203"></script>
+<script src="/crm-assets/followups.js?v=prospect-tiers-20261203"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/research.js?v=reliability-1"></script>
@@ -513,7 +515,7 @@ Black Mountain Technologies
 <script src="/crm-assets/campaign_plan.js?v=simple-creative-20261203"></script>
 <script src="/crm-assets/presentation.js?v=two-job-example-20261203"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
-<script src="/crm-assets/calling.js?v=booking-time-email-20261203"></script>
+<script src="/crm-assets/calling.js?v=prospect-tiers-20261203"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=test-run-20261203"></script>

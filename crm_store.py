@@ -55,6 +55,8 @@ def connect():
         'business_hours': "TEXT NOT NULL DEFAULT '{}'",
         'website': "TEXT NOT NULL DEFAULT ''",
         'is_test': 'INTEGER NOT NULL DEFAULT 0',
+        'prospect_tier': 'INTEGER NOT NULL DEFAULT 2',
+        'meeting_followup_reason': "TEXT NOT NULL DEFAULT ''",
     }.items():
         if name not in columns:
             try:
@@ -119,8 +121,15 @@ def contact_timestamp(value):
         raise ValueError('Enter a valid contact date or a timestamp with its time zone.')
 
 
+def valid_prospect_tier(value):
+    if type(value) is not int or value not in (1, 2):
+        raise ValueError('Choose Tier 1 or Tier 2 for this prospect.')
+    return value
+
+
 def add_lead(company, contact='', phone='', email='', need='', follow_up=None, *,
-             instagram='', location='', stage='Prospect', contact_method='', contact_account='', last_contacted_at=None, is_test=False):
+             instagram='', location='', stage='Prospect', contact_method='', contact_account='', last_contacted_at=None, is_test=False,
+             prospect_tier=2):
     if type(is_test) is not bool:
         raise ValueError('Check the test-record flag.')
     is_test = is_test or company.strip().startswith('TEST — ')
@@ -132,13 +141,14 @@ def add_lead(company, contact='', phone='', email='', need='', follow_up=None, *
     if stage not in ('Outreach', 'Prospect', 'Cold'):
         raise ValueError('Choose Outreach or Active prospect.')
     last_contacted_at = contact_timestamp(last_contacted_at)
+    prospect_tier = valid_prospect_tier(prospect_tier)
     stamp = now()
     with connect() as con:
         cursor = con.execute('''INSERT INTO crm_leads
-            (company,contact,phone,email,need,follow_up,created_at,updated_at,instagram,location,stage,contact_method,contact_account,last_contacted_at,is_test)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (company,contact,phone,email,need,follow_up,created_at,updated_at,instagram,location,stage,contact_method,contact_account,last_contacted_at,is_test,prospect_tier)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (company.strip(), contact.strip(), phone.strip(), email.strip(), need.strip(), follow_up, stamp, stamp,
-             instagram,location.strip(),stage,contact_method.strip(),contact_account.strip(),last_contacted_at,int(is_test)))
+             instagram,location.strip(),stage,contact_method.strip(),contact_account.strip(),last_contacted_at,int(is_test),prospect_tier))
         if stage == 'Cold':
             from crm_calling import ensure_manual_membership
             ensure_manual_membership(con, cursor.lastrowid)
@@ -177,7 +187,7 @@ def appointment_start(lead):
 def update_lead(lead_id, revision, *, company, contact, phone, email, need, status,
                 follow_up=None, call_date=None, call_time=None, call_zone=None, note='', author='Closer', zoom_url=None,
                 instagram=None, location=None, stage=None, contact_method=None, contact_account=None, last_contacted_at=None,
-                _con=None, _connected_reschedule=None):
+                prospect_tier=None, _con=None, _connected_reschedule=None, _meeting_followup=False):
     if not company.strip():
         raise ValueError('Company name is required.')
     if status not in STATUSES:
@@ -190,11 +200,13 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
                 call_time=call_time, call_zone=call_zone, note=note, author=author, zoom_url=zoom_url,
                 instagram=instagram, location=location, stage=stage, contact_method=contact_method,
                 contact_account=contact_account, last_contacted_at=last_contacted_at,
-                _con=con, _connected_reschedule=_connected_reschedule)
+                prospect_tier=prospect_tier, _con=con, _connected_reschedule=_connected_reschedule,
+                _meeting_followup=_meeting_followup)
     con = _con
     previous = con.execute('SELECT * FROM crm_leads WHERE id=?', (lead_id,)).fetchone()
     if not previous or previous['revision'] != revision:
         raise Conflict('This lead changed in another session. Refresh the list before saving again.')
+    prospect_tier = previous['prospect_tier'] if prospect_tier is None else valid_prospect_tier(prospect_tier)
     # Generic edits must retain an existing appointment and its delivery history.
     # Closing a sale changes pipeline state, not the appointment that happened.
     if status != 'Call booked' and previous['call_start_utc']:
@@ -221,7 +233,10 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         if booking['state'] != 'complete' or (booking['busy'] and _connected_reschedule != booking['id']):
             raise ValueError('Finish or review the booking in Calling before editing this lead.')
         schedule_changed = any(previous[k] != v for k,v in [('call_date',call_date),('call_time',call_time),('call_zone',call_zone)])
-        if (status != previous['status'] and status not in ('Won','Lost')) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
+        returning = _meeting_followup and previous['status']=='Call booked' and status=='Follow-up'
+        rebooking = (_connected_reschedule==booking['id'] and previous['status'] in ('Follow-up','Contacted')
+                     and previous['meeting_followup_reason'] in ('reschedule_pending','no_show') and status=='Call booked')
+        if (status != previous['status'] and status not in ('Won','Lost') and not returning and not rebooking) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
             raise ValueError('Use Edit email / resend confirmation to correct the recipient. Keep the connected meeting link and booking status unchanged.')
         if schedule_changed and _connected_reschedule != booking['id']:
             raise ValueError('Save appointment in the CRM Calendar to update its date and time while keeping the same Zoom link.')
@@ -239,6 +254,8 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     start = start_time(call_date, call_time, call_zone) if status == 'Call booked' and call_time else previous['call_start_utc']
     if start and status == 'Call booked':
         instant = datetime.fromisoformat(start)
+        if previous['status']!='Call booked' and previous['meeting_followup_reason'] and instant<=datetime.now(timezone.utc):
+            raise ValueError('Choose a future date and time to rebook this prospect.')
         for other in con.execute("SELECT call_start_utc FROM crm_leads WHERE id != ? AND status='Call booked' AND call_start_utc IS NOT NULL",(lead_id,)):
             if abs((datetime.fromisoformat(other['call_start_utc'])-instant).total_seconds()) < 1800:
                 raise ValueError('Another appointment already occupies that 30-minute slot. Choose a different time.')
@@ -253,6 +270,9 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     if result.rowcount != 1:
         raise Conflict('This lead changed in another session. Refresh the list before saving again.')
     con.execute('UPDATE crm_leads SET zoom_url=?,call_start_utc=? WHERE id=?', (zoom_url,start,lead_id))
+    con.execute('UPDATE crm_leads SET prospect_tier=? WHERE id=?',(prospect_tier,lead_id))
+    if status=='Call booked':
+        con.execute("UPDATE crm_leads SET meeting_followup_reason='' WHERE id=?",(lead_id,))
     con.execute('UPDATE crm_leads SET instagram=?,location=?,stage=?,contact_method=?,contact_account=? WHERE id=?',
                 (instagram,previous['location'] if location is None else location.strip(),stage,
                  previous['contact_method'] if contact_method is None else contact_method.strip(),
@@ -272,6 +292,42 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     if note.strip():
         con.execute('INSERT INTO crm_notes (lead_id,author,text,created_at) VALUES (?,?,?,?)',
                     (lead_id,author,note.strip(),now()))
+
+
+def meeting_followup(lead_id, revision, reason, prospect_tier, follow_up=None):
+    """Return a booked lead to the warm pipeline without deleting its meeting history."""
+    from datetime import date
+    if type(revision) is not int:
+        raise ValueError('Refresh this meeting before moving it.')
+    if reason not in ('reschedule_pending', 'no_show'):
+        raise ValueError('Choose Reschedule requested or No-show.')
+    prospect_tier = valid_prospect_tier(prospect_tier)
+    if follow_up not in (None,''):
+        if not isinstance(follow_up,str):
+            raise ValueError('Enter a valid follow-up date.')
+        follow_up = date.fromisoformat(follow_up).isoformat()
+    from crm_booking import schema, ensure_schedule_ready, correction_schema
+    from crm_appointments import messages_table
+    with connect() as con:
+        schema(con);correction_schema(con);messages_table(con)
+        con.execute('BEGIN IMMEDIATE')
+        lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if not lead or lead['revision']!=revision:
+            raise Conflict('This meeting changed. Refresh it before moving it.')
+        if lead['status']!='Call booked':
+            raise ValueError('This lead is no longer in Booked. Refresh the list.')
+        ensure_schedule_ready(con,lead_id)
+        if con.execute("SELECT 1 FROM crm_appointment_messages WHERE lead_id=? AND state='sending'",(lead_id,)).fetchone():
+            raise ValueError('A meeting email is still sending. Wait for it to finish before moving this lead.')
+        label='Reschedule requested; awaiting a new time' if reason=='reschedule_pending' else 'No-show; follow-up needed'
+        note=f'Moved from Booked to Active prospects — Tier {prospect_tier}. {label}. Previous meeting: {lead["call_date"]} {lead["call_time"]} {lead["call_zone"]}. Existing meeting details and Zoom link retained.'
+        if follow_up:note+=' Follow up on '+follow_up+'.'
+        update_lead(lead_id,revision,company=lead['company'],contact=lead['contact'],phone=lead['phone'],
+            email=lead['email'],need=lead['need'],status='Follow-up',stage='Prospect',
+            follow_up=follow_up or None,prospect_tier=prospect_tier,note=note,author='Michael',
+            _con=con,_meeting_followup=True)
+        con.execute('UPDATE crm_leads SET meeting_followup_reason=? WHERE id=?',(reason,lead_id))
+        return dict(con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone())
 
 
 def counts(leads, today):

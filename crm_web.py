@@ -411,6 +411,10 @@ def payload():
     for key in ['follow_up', 'call_date']:
         if p.get(key):
             date.fromisoformat(p[key])
+    if 'prospect_tier' in p:
+        value=p['prospect_tier']
+        if isinstance(value,str) and value in ('1','2'):value=int(value)
+        p['prospect_tier']=store.valid_prospect_tier(value)
     return p
 
 @app.post('/api/leads')
@@ -418,7 +422,7 @@ def add():
     try:
         p = payload()
         n = store.add_lead(p.get('company', ''), p.get('contact', ''), p.get('phone', ''),
-                           p.get('email', ''), p.get('need', ''), p.get('follow_up') or None, is_test=p.get('is_test',False),
+                           p.get('email', ''), p.get('need', ''), p.get('follow_up') or None, is_test=p.get('is_test',False),prospect_tier=p.get('prospect_tier',2),
                            **{k:p.get(k,'Prospect' if k=='stage' else '') for k in
                               ['instagram','location','stage','contact_method','contact_account','last_contacted_at']})
         return jsonify(id=n), 201
@@ -445,7 +449,7 @@ def update(n):
                           follow_up=p.get('follow_up') or None, call_date=p.get('call_date') or None,
                           call_time=p.get('call_time') or None, call_zone=p.get('call_zone') or None,
                           note=p.get('note', ''), author='Closer' if p.get('author') == 'Closer' else 'Michael', zoom_url=p.get('zoom_url'),
-                          **{k:p.get(k) for k in ['instagram','location','stage','contact_method','contact_account','last_contacted_at']})
+                          **{k:p.get(k) for k in ['instagram','location','stage','contact_method','contact_account','last_contacted_at','prospect_tier']})
         from crm_booking import reschedule_connected
         rescheduled = reschedule_connected(n,p['revision'],fields)
         if not rescheduled:
@@ -455,6 +459,18 @@ def update(n):
         return jsonify(error=str(e)), 409
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
+
+@app.post('/api/leads/<int:n>/meeting-followup')
+def return_meeting_to_followup(n):
+    try:
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the meeting follow-up details.')
+        tier=p.get('prospect_tier',p.get('tier'))
+        if isinstance(tier,str) and tier in ('1','2'):tier=int(tier)
+        lead=store.meeting_followup(n,p.get('revision'),p.get('reason'),tier,p.get('follow_up'))
+        return jsonify(ok=True,lead=lead)
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 @app.get('/api/leads/<int:n>/appointment-email')
 def appointment_email(n):
