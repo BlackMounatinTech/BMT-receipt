@@ -454,11 +454,21 @@ def update(n):
         rescheduled = reschedule_connected(n,p['revision'],fields)
         if not rescheduled:
             store.update_lead(n,p['revision'],**fields)
-        return {'ok': True, 'rescheduled': rescheduled}
+        return {'ok': True, 'rescheduled': rescheduled, 'lead':store.get_lead(n)}
     except store.Conflict as e:
         return jsonify(error=str(e)), 409
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
+
+@app.post('/api/leads/<int:n>/followup-complete')
+def complete_prospect_followup(n):
+    try:
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the current prospect revision.')
+        return jsonify(ok=True,lead=store.complete_followup(n,p.get('revision')))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 @app.post('/api/leads/<int:n>/meeting-followup')
 def return_meeting_to_followup(n):

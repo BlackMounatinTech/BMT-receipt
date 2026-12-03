@@ -8,6 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 STATUSES = ['New', 'Contacted', 'Call booked', 'Follow-up', 'Won', 'Lost']
+_LEADS_WITH_NOTE = '''SELECT l.*, n.id AS latest_note_id,n.text AS latest_note_text,
+    n.author AS latest_note_author,n.created_at AS latest_note_created_at
+    FROM crm_leads l LEFT JOIN crm_notes n ON n.id=(
+        SELECT id FROM crm_notes WHERE lead_id=l.id ORDER BY id DESC LIMIT 1)'''
 
 
 class Conflict(Exception):
@@ -42,6 +46,7 @@ def connect():
             lead_id INTEGER NOT NULL REFERENCES crm_leads(id),
             author TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
         );
+        CREATE INDEX IF NOT EXISTS crm_notes_latest ON crm_notes(lead_id,id DESC);
     ''')
     columns = {r['name'] for r in con.execute('PRAGMA table_info(crm_leads)')}
     for name, definition in {
@@ -57,6 +62,7 @@ def connect():
         'is_test': 'INTEGER NOT NULL DEFAULT 0',
         'prospect_tier': 'INTEGER NOT NULL DEFAULT 2',
         'meeting_followup_reason': "TEXT NOT NULL DEFAULT ''",
+        'follow_up_completed_at': 'TEXT',
     }.items():
         if name not in columns:
             try:
@@ -81,15 +87,25 @@ def connect():
         con.close()
 
 
+def _lead_details(row):
+    lead=dict(row)
+    note={key:lead.pop('latest_note_'+key) for key in ('id','text','author','created_at')}
+    lead['latest_note']=note if note['id'] is not None else None
+    if lead['status']=='Won' and not lead['call_start_utc']:
+        recovered=appointment_start(lead)
+        if recovered:lead.update(call_start_utc=recovered,appointment_time_recovered=True)
+    return lead
+
+
 def list_leads():
     with connect() as con:
-        rows=[dict(r) for r in con.execute("SELECT * FROM crm_leads WHERE stage!='Archived' ORDER BY created_at DESC, id DESC")]
-    for lead in rows:
-        if lead['status']=='Won' and not lead['call_start_utc']:
-            recovered=appointment_start(lead)
-            if recovered:
-                lead.update(call_start_utc=recovered,appointment_time_recovered=True)
-    return rows
+        return [_lead_details(r) for r in con.execute(_LEADS_WITH_NOTE+" WHERE l.stage!='Archived' ORDER BY l.created_at DESC,l.id DESC")]
+
+
+def get_lead(lead_id):
+    with connect() as con:
+        row=con.execute(_LEADS_WITH_NOTE+' WHERE l.id=?',(lead_id,)).fetchone()
+        return _lead_details(row) if row else None
 
 
 def instagram_url(value):
@@ -187,7 +203,7 @@ def appointment_start(lead):
 def update_lead(lead_id, revision, *, company, contact, phone, email, need, status,
                 follow_up=None, call_date=None, call_time=None, call_zone=None, note='', author='Closer', zoom_url=None,
                 instagram=None, location=None, stage=None, contact_method=None, contact_account=None, last_contacted_at=None,
-                prospect_tier=None, _con=None, _connected_reschedule=None, _meeting_followup=False):
+                prospect_tier=None, _con=None, _connected_reschedule=None, _meeting_followup=False, _followup_complete=False):
     if not company.strip():
         raise ValueError('Company name is required.')
     if status not in STATUSES:
@@ -201,7 +217,7 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
                 instagram=instagram, location=location, stage=stage, contact_method=contact_method,
                 contact_account=contact_account, last_contacted_at=last_contacted_at,
                 prospect_tier=prospect_tier, _con=con, _connected_reschedule=_connected_reschedule,
-                _meeting_followup=_meeting_followup)
+                _meeting_followup=_meeting_followup, _followup_complete=_followup_complete)
     con = _con
     previous = con.execute('SELECT * FROM crm_leads WHERE id=?', (lead_id,)).fetchone()
     if not previous or previous['revision'] != revision:
@@ -236,7 +252,9 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         returning = _meeting_followup and previous['status']=='Call booked' and status=='Follow-up'
         rebooking = (_connected_reschedule==booking['id'] and previous['status'] in ('Follow-up','Contacted')
                      and previous['meeting_followup_reason'] in ('reschedule_pending','no_show') and status=='Call booked')
-        if (status != previous['status'] and status not in ('Won','Lost') and not returning and not rebooking) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
+        completing = (_followup_complete and previous['stage']=='Prospect' and previous['status']=='Follow-up'
+                      and previous['meeting_followup_reason'] in ('reschedule_pending','no_show') and status=='Contacted')
+        if (status != previous['status'] and status not in ('Won','Lost') and not returning and not rebooking and not completing) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
             raise ValueError('Use Edit email / resend confirmation to correct the recipient. Keep the connected meeting link and booking status unchanged.')
         if schedule_changed and _connected_reschedule != booking['id']:
             raise ValueError('Save appointment in the CRM Calendar to update its date and time while keeping the same Zoom link.')
@@ -292,6 +310,26 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     if note.strip():
         con.execute('INSERT INTO crm_notes (lead_id,author,text,created_at) VALUES (?,?,?,?)',
                     (lead_id,author,note.strip(),now()))
+
+
+def complete_followup(lead_id, revision):
+    """Clear an active prospect's next-step reminder without inventing contact history."""
+    if type(revision) is not int:
+        raise ValueError('Refresh this prospect before completing the follow-up.')
+    with connect() as con:
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if not row:raise LookupError('Prospect not found.')
+        lead=dict(row)
+        if lead['revision']!=revision:raise Conflict('This prospect changed. Refresh before completing the follow-up.')
+        if lead['stage']!='Prospect' or lead['is_test'] or lead['status'] in ('Won','Lost','Call booked'):
+            raise ValueError('Choose an active prospect with no booked meeting to complete its follow-up.')
+        status='Contacted' if lead['status']=='Follow-up' else lead['status']
+        update_lead(lead_id,revision,company=lead['company'],contact=lead['contact'],phone=lead['phone'],
+            email=lead['email'],need=lead['need'],status=status,follow_up=None,
+            _con=con,_followup_complete=True)
+        con.execute('UPDATE crm_leads SET follow_up_completed_at=? WHERE id=?',(now(),lead_id))
+        return _lead_details(con.execute(_LEADS_WITH_NOTE+' WHERE l.id=?',(lead_id,)).fetchone())
 
 
 def meeting_followup(lead_id, revision, reason, prospect_tier, follow_up=None):

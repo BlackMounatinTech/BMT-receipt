@@ -128,6 +128,27 @@ test('Active prospects keep both tiers, filter independently, and leave schedule
  h.get('#prospect-tier-1').onclick();assert.match(text(root),/Ready company/);assert(!text(root).includes('Nurture company'));h.get('#prospect-tier-2').onclick();assert.match(text(root),/Nurture company/);assert(!text(root).includes('Ready company'));
  h.viewButtons.find(b=>b.dataset.view==='closed').onclick();assert.match(text(root),/Won company/);assert.equal(h.get('#prospect-tiers').hidden,true);
 });
+test('prospect cards show the latest full note and completion clears only its reminder',async()=>{
+ const latest={id:10,text:'Storm coming.\nCall back in a few weeks. <keep this literal>',author:'Michael',created_at:'2026-12-03T17:13:17Z'},original={...lead,status:'Follow-up',follow_up:'2000-01-01',prospect_tier:1,latest_note:latest};
+ const h=crmHarness({leads:[original]});await tick();const root=h.get('#lead-list'),text=n=>(n.textContent||'')+(n.children||[]).map(text).join(' ');
+ assert.match(text(root),/Call back in a few weeks/);assert.equal(root.querySelector('.prospect-note-text').textContent,latest.text);assert.match(root.querySelector('.prospect-note-meta').textContent,/Michael/);
+ const saved={...original,status:'Contacted',follow_up:null,revision:2,follow_up_completed_at:'2026-12-03T17:20:00Z'},pending=deferred();let writes=0;
+ h.state.fetch=(path,options)=>{if(path.endsWith('/followup-complete')){writes++;assert.deepEqual(JSON.parse(options.body),{revision:1});return pending.promise;}};
+ const button=root.querySelector('.prospect-followup-done'),request=button.onclick();assert.equal(root.querySelector('.prospect-followup-done').disabled,true);await button.onclick();assert.equal(writes,1);
+ pending.resolve(h.response({ok:true,lead:saved}));await request;
+ assert.equal(root.querySelector('.prospect-note-text').textContent,latest.text);assert.match(text(root),/Follow-up completed/);assert(!text(root).includes('Follow up today'));assert.equal(root.querySelector('.prospect-followup-done'),null);assert.match(text(root),/Tier 1/);
+});
+test('a saved note appears immediately even if a secondary refresh is unavailable',async()=>{
+ const h=crmHarness({leads:[{...lead,latest_note:{id:1,text:'Old update',author:'Michael',created_at:'2026-12-01T12:00:00Z'}}]});await tick();await h.ctx.openLead(h.state.leads[0]);h.fields.note.value='Most recent call: reschedule in a few weeks.';
+ h.state.fetch=(path,options)=>{if(path==='/api/leads/1'&&options.method==='PATCH'){const updated={...h.state.leads[0],revision:2,latest_note:{id:2,text:JSON.parse(options.body).note,author:'Michael',created_at:'2026-12-03T17:13:17Z'}};h.state.leads=[updated];return h.response({ok:true,rescheduled:false,lead:updated});}if(path==='/api/sales-close/appointments')return {ok:false,status:503,text:async()=>'<html>unavailable</html>'};};
+ await h.form.onsubmit({preventDefault(){}});assert.equal(h.get('#editor').open,false);assert.equal(h.get('#lead-list').querySelector('.prospect-note-text').textContent,'Most recent call: reschedule in a few weeks.');assert.equal(h.get('#error').hidden,false);
+});
+test('uncertain follow-up completion requires a read before another write',async()=>{
+ const note={id:3,text:'Actual latest note',author:'Michael',created_at:'2026-12-03T17:13:17Z'},original={...lead,status:'Follow-up',follow_up:'2000-01-01',latest_note:note},h=crmHarness({leads:[original]});await tick();let writes=0;
+ h.state.fetch=(path,options)=>{if(path.endsWith('/followup-complete')){writes++;h.state.leads=[{...original,status:'Contacted',follow_up:null,revision:2,follow_up_completed_at:'2026-12-03T17:20:00Z'}];return {ok:false,status:502,text:async()=>'<html>response lost</html>'};}};
+ const root=h.get('#lead-list'),old=root.querySelector('.prospect-followup-done');await old.onclick();assert.equal(root.querySelector('.prospect-followup-done').disabled,true);await old.onclick();assert.equal(writes,1);
+ const refresh=h.walk(root).find(n=>n.textContent==='Refresh prospect');assert(refresh);await refresh.onclick();assert.equal(writes,1);assert.equal(root.querySelector('.prospect-followup-done'),null);assert.equal(root.querySelector('.prospect-note-text').textContent,note.text);
+});
 test('changing a prospect tier saves an integer and retains the lead',async()=>{
  const h=crmHarness({leads:[{...lead,prospect_tier:2}]});await tick();await h.ctx.openLead(h.state.leads[0]);h.fields.prospect_tier.value='1';let posted;
  h.state.fetch=(p,o)=>{if(o.method==='PATCH'){posted=JSON.parse(o.body);h.state.leads[0]={...h.state.leads[0],...posted,revision:2};return h.response({ok:true});}};
