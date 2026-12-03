@@ -15,7 +15,7 @@ class PresentationDataTests(unittest.TestCase):
  def test_photo_is_persistent_scoped_and_embedded_only_for_owner(self):
   a=data.add_photo(self.lid,image_payload());self.assertEqual(len(a['photos']),1);p=a['photos'][0]
   self.assertEqual(len(data.read(self.lid)['photos']),1)
-  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertEqual(len(pdf.pages),5);self.assertTrue(pdf.pages[4].images)
+  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation?download=1').data));self.assertEqual(len(pdf.pages),5);self.assertTrue(pdf.pages[4].images)
   other=sales.test_prospect()['lead_id'];self.assertEqual(self.client.get(f'/api/leads/{other}/presentation-photos/{p["id"]}').status_code,404)
   self.assertFalse(data.read(other)['photos'])
   data.remove_photo(self.lid,p['id']);self.assertFalse(data.read(self.lid)['photos']);self.assertEqual(self.client.get(p['url']).status_code,404)
@@ -56,7 +56,7 @@ class PresentationDataTests(unittest.TestCase):
     self.assertTrue(data.high_resolution(width,height));self.assertLessEqual(width*height,30000000);self.assertLessEqual(len(prepared['image']),3000000)
  def test_prospect_slide_overlays_the_company_service_location_and_phone(self):
   with store.connect() as c:c.execute("UPDATE crm_leads SET phone='6025550100' WHERE id=?",(self.lid,))
-  data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));text=pdf.pages[4].extract_text()
+  data.add_photo(self.lid,image_payload());pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation?download=1').data));text=pdf.pages[4].extract_text()
   for value in ['Cedar Ridge Concrete','Have a project',"in mind? Let's talk.",'Concrete patios','Sacramento, California','602-555-0100']:self.assertIn(value,text)
   for value in ['250-254-2377','Campbell River','Black Mountain Dirt Works']:self.assertNotIn(value,text)
   self.assertIn('qualify enquiries through a short form',' '.join(pdf.pages[4].extract_text().split()))
@@ -72,4 +72,4 @@ class PresentationDataTests(unittest.TestCase):
   pid=data.add_photo(self.lid,image_payload())['photos'][0]['id'];b=io.BytesIO();Image.new('RGB',(300,400),'gray').save(b,'JPEG')
   with store.connect() as c:c.execute('UPDATE crm_presentation_photos SET image=? WHERE id=?',(b.getvalue(),pid))
   self.assertFalse(data.read(self.lid)['photos'][0]['creative_ready'])
-  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation').data));self.assertFalse(pdf.pages[4].images);self.assertIn('No suitable high-resolution photo',pdf.pages[4].extract_text())
+  pdf=PdfReader(io.BytesIO(self.client.get(f'/api/leads/{self.lid}/sales-presentation?download=1').data));self.assertFalse(pdf.pages[4].images);self.assertIn('No suitable high-resolution photo',pdf.pages[4].extract_text())

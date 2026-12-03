@@ -4,7 +4,7 @@ import json
 import secrets
 import hmac
 from datetime import date
-from flask import Flask, jsonify, render_template, request, session, send_file, send_from_directory, abort
+from flask import Flask, jsonify, render_template, request, session, send_file, send_from_directory, abort, redirect
 import crm_store as store
 
 def session_secret():
@@ -80,13 +80,19 @@ def sales_presentation_asset(filename):
 
 @app.get('/api/sales-presentation')
 def sales_presentation():
+    if request.args.get('download')!='1':return redirect('/sales-presentation')
     from crm_sales_presentation import BASE
     return send_file(BASE,mimetype='application/pdf',download_name='BMT Advertising Sales Presentation.pdf',as_attachment=request.args.get('download')=='1')
 
 @app.get('/api/leads/<int:lead_id>/sales-presentation')
 def company_sales_presentation(lead_id):
     from crm_sales_presentation import personalized
-    try:return send_file(personalized(lead_id),mimetype='application/pdf',download_name='BMT Advertising Company Presentation.pdf',as_attachment=request.args.get('download')=='1')
+    try:
+        if request.args.get('download')!='1':
+            from crm_presentation_data import eligible
+            eligible(lead_id)
+            return redirect(f'/sales-presentation/{lead_id}')
+        return send_file(personalized(lead_id),mimetype='application/pdf',download_name='BMT Advertising Company Presentation.pdf',as_attachment=True)
     except LookupError as e:return jsonify(error=str(e)),404
     except ValueError as e:return jsonify(error=str(e)),400
 
