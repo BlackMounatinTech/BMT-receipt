@@ -35,7 +35,7 @@ def rows():
                 note=con.execute("SELECT text FROM crm_notes WHERE lead_id=? AND text LIKE 'Phone: %' ORDER BY id DESC LIMIT 1",(lead['id'],)).fetchone()
                 if note and '\n' in note['text']:lead['call_notes']=note['text'].split('\n',1)[1]
             result.append(lead)
-        return sorted(result,key=lambda l:(l['follow_up'] or '9999-12-31',l['company'].lower()))
+        return sorted(result,key=lambda l:l['company'].lower())
 
 
 def update(lead_id,p):
