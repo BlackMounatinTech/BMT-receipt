@@ -25,7 +25,7 @@
   if(!root||location.hash!=='#followups')return;root.replaceChildren();
   const tools=E('div','fu-toolbar');for(const [id,label] of [['all','All'],['due','Due / overdue'],['upcoming','Upcoming'],['undated','No date']]){const b=button(label,()=>{remember();filter=id;draw();});b.setAttribute('aria-pressed',String(filter===id));tools.append(b);}
   const label=E('label','','Sort');const select=E('select');select.setAttribute('aria-label','Sort follow-ups');for(const [v,t] of [['due','Next follow-up first'],['attempts','Most calls first'],['company','Company A–Z']])select.add(new Option(t,v));select.value=sort;select.onchange=()=>{remember();sort=select.value;draw();};label.append(select);tools.append(label);root.append(tools);
-  root.append(E('p','booking-hint','Callbacks and next attempts, including “call the owner on Monday.” A callback alone does not make someone an active prospect. Interested prospects can also appear here when they need a follow-up.'));
+  root.append(E('p','booking-hint','Callbacks before a company has explicitly expressed interest, such as “call the owner on Monday.” Once interested, they leave this queue and you manage their follow-up dates and next steps in Active prospects.'));
   if(lastRemoved){const undo=E('div','fu-undo');undo.append(E('span','',lastRemoved.company+' moved to Called.'),button('Undo',async()=>{if(busy)return;busy=true;try{await api('/api/followups/'+lastRemoved.id,{method:'POST',body:JSON.stringify({action:'restore',revision:lastRemoved.revision})});selected=lastRemoved.id;lastRemoved=null;localStorage.removeItem('bmt-followup-deleted');await load();}catch(e){showError(e.message);}finally{busy=false;draw();}}));root.append(undo);}
   const err=E('p','error');err.id='fu-error';err.hidden=!errorMessage;err.textContent=errorMessage;err.setAttribute('role','alert');root.append(err);
   const shown=show();if(!shown.some(l=>l.id===selected))selected=shown[0]?.id;
@@ -55,6 +55,6 @@
   if(l.call_history.length){const history=E('details');history.append(E('summary','','Recent call attempts'));for(const e of l.call_history)history.append(E('p','booking-hint',stamp(e.created_at)+' · '+e.outcome));card.append(history);}
   layout.append(list,card);root.append(layout);
  }
- async function load(){const mine=++request;const data=await api('/api/followups');if(mine!==request)return;rows=data.leads;const summary=document.getElementById('summary');if(location.hash==='#followups')summary.textContent=rows.length+' follow-ups · '+rows.filter(l=>l.follow_up&&l.follow_up<=today()).length+' due / overdue · '+rows.filter(l=>!l.follow_up).length+' without a date';draw();}
+ async function load(){const mine=++request;const data=await api('/api/followups');if(mine!==request)return;rows=data.leads.filter(l=>l.stage!=='Prospect');const summary=document.getElementById('summary');if(location.hash==='#followups')summary.textContent=rows.length+' follow-ups · '+rows.filter(l=>l.follow_up&&l.follow_up<=today()).length+' due / overdue · '+rows.filter(l=>!l.follow_up).length+' without a date';draw();}
  window.BMTFollowups={open(node){root=node;load().catch(e=>{node.textContent='Could not load follow-ups: '+e.message;});}};
 })();

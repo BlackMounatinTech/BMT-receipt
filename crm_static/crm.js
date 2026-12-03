@@ -44,9 +44,9 @@ function render() {
   const root = $('#lead-list');
   const query = $('#search').value.trim().toLowerCase();
   const source=pipeline==='outreach'?inboxRows:leads;
-  const pool = source.filter(l => pipeline === 'followups' ? (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : (l.stage === 'Prospect' || closed(l)) && l.status !== 'Call booked');
+  const pool = source.filter(l => pipeline === 'followups' ? !l.is_test && !['Prospect','Outreach','Archived'].includes(l.stage) && (!!l.follow_up || l.status==='Follow-up') && !closed(l) && l.status !== 'Call booked' : pipeline === 'outreach' ? true : pipeline === 'customers' ? l.status === 'Won' : (l.stage === 'Prospect' || closed(l)) && l.status !== 'Call booked');
   if(pipeline==='followups')pool.sort((a,b)=>(a.follow_up||'9999-12-31').localeCompare(b.follow_up||'9999-12-31')||a.company.localeCompare(b.company));
-  let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !l.is_test && !closed(l) && !l.seen_at : view === 'due' ? due(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
+  let shown = pool.filter(l => (['customers','followups','outreach'].includes(pipeline) ? true : view === 'open' ? !closed(l) : view === 'new' ? !l.is_test && !closed(l) && !l.seen_at : view === 'due' ? !l.is_test && needsFollowup(l) : closed(l)) && (!query || [l.company,l.contact,l.phone,l.email,l.need,l.location,l.instagram,l.contact_method,l.contact_account].join(' ').toLowerCase().includes(query)));
   const activeProspects = leads.filter(l=>!l.is_test && l.stage==='Prospect' && !closed(l) && l.status!=='Call booked');
   $('#prospect-tiers').hidden = pipeline !== 'prospects' || view === 'closed';
   for(const [value,label] of [['all','All active'],['1','Tier 1 · Ready to book'],['2','Tier 2 · Nurture']]) {
@@ -98,6 +98,7 @@ function render() {
     if(pipeline==='prospects' && !closed(lead)) {
       left.append(el('span','badge prospect-tier tier-'+tierOf(lead),'Tier '+tierOf(lead)+' · '+(tierOf(lead)===1?'Ready to book':'Nurture')));
       if(lead.meeting_followup_reason)left.append(el('div','contact-trail meeting-followup-reason',lead.meeting_followup_reason==='reschedule_pending'?'Awaiting a new meeting time':'Missed meeting · follow up'));
+      if(lead.follow_up)left.append(el('div','contact-trail','Next follow-up: '+OutreachList.label(lead.follow_up)));
     }
     if (lead.contact_method) left.append(el('div','contact-trail',[lead.contact_method,lead.contact_account ? 'from '+(['Instagram DM','Facebook DM'].includes(lead.contact_method)?'@':'')+lead.contact_account.replace(/^@/,'') : '',pipeline === 'outreach' ? '' : (lead.last_contacted_at ? OutreachList.label(lead.last_contacted_at) : '')].filter(Boolean).join(' · ')));
     if(pipeline==='outreach') {
@@ -115,7 +116,7 @@ function render() {
     }
     if (due(lead)) right.append(el('span','due',lead.follow_up === today() ? 'Follow up today' : 'Follow-up overdue'));
     if (pipeline==='followups')right.append(el('span','followup-date',lead.follow_up?new Date(lead.follow_up+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'No date set'));
-    right.append(el('span','badge' + (lead.status === 'Call booked' ? ' booked' : lead.status === 'Won' ? ' won' : ''),lead.is_test?'Test · excluded from totals':pipeline==='outreach'?(lead.contact_method||'Platform not recorded'):lead.status),el('span','chevron','›'));
+    right.append(el('span','badge' + (lead.status === 'Call booked' ? ' booked' : lead.status === 'Won' ? ' won' : ''),lead.is_test?'Test · excluded from totals':pipeline==='outreach'?(lead.contact_method||'Platform not recorded'):pipeline==='prospects'&&lead.status==='Follow-up'?'Follow-up needed':lead.status),el('span','chevron','›'));
     row.append(left,right); row.onclick = () => pipeline==='customers' ? window.BMTCustomerProfile.open(lead.id) : openLead(lead); root.append(row);
   }
 }
@@ -239,7 +240,6 @@ setInterval(()=>{if(location.hash==='#outreach'&&!document.hidden)refreshInbox()
 $('#person').value = localStorage.getItem('bmt-person') === 'Closer' ? 'Closer' : 'Michael';
 $('#person').onchange = () => localStorage.setItem('bmt-person',$('#person').value);
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
-  if(button.dataset.view==='due'&&pipeline==='prospects'){location.hash='followups';return;}
   view = button.dataset.view; document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('selected',b === button)); render();
 });
 $('#seen').onclick = async () => {

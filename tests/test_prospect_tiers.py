@@ -10,6 +10,7 @@ import crm_store as store
 import crm_booking as booking
 import crm_appointments as appointments
 import crm_followups as followups
+import crm_calling as calling
 import crm_web
 
 
@@ -48,6 +49,16 @@ class ProspectTierTests(unittest.TestCase):
         payload.update(changes)
         return self.client.post(f'/api/leads/{self.n}/meeting-followup',json=payload,headers=self.headers)
 
+    def callback(self, action, **changes):
+        lead=self.lead()
+        with store.connect() as con:
+            calling.schema(con)
+            notes=con.execute('SELECT text,version FROM crm_call_notes WHERE lead_id=?',(self.n,)).fetchone()
+        payload=dict(action=action,revision=lead['revision'],note_version=notes['version'] if notes else 0,
+            notes=notes['text'] if notes else '',follow_up=lead['follow_up'])
+        payload.update(changes)
+        return self.client.post(f'/api/followups/{self.n}',json=payload,headers=self.headers)
+
     def test_return_preserves_history_and_link_without_contacting_providers_or_sending(self):
         with patch.object(booking.requests,'request') as network,patch('tools.email_sender.send_email') as sender:
             result=self.move()
@@ -57,6 +68,8 @@ class ProspectTierTests(unittest.TestCase):
         self.assertEqual((lead['stage'],lead['status'],lead['prospect_tier'],lead['meeting_followup_reason']),
                          ('Prospect','Follow-up',1,'reschedule_pending'))
         self.assertEqual(lead['follow_up'],'2030-12-03')
+        self.assertFalse(any(row['id']==self.n for row in self.client.get('/api/followups').json['leads']))
+        self.assertEqual(self.lead()['follow_up'],'2030-12-03')
         for key in ('call_date','call_time','call_zone','call_start_utc','zoom_url','booked_at','booking_version','confirmation_sent_at','confirmed_at'):
             self.assertEqual(lead[key],self.before[key],key)
         self.assertEqual(lead['revision'],self.before['revision']+1)
@@ -106,11 +119,13 @@ class ProspectTierTests(unittest.TestCase):
 
     def test_followup_calls_and_tier_two_nurturing_work_after_return(self):
         self.assertEqual(self.move().status_code,200)
-        row=next(row for row in followups.rows() if row['id']==self.n)
-        result=followups.update(self.n,dict(action='No answer',revision=row['revision'],note_version=row['note_version'],notes='Called to agree a new time.',follow_up='2030-12-04'))
-        row=next(row for row in followups.rows() if row['id']==self.n)
-        self.assertEqual(row['call_count'],1)
-        followups.update(self.n,dict(action='nurture',revision=row['revision'],note_version=row['note_version'],notes=row['call_notes']))
+        self.assertFalse(any(row['id']==self.n for row in followups.rows()))
+        result=self.callback('No answer',notes='Called to agree a new time.',follow_up='2030-12-04')
+        self.assertEqual(result.status_code,200,result.get_json())
+        self.assertEqual(calling.call_counts()['total'],1)
+        self.assertEqual(self.lead()['follow_up'],'2030-12-04')
+        self.assertFalse(any(row['id']==self.n for row in followups.rows()))
+        result=self.callback('nurture');self.assertEqual(result.status_code,200,result.get_json())
         lead=self.lead()
         self.assertEqual((lead['stage'],lead['status'],lead['prospect_tier']),('Prospect','Contacted',2))
         self.assertIsNone(lead['follow_up'])
@@ -118,15 +133,17 @@ class ProspectTierTests(unittest.TestCase):
         self.assertEqual(lead['zoom_url'],self.url)
         self.assertEqual(lead['meeting_followup_reason'],'reschedule_pending')
         self.assertIn('nurturing',store.notes_for(self.n)[0]['text'])
-        # A nurtured lead can be put back into the callback queue later.
+        # A new callback date remains within Active prospects.
         response=self.client.patch(f'/api/leads/{self.n}',json={**lead,'follow_up':'2030-12-05'},headers=self.headers)
         self.assertEqual(response.status_code,200,response.get_json())
-        row=next(row for row in followups.rows() if row['id']==self.n)
-        self.assertEqual(row['status'],'Contacted')
-        followups.update(self.n,dict(action='save',revision=row['revision'],note_version=row['note_version'],notes=row['call_notes'],follow_up='2030-12-05'))
-        row=next(row for row in followups.rows() if row['id']==self.n)
-        self.assertEqual(row['call_count'],1)
-        followups.update(self.n,dict(action='nurture',revision=row['revision'],note_version=row['note_version'],notes=row['call_notes']))
+        self.assertEqual(self.lead()['status'],'Contacted')
+        self.assertEqual(self.lead()['follow_up'],'2030-12-05')
+        self.assertFalse(any(row['id']==self.n for row in followups.rows()))
+        result=self.callback('save');self.assertEqual(result.status_code,200,result.get_json())
+        self.assertEqual(calling.call_counts()['total'],1)
+        self.assertEqual(self.lead()['stage'],'Prospect')
+        self.assertFalse(any(row['id']==self.n for row in followups.rows()))
+        result=self.callback('nurture');self.assertEqual(result.status_code,200,result.get_json())
         lead=self.lead()
         with patch.object(booking.requests,'request') as network:
             result=self.client.patch(f'/api/leads/{self.n}',json={**lead,'status':'Call booked','call_date':'2030-12-06','call_time':'10:00'},headers=self.headers)
@@ -153,6 +170,7 @@ class ProspectTierTests(unittest.TestCase):
         self.assertEqual(result.status_code,200,result.get_json())
         self.assertEqual(self.lead()['meeting_followup_reason'],'no_show')
         self.assertEqual(self.lead()['prospect_tier'],2)
+        self.assertFalse(any(row['id']==self.n for row in followups.rows()))
         self.assertEqual(next(row for row in store.list_leads() if row['id']==other),before_other)
 
 

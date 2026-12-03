@@ -11,6 +11,7 @@ def schema(con):
 
 
 def eligible(lead):
+    """Allow callback updates without changing an active prospect's stage."""
     return not lead['is_test'] and lead['stage'] not in ('Outreach','Archived') and lead['status'] not in ('Won','Lost','Call booked') and (lead['status']=='Follow-up' or bool(lead['follow_up']))
 
 
@@ -25,7 +26,8 @@ def rows():
         result=[]
         for row in con.execute("SELECT l.*,COALESCE(n.text,'') AS call_notes,COALESCE(n.version,0) AS note_version FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id"):
             lead=dict(row)
-            if not eligible(lead):continue
+            # Interested prospects keep their next steps in Active prospects.
+            if lead['stage']=='Prospect' or not eligible(lead):continue
             events=[dict(e) for e in con.execute('SELECT outcome,created_at FROM crm_call_events WHERE lead_id=? ORDER BY created_at DESC,id DESC',(lead['id'],))]
             lead.update(call_count=len(events),last_called_at=events[0]['created_at'] if events else None,last_call_outcome=events[0]['outcome'] if events else None,call_history=events[:10])
             lead['booking_job']=pending.get(lead['id'])
