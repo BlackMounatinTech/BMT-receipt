@@ -5,6 +5,8 @@ This extends the existing BMT Receipt Tool service. Keep its service ID, compute
 - Main view: manually entered warm leads. Company, contact, phone/email, conversation, status, follow-up, booked-call details and closer note history.
 - New means an active lead not yet marked as seen by the closer. Select Working as Closer to mark it seen. The role selector is a workflow label, not a separate user account.
 - Due follow-ups include overdue dates. Closed Won/Lost records remain available in their own view.
+- Active prospects use Tier 1 for leads close to booking and Tier 2 for ongoing nurturing. Existing prospects default to Tier 2; lowering a tier keeps their details and history.
+- Use Needs reschedule or No-show on a booked meeting to return it to Active prospects. Keep the old appointment and Zoom link as history, stop its meeting reminders, then book a new time when agreed.
 - Use Refresh list to load changes from another session. Conflicting saves are rejected rather than overwriting newer lead details or notes.
 - Tools retains the existing company profiles, legacy sent-profile contacts, receipts and meeting reminders. No cold list or legacy CSV is automatically imported as warm leads.
 - Michael explicitly approved password-free access on November 6, 2026 after being informed that anyone with the URL can read/change leads and use the email tools. Leave BMT_CRM_PASSWORD unset for public access. Setting it later enables shared login. Never commit passwords or put them in the vault.

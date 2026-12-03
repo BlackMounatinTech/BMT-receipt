@@ -39,7 +39,7 @@ def rows():
 def update(lead_id,p):
     if not isinstance(p,dict) or type(p.get('revision')) is not int:raise ValueError('Refresh the prospect before saving.')
     action=p.get('action')
-    if action not in ('save','No answer','Follow up','Not interested','remove','restore'):raise ValueError('Choose a follow-up action.')
+    if action not in ('save','No answer','Follow up','Not interested','remove','restore','nurture'):raise ValueError('Choose a follow-up action.')
     text=p.get('notes','');day=p.get('follow_up') or None
     if not isinstance(text,str) or len(text)>10000:raise ValueError('Keep notes under 10,000 characters.')
     if day:date.fromisoformat(day)
@@ -58,14 +58,23 @@ def update(lead_id,p):
             con.execute('DELETE FROM crm_followup_removals WHERE lead_id=?',(lead_id,))
         else:
             if not eligible(lead):raise ValueError('Choose an active callback prospect. Outreach conversations stay in Outreach until handed to Calling.')
-            from crm_booking import schema as booking_schema
+            if action=='remove' and lead['stage']=='Prospect':action='nurture'
+            from crm_booking import schema as booking_schema,ensure_schedule_ready,correction_schema
             booking_schema(con)
-            if con.execute("SELECT 1 FROM crm_booking_jobs WHERE lead_id=? AND state!='abandoned'",(lead_id,)).fetchone():raise ValueError('Review this prospect’s existing booking first.')
+            job=con.execute("SELECT * FROM crm_booking_jobs WHERE lead_id=? AND state!='abandoned' ORDER BY updated_at DESC LIMIT 1",(lead_id,)).fetchone()
+            returned_meeting=(lead['stage']=='Prospect' and lead['status'] in ('Follow-up','Contacted') and lead['meeting_followup_reason'] in ('reschedule_pending','no_show'))
+            if job and not (returned_meeting and job['state']=='complete' and not job['busy']):raise ValueError('Review this prospect’s existing booking first.')
+            ensure_schedule_ready(con,lead_id);correction_schema(con)
+            if con.execute("SELECT 1 FROM crm_booking_corrections WHERE lead_id=? AND state!='complete'",(lead_id,)).fetchone():raise ValueError('Finish the pending booking email correction first.')
+            if action=='nurture' and lead['stage']!='Prospect':raise ValueError('Choose an active prospect to move to Tier 2.')
             n=con.execute('SELECT * FROM crm_call_notes WHERE lead_id=?',(lead_id,)).fetchone()
             version=n['version'] if n else 0
             if p.get('note_version')!=version:raise store.Conflict('Call notes changed elsewhere. Refresh before saving.')
             con.execute('INSERT OR REPLACE INTO crm_call_notes VALUES(?,?,?,?)',(lead_id,text,version+1,stamp))
-            if action=='remove':
+            if action=='nurture':
+                con.execute("UPDATE crm_leads SET prospect_tier=2,status='Contacted',follow_up=NULL,revision=revision+1,updated_at=? WHERE id=?",(stamp,lead_id))
+                con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael','Moved to Tier 2 for ongoing nurturing in Active prospects. Contact and meeting history retained.',stamp))
+            elif action=='remove':
                 con.execute('INSERT OR REPLACE INTO crm_followup_removals VALUES(?,?,?)',(lead_id,json.dumps({k:lead[k] for k in ('status','stage','follow_up')}),stamp))
                 con.execute("UPDATE crm_leads SET status='Contacted',stage='Cold',follow_up=NULL,revision=revision+1,updated_at=? WHERE id=?",(stamp,lead_id))
             else:

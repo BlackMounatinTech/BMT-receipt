@@ -45,7 +45,7 @@ function dom(){
 }
 function crmHarness({hash='#prospects',leads=[]}={}){
  const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','follow_up','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
- Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
+ Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],prospect_tier:['1','2'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
  const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
  const response=(data,ok=true)=>({ok,status:ok?200:400,text:async()=>JSON.stringify(data),json:async()=>data});
  const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[],intervals:[]};
@@ -120,6 +120,26 @@ test('Outreach polling and an older response do not render the hidden workspace 
 test('Booked provides a direct Edit meeting action for the current appointment',async()=>{
  const h=await callingHarness(),opened=[];const booked={...lead,revision:4,status:'Call booked',call_date:'2026-12-05',call_time:'11:00',call_zone:'Eastern',call_start_utc:'2026-12-05T16:00:00Z',zoom_url:'https://zoom.us/j/123'};
  h.state.leads=[booked];h.ctx.openLead=row=>opened.push(structuredClone(row));await h.get('#refresh-booked').onclick();const edit=h.walk(h.get('#booked-list')).find(n=>n.textContent==='Edit meeting');assert(edit);edit.onclick();assert.equal(opened[0].id,booked.id);assert.equal(opened[0].revision,4);assert.equal(opened[0].call_time,'11:00');
+});
+test('Active prospects keep both tiers, filter independently, and leave scheduled meetings in Booked',async()=>{
+ const h=crmHarness({leads:[{...lead,id:1,company:'Nurture company',prospect_tier:2},{...lead,id:2,company:'Ready company',prospect_tier:1,meeting_followup_reason:'reschedule_pending'},{...lead,id:3,company:'Scheduled company',status:'Call booked'},{...lead,id:4,company:'Won company',status:'Won'}]});await tick();
+ const text=n=>(n.textContent||'')+(n.children||[]).map(text).join(' '),root=h.get('#lead-list');
+ assert.match(text(root),/Ready company/);assert.match(text(root),/Nurture company/);assert(!text(root).includes('Scheduled company'));assert(!text(root).includes('Won company'));assert.match(text(root),/Awaiting a new meeting time/);assert.equal(h.get('#prospect-tier-1').textContent,'Tier 1 · Ready to book (1)');assert.equal(h.get('#prospect-tier-2').textContent,'Tier 2 · Nurture (1)');
+ h.get('#prospect-tier-1').onclick();assert.match(text(root),/Ready company/);assert(!text(root).includes('Nurture company'));h.get('#prospect-tier-2').onclick();assert.match(text(root),/Nurture company/);assert(!text(root).includes('Ready company'));
+ h.viewButtons.find(b=>b.dataset.view==='closed').onclick();assert.match(text(root),/Won company/);assert.equal(h.get('#prospect-tiers').hidden,true);
+});
+test('changing a prospect tier saves an integer and retains the lead',async()=>{
+ const h=crmHarness({leads:[{...lead,prospect_tier:2}]});await tick();await h.ctx.openLead(h.state.leads[0]);h.fields.prospect_tier.value='1';let posted;
+ h.state.fetch=(p,o)=>{if(o.method==='PATCH'){posted=JSON.parse(o.body);h.state.leads[0]={...h.state.leads[0],...posted,revision:2};return h.response({ok:true});}};
+ await h.form.onsubmit({preventDefault(){}});assert.equal(posted.prospect_tier,1);assert.equal(h.state.leads.length,1);await h.ctx.openLead(h.state.leads[0]);assert.equal(h.fields.prospect_tier.value,'1');
+});
+test('Booked meeting return actions preserve the other booking and send no customer email',async()=>{
+ for(const [label,reason,tier]of[['Needs reschedule','reschedule_pending',1],['No-show','no_show',2]]){
+  const h=await callingHarness();const booked={...lead,company:'Returned excavation',status:'Call booked',call_start_utc:'2026-12-03T15:00:00Z',zoom_url:'https://zoom.us/j/123'};const fernando={...booked,id:2,company:'Fernando Saturday',call_start_utc:'2026-12-05T16:00:00Z'};h.state.leads=[booked,fernando];await h.get('#refresh-booked').onclick();let posted;
+  h.state.callFetch=(p,o)=>{if(p==='/api/leads/1/meeting-followup'){posted=JSON.parse(o.body);h.state.leads[0]={...booked,status:'Follow-up',prospect_tier:tier,meeting_followup_reason:reason,follow_up:posted.follow_up,revision:2};return h.response({ok:true,lead:h.state.leads[0]});}};
+  const action=h.walk(h.get('#booked-list')).find(n=>n.textContent===label);assert(action);await action.onclick();assert.equal(posted.reason,reason);assert.equal(posted.prospect_tier,tier);assert.match(posted.follow_up,/^\d{4}-\d{2}-\d{2}$/);assert.equal(h.state.leads[0].zoom_url,booked.zoom_url);assert.equal(h.state.leads[1].status,'Call booked');assert.equal(h.ctx.location.hash,'#prospects');assert(!h.state.requests.some(([p,o])=>p.includes('appointment-email')&&o.method==='POST'));
+  h.state.leads[0]={...booked,revision:3};await h.get('#refresh-booked').onclick();await h.walk(h.get('#booked-list')).find(n=>n.textContent===label).onclick();assert.equal(posted.revision,3,'a rebooked meeting can return to follow-up again in the same session');
+ }
 });
 test('ordinary lead save preserves absent zone, omits unmatched legacy select, and locks inputs while pending',async()=>{
  const h=crmHarness({leads:[lead]});await tick();await h.ctx.openLead({...lead,contact_method:'Website contact form'});assert.equal(h.fields.call_zone.value,'');assert.equal(h.fields.contact_method.value,'');h.fields.need.value='New research';const pending=deferred();let posted;

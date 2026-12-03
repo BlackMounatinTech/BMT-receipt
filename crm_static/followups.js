@@ -38,6 +38,7 @@
   const d=draft(l),notesLabel=E('label','','Follow-up notes'),notes=E('textarea');notes.id='fu-notes';notes.rows=4;notes.maxLength=10000;notes.value=d.notes;notes.disabled=busy;notes.oninput=remember;notesLabel.append(notes);notesLabel.className='fu-priority-notes';card.append(notesLabel);
   const phone=E('a','call-phone',l.phone||'No phone number saved');if(l.phone)phone.href='tel:'+l.phone.replace(/[^+\d]/g,'');card.append(phone);
   card.append(E('p','',l.contact||'Contact name not saved'),E('p','booking-hint',l.location||'Location not saved'));
+  if(l.meeting_followup_reason)card.append(E('p','booking-hint',l.meeting_followup_reason==='reschedule_pending'?'Awaiting a new meeting time':'Missed meeting · follow up'));
   const contacts=E('div','fu-contact');if(l.email){const a=E('a','',l.email);a.href='mailto:'+l.email;contacts.append(a);}else contacts.append(E('span','booking-hint','Email not saved'));
   if(l.website&&/^https?:\/\//i.test(l.website)){const a=E('a','','Company website');a.href=l.website;a.target='_blank';a.rel='noopener';contacts.append(a);}card.append(contacts);
   try{const zone=BMTLeadTime.zoneFor(l);if(zone){const c=BMTLeadTime.clock(zone);card.append(E('p','booking-hint','Their time: '+c.time+' · '+c.label));}const h=BMTBusinessHours.describe(l.business_hours,BMTLeadTime.zoneFor(l));card.append(E('p','booking-hint',[h.text,h.today].filter(Boolean).join(' · ')));}catch{}
@@ -45,10 +46,11 @@
   if(l.need){const research=E('details');research.append(E('summary','','Advertising notes'),E('p','fu-research',l.need));card.append(research);}
   const date=E('input');date.id='fu-date';date.type='date';date.value=d.date;date.disabled=busy;date.onchange=remember;const dateLabelEl=E('label','','Follow-up date (optional)');dateLabelEl.append(date);card.append(dateLabelEl);
   const actions=E('div','fu-actions');
-  if(l.booking_job){
+  const returnedMeeting=l.booking_job?.state==='complete' && !!l.meeting_followup_reason && l.status!=='Call booked';
+  if(l.booking_job&&!returnedMeeting){
    card.append(E('p','booking-hint','A booking already exists: '+l.booking_job.state.replaceAll('_',' ')+'. Review it before recording another call.'));
    actions.append(button('Continue booking',async()=>{remember();try{await window.BMTBooking.review(l,'followups');}catch(e){showError(e.message);}},'primary'),button('Edit contact details',()=>{remember();openLead(l);}));
-  }else actions.append(button('Save notes / date',()=>send('save')),button('No answer · next',()=>send('No answer')),button('Follow up · next',()=>send('Follow up')),button('Not interested · next',()=>send('Not interested')),button('Book sales call',async()=>{const id=l.id;if(await send('save')){const updated=rows.find(x=>x.id===id);if(updated)try{await window.BMTBooking.open(updated,draft(updated).notes,'followups');}catch(e){showError(e.message);}}},'primary'),button('Edit contact details',()=>{remember();openLead(l);}),button('Remove from Follow-ups',()=>send('remove')));card.append(actions);
+  }else actions.append(button('Save notes / date',()=>send('save')),button('No answer · next',()=>send('No answer')),button('Follow up · next',()=>send('Follow up')),button('Not interested · next',()=>send('Not interested')),button('Book sales call',async()=>{const id=l.id;if(await send('save')){const updated=rows.find(x=>x.id===id);if(updated)try{if(returnedMeeting){await openLead(updated);field('status').value='Call booked';callFields();field('call_date').focus();}else await window.BMTBooking.open(updated,draft(updated).notes,'followups');}catch(e){showError(e.message);}}},'primary'),button('Edit contact details',()=>{remember();openLead(l);}),button(l.stage==='Prospect'?'Move to Tier 2':'Remove from Follow-ups',()=>send(l.stage==='Prospect'?'nurture':'remove')));card.append(actions);
   card.append(E('p','booking-hint','Notes stay on this device while typing. Save notes or record an outcome to sync them to the CRM.'));
   if(l.call_history.length){const history=E('details');history.append(E('summary','','Recent call attempts'));for(const e of l.call_history)history.append(E('p','booking-hint',stamp(e.created_at)+' · '+e.outcome));card.append(history);}
   layout.append(list,card);root.append(layout);

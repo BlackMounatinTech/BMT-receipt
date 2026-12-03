@@ -211,6 +211,20 @@
   $('#nav-calling').onclick=()=>{if(location.hash==='#calling')route();else location.hash='calling';};
   $('#nav-called').onclick=()=>{if(location.hash==='#called')route();else location.hash='called';};
   $('#nav-booked').onclick=()=>{if(location.hash==='#booked')route();else location.hash='booked';};
+  const returningMeetings=new Set();
+  async function returnMeeting(lead,reason,actions){
+    const attemptKey=lead.id+':'+lead.revision;
+    if(returningMeetings.has(attemptKey))return;
+    returningMeetings.add(attemptKey);actions.querySelectorAll('button').forEach(button=>button.disabled=true);error('booked-error','');
+    let saved=false;
+    try{
+      await api(`/api/leads/${lead.id}/meeting-followup`,{method:'POST',body:JSON.stringify({revision:lead.revision,reason,prospect_tier:reason==='reschedule_pending'?1:2,follow_up:today()})});
+      saved=true;await load();await refreshBooked();$('#search').value='';location.hash='prospects';showPage('prospects');
+    }catch(e){
+      error('booked-error',saved?'Moved to Active prospects. Refresh to load the updated list.':e.message);
+      if(!saved&&!e.uncertain){returningMeetings.delete(attemptKey);actions.querySelectorAll('button').forEach(button=>button.disabled=false);}
+    }
+  }
   async function refreshBooked(){
     $('#refresh-booked').disabled=true;error('booked-error','');
     try{
@@ -228,6 +242,7 @@
         if(zone)card.append(el('p','booking-hint','Their time: '+new Intl.DateTimeFormat('en-US',{timeZone:zone,dateStyle:'medium',timeStyle:'short'}).format(new Date(lead.call_start_utc))+' · '+(lead.call_zone||zone)+' · 30 minutes'));
         const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(lead);actions.append(details);
         const editMeeting=el('button','','Edit meeting');editMeeting.type='button';editMeeting.onclick=()=>openLead(lead);actions.append(editMeeting);
+        for(const [reason,label] of [['reschedule_pending','Needs reschedule'],['no_show','No-show']]){const followup=el('button','meeting-return',label);followup.type='button';followup.onclick=()=>returnMeeting(lead,reason,actions);actions.append(followup);}
         const sales=el('button','','Open sales call');sales.type='button';sales.onclick=()=>window.BMTSalesCall.open(lead.id);actions.append(sales);
         const job=jobFor(lead);
         if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}

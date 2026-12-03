@@ -20,16 +20,28 @@ class FollowupTests(unittest.TestCase):
   self.assertEqual(l['status'],'Follow-up');self.assertEqual(len(l['call_history']),2)
   self.assertEqual(crm_calling.call_counts()['total'],2)
  def test_remove_is_recoverable_and_does_not_erase_call_history(self):
+  with store.connect() as c:c.execute("UPDATE crm_leads SET stage='Cold' WHERE id=?",(self.id,))
   self.action('Follow up');before=crm_calling.call_counts();r=self.action('remove');self.assertEqual(r.status_code,200)
   self.assertFalse(fu.rows());self.assertEqual(store.list_leads()[0]['status'],'Contacted');self.assertEqual(crm_calling.call_counts(),before)
   called=crm_calling.called();self.assertEqual(called[0]['id'],self.id);self.assertEqual(called[0]['call_notes'],'Call back about stamped patios')
   restored=self.client.post(f'/api/followups/{self.id}',json={'action':'restore','revision':r.json['revision']},headers=self.headers)
   self.assertEqual(restored.status_code,200);self.assertEqual(self.lead()['call_count'],1)
  def test_remove_without_dated_call_goes_to_called_without_inventing_a_call(self):
+  with store.connect() as c:c.execute("UPDATE crm_leads SET stage='Cold' WHERE id=?",(self.id,))
   before=crm_calling.call_counts();self.assertEqual(self.action('remove').status_code,200)
   called=crm_calling.called();self.assertEqual(called[0]['id'],self.id)
   self.assertIsNone(called[0]['last_called_at']);self.assertTrue(called[0]['returned_to_called_at'])
   self.assertEqual(crm_calling.call_counts(),before)
+ def test_warm_remove_keeps_active_prospect_in_tier_two_without_counting_a_call(self):
+  with store.connect() as c:c.execute('UPDATE crm_leads SET prospect_tier=1 WHERE id=?',(self.id,))
+  self.assertEqual(self.action('Follow up').status_code,200)
+  before=crm_calling.call_counts();result=self.action('remove')
+  self.assertEqual(result.status_code,200,result.get_json())
+  lead=next(row for row in store.list_leads() if row['id']==self.id)
+  self.assertEqual((lead['stage'],lead['status'],lead['prospect_tier']),('Prospect','Contacted',2))
+  self.assertIsNone(lead['follow_up']);self.assertFalse(fu.rows())
+  self.assertEqual(crm_calling.call_counts(),before)
+  self.assertIn('nurturing',store.notes_for(self.id)[0]['text'])
  def test_validation_conflicts_and_pipeline_exclusions(self):
   l=self.lead();p=dict(action='save',revision=l['revision'],note_version=0,notes='',follow_up='')
   self.assertEqual(self.client.post(f'/api/followups/{self.id}',json=p).status_code,403)
