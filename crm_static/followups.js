@@ -1,5 +1,5 @@
 (() => {
- let rows=[],selected=null,sort='company',busy=false,request=0,lastRemoved=null,root,errorMessage='',promoting=null,notice='';
+ let rows=[],selected=null,sort='company',busy=false,request=0,lastRemoved=null,root,errorMessage='',promoting=null,notice='',listPosition=0,lastSelected=null;
  try{lastRemoved=JSON.parse(localStorage.getItem('bmt-followup-deleted')||'null');}catch{}
  const E=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls||'';if(text!=null)e.textContent=text;return e;};
  const stamp=d=>d?new Date(d).toLocaleString('en-US',{timeZone:'America/Vancouver',dateStyle:'medium',timeStyle:'short'}):'No calls logged';
@@ -9,6 +9,16 @@
  const rememberPromotion=()=>{const reason=document.getElementById('fu-promotion-reason'),tier=document.getElementById('fu-promotion-tier');if(promoting&&reason&&tier)try{localStorage.setItem(promotionKey(promoting),JSON.stringify({reason:reason.value,tier:tier.value}));}catch{}};
  const draft=l=>{try{const saved=JSON.parse(localStorage.getItem(key(l.id)));return {notes:typeof saved?.notes==='string'?saved.notes:l.call_notes||''};}catch{return {notes:l.call_notes||''};}};
  const remember=()=>{const l=rows.find(x=>x.id===selected),n=document.getElementById('fu-notes');if(l&&n){try{localStorage.setItem(key(l.id),JSON.stringify({notes:n.value}));}catch{}}};
+ function openDetail(id){
+  if(busy)return;listPosition=window.scrollY;lastSelected=id;selected=id;draw();
+  document.getElementById('fu-detail-toolbar')?.scrollIntoView({block:'start'});
+  document.getElementById('fu-company-heading')?.focus({preventScroll:true});
+ }
+ function closeDetail(){
+  if(busy)return;remember();rememberPromotion();selected=null;promoting=null;draw();
+  document.getElementById('fu-company-'+lastSelected)?.focus({preventScroll:true});
+  window.scrollTo({top:listPosition,behavior:'instant'});
+ }
  async function send(action,extra={}){
   if(busy)return false;const l=rows.find(x=>x.id===selected);if(!l)return false;
   remember();const d=draft(l);errorMessage='';busy=true;draw();
@@ -16,7 +26,7 @@
    const r=await api('/api/followups/'+l.id,{method:'POST',body:JSON.stringify({action,revision:l.revision,note_version:l.note_version,notes:d.notes,...extra})});
    if(action==='promote'){localStorage.removeItem(promotionKey(l.id));promoting=null;notice=l.company+' moved to Active prospects · Tier '+extra.prospect_tier+'. Your reason is saved in their profile notes.';if(typeof markCRMStale==='function')markCRMStale();}
    localStorage.removeItem(key(l.id));if(action==='remove'){lastRemoved={id:l.id,revision:r.revision,company:l.company};localStorage.setItem('bmt-followup-deleted',JSON.stringify(lastRemoved));}
-   if(action!=='save'){const shown=show(),i=shown.findIndex(x=>x.id===l.id);selected=shown[i+1]?.id||shown[0]?.id;}
+   if(action!=='save'){const shown=show(),i=shown.findIndex(x=>x.id===l.id);selected=shown[i+1]?.id||shown.find(x=>x.id!==l.id)?.id||null;}
    await load();document.dispatchEvent(new Event('crm-call-counts-refresh'));return true;
   }catch(e){showError(e.message);return false;}finally{busy=false;draw();}
  }
@@ -31,13 +41,18 @@
   if(notice){const status=E('p','fu-promotion-notice',notice);status.setAttribute('role','status');root.append(status);}
   if(lastRemoved){const undo=E('div','fu-undo');undo.append(E('span','',lastRemoved.company+' moved to Called.'),button('Undo',async()=>{if(busy)return;busy=true;try{await api('/api/followups/'+lastRemoved.id,{method:'POST',body:JSON.stringify({action:'restore',revision:lastRemoved.revision})});selected=lastRemoved.id;lastRemoved=null;localStorage.removeItem('bmt-followup-deleted');await load();}catch(e){showError(e.message);}finally{busy=false;draw();}}));root.append(undo);}
   const err=E('p','error');err.id='fu-error';err.hidden=!errorMessage;err.textContent=errorMessage;err.setAttribute('role','alert');root.append(err);
-  const shown=show();if(!shown.some(l=>l.id===selected))selected=shown[0]?.id;
+  const shown=show();if(!shown.some(l=>l.id===selected))selected=null;
   const caption=E('p','booking-hint',shown.length+' of '+rows.length+' follow-ups');root.append(caption);
   if(!shown.length){root.append(E('p','empty','No follow-ups match this view.'));return;}
-  const layout=E('div','fu-layout'),list=E('nav','fu-list');list.setAttribute('aria-label','Follow-up companies');
-  for(const l of shown){const b=button('',()=>{remember();selected=l.id;draw();},'fu-list-item'+(l.id===selected?' selected':''));b.setAttribute('aria-current',String(l.id===selected));b.append(E('strong','',l.company),E('span','',l.call_count+(l.call_count===1?' call':' calls')));b.append(E('p','fu-note-preview',draft(l).notes?.trim()||'No callback notes yet'));list.append(b);}
+  const layout=E('div','fu-layout');
+  if(selected===null){
+   const list=E('nav','fu-list');list.setAttribute('aria-label','Follow-up companies');
+   for(const l of shown){const b=button('',()=>openDetail(l.id),'fu-list-item');b.id='fu-company-'+l.id;b.append(E('strong','',l.company),E('span','',l.call_count+(l.call_count===1?' call':' calls')));b.append(E('p','fu-note-preview',draft(l).notes?.trim()||'No callback notes yet'));list.append(b);}
+   layout.append(list);root.append(layout);return;
+  }
+  const navigation=E('div','fu-detail-toolbar');navigation.id='fu-detail-toolbar';navigation.append(button('Back to all follow-ups',closeDetail));root.append(navigation);
   const l=shown.find(x=>x.id===selected),card=E('section','fu-card');card.setAttribute('aria-label','Selected follow-up');
-  card.append(E('h2','',l.company));
+  const heading=E('h2','',l.company);heading.id='fu-company-heading';heading.tabIndex=-1;card.append(heading);
   const d=draft(l),notesLabel=E('label','','Follow-up notes'),notes=E('textarea');notes.id='fu-notes';notes.rows=4;notes.maxLength=10000;notes.value=d.notes;notes.disabled=busy;notes.oninput=remember;notesLabel.append(notes);notesLabel.className='fu-priority-notes';card.append(notesLabel);
   const phone=E('a','call-phone',l.phone||'No phone number saved');if(l.phone)phone.href='tel:'+l.phone.replace(/[^+\d]/g,'');card.append(phone);
   card.append(E('p','',l.contact||'Contact name not saved'),E('p','booking-hint',l.location||'Location not saved'));
@@ -66,7 +81,7 @@
    }
    card.append(promotion);
   }
-  layout.append(list,card);root.append(layout);
+  layout.append(card);root.append(layout);
  }
  async function load(){const mine=++request;const data=await api('/api/followups');if(mine!==request)return;rows=data.leads.filter(l=>l.stage!=='Prospect');const summary=document.getElementById('summary');if(location.hash==='#followups')summary.textContent=rows.length+' follow-ups';draw();}
  window.BMTFollowups={open(node){root=node;load().catch(e=>{node.textContent='Could not load follow-ups: '+e.message;});}};
