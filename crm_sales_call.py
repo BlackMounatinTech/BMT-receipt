@@ -101,6 +101,13 @@ def schema(con):
             except sqlite3.OperationalError:
                 if field not in {r[1] for r in con.execute('PRAGMA table_info(crm_sales_call_facts)')}:
                     raise
+    con.execute('''CREATE TABLE IF NOT EXISTS crm_sales_call_meetings (
+        id TEXT PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL, snapshot TEXT NOT NULL, revision INTEGER NOT NULL,
+        created_at TEXT NOT NULL, saved_at TEXT NOT NULL, UNIQUE(lead_id,number))''')
+
+def _meeting_summary(row):
+    return dict(id=row['id'],number=row['number'],saved_at=row['saved_at'])
 
 def read(lead_id):
     from crm_booked_research import status
@@ -121,9 +128,10 @@ def read(lead_id):
             answers=json.loads(row['answers']) if row else {},
             coaching=json.loads(row['coaching']) if row else {},
             data=json.loads(row['data']) if row else {key:'' for key in FIELDS},
+            meetings=[_meeting_summary(m) for m in con.execute('SELECT id,number,saved_at FROM crm_sales_call_meetings WHERE lead_id=? ORDER BY number DESC',(lead_id,))],
             revision=row['revision'] if row else 0,updated_at=row['updated_at'] if row else None)
 
-def save(lead_id,payload):
+def _validated_payload(payload):
     if not isinstance(payload,dict) or type(payload.get('revision')) is not int:raise ValueError('Refresh the company facts before saving.')
     from crm_sales_questions import validate
     answers=validate(payload['answers']) if 'answers' in payload else None
@@ -133,15 +141,65 @@ def save(lead_id,payload):
     if any(not isinstance(v,str) or len(v)>2000 for v in data.values()):raise ValueError('Keep each company fact under 2,000 characters.')
     clean={key:data.get(key,'').strip() for key in FIELDS}
     if clean['project_photos'] not in ('','Before-and-after photos verified','Completed-project photos verified','No project photos found'):raise ValueError('Choose the project-photo status.')
+    return clean,answers,coaching
+
+def _eligible_row(con,lead_id):
+    lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+    if not lead:raise LookupError('Prospect not found.')
+    if not is_sales_test(dict(lead)) and (lead['is_test'] or lead['status'] not in ('Call booked','Won') or not store.appointment_start(dict(lead))):raise ValueError('Choose a prospect from Booked.')
+    return con.execute('SELECT revision,answers,coaching FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
+
+def _write_facts(con,lead_id,revision,clean,answers,coaching,row,stamp):
+    con.execute('INSERT OR REPLACE INTO crm_sales_call_facts(lead_id,data,revision,updated_at,answers,coaching) VALUES(?,?,?,?,?,?)',
+        (lead_id,json.dumps(clean),revision,stamp,json.dumps(answers) if answers is not None else row['answers'] if row else '{}',
+         json.dumps(coaching) if coaching is not None else row['coaching'] if row else '{}'))
+
+def save(lead_id,payload):
+    clean,answers,coaching=_validated_payload(payload)
     with store.connect() as con:
         schema(con);con.execute('BEGIN IMMEDIATE')
-        lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
-        if not lead:raise LookupError('Prospect not found.')
-        if not is_sales_test(dict(lead)) and (lead['is_test'] or lead['status'] not in ('Call booked','Won') or not store.appointment_start(dict(lead))):raise ValueError('Choose a prospect from Booked.')
-        row=con.execute('SELECT revision,answers,coaching FROM crm_sales_call_facts WHERE lead_id=?',(lead_id,)).fetchone()
+        row=_eligible_row(con,lead_id)
         rev=row['revision'] if row else 0
         if rev!=payload['revision']:raise store.Conflict('These company facts changed elsewhere. Reload before saving.')
-        con.execute('INSERT OR REPLACE INTO crm_sales_call_facts(lead_id,data,revision,updated_at,answers,coaching) VALUES(?,?,?,?,?,?)',
-            (lead_id,json.dumps(clean),rev+1,store.now(),json.dumps(answers) if answers is not None else row['answers'] if row else '{}',
-             json.dumps(coaching) if coaching is not None else row['coaching'] if row else '{}'))
+        _write_facts(con,lead_id,rev+1,clean,answers,coaching,row,store.now())
     return read(lead_id)
+
+def save_meeting(lead_id,payload):
+    clean,answers,coaching=_validated_payload(payload)
+    meeting_id=payload.get('meeting_id')
+    if not isinstance(meeting_id,str) or not re.fullmatch(r'[a-zA-Z0-9-]{1,80}',meeting_id):raise ValueError('Start a new meeting before saving.')
+    if answers is None or coaching is None:raise ValueError('Include the meeting answers and section check-ins.')
+    snapshot=json.dumps(dict(data=clean,answers=answers,coaching=coaching),sort_keys=True,separators=(',',':'))
+    with store.connect() as con:
+        schema(con);con.execute('BEGIN IMMEDIATE')
+        row=_eligible_row(con,lead_id)
+        existing=con.execute('SELECT * FROM crm_sales_call_meetings WHERE id=?',(meeting_id,)).fetchone()
+        if existing and existing['lead_id']!=lead_id:raise ValueError('This meeting belongs to another prospect. Start a new meeting.')
+        # A retried request after a lost HTTP reply must not create another
+        # meeting, increment revisions, or restore an older snapshot.
+        if existing and existing['snapshot']==snapshot:
+            summary=_meeting_summary(existing)
+        else:
+            rev=row['revision'] if row else 0
+            if rev!=payload['revision']:raise store.Conflict('This meeting changed elsewhere. Reload the saved meeting before saving.')
+            stamp=store.now()
+            _write_facts(con,lead_id,rev+1,clean,answers,coaching,row,stamp)
+            if existing:
+                number=existing['number']
+                con.execute('UPDATE crm_sales_call_meetings SET snapshot=?,revision=?,saved_at=? WHERE id=?',(snapshot,rev+1,stamp,meeting_id))
+            else:
+                number=con.execute('SELECT COALESCE(MAX(number),0)+1 FROM crm_sales_call_meetings WHERE lead_id=?',(lead_id,)).fetchone()[0]
+                con.execute('INSERT INTO crm_sales_call_meetings(id,lead_id,number,snapshot,revision,created_at,saved_at) VALUES(?,?,?,?,?,?,?)',
+                    (meeting_id,lead_id,number,snapshot,rev+1,stamp,stamp))
+            summary=dict(id=meeting_id,number=number,saved_at=stamp)
+    result=read(lead_id);result['meeting']=summary
+    return result
+
+def read_meeting(lead_id,meeting_id):
+    if not isinstance(meeting_id,str) or not re.fullmatch(r'[a-zA-Z0-9-]{1,80}',meeting_id):raise LookupError('Saved meeting not found.')
+    with store.connect() as con:
+        schema(con)
+        if not con.execute('SELECT 1 FROM crm_leads WHERE id=?',(lead_id,)).fetchone():raise LookupError('Prospect not found.')
+        row=con.execute('SELECT * FROM crm_sales_call_meetings WHERE lead_id=? AND id=?',(lead_id,meeting_id)).fetchone()
+        if not row:raise LookupError('Saved meeting not found.')
+        return dict(meeting=_meeting_summary(row),**json.loads(row['snapshot']))

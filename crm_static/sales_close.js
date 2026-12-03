@@ -67,13 +67,19 @@
   $('#sales-close-recipient').textContent='From: '+p.sender+' · To: '+p.to;$('#sales-close-subject').textContent=p.subject;$('#sales-close-body').textContent=p.body;$('#sales-close-attachments').textContent=p.attachments.map(d=>d.kind+': '+d.filename).join(' · ')||'No attachments';$('#sales-email-retry').checked=false;$('#sales-close-preview').hidden=false;state('Review the email, then click Send.');}
  $('#sales-preview-payment').onclick=()=>action(()=>showPreview('payment'));
  $('#sales-preview-package').onclick=()=>action(()=>showPreview('package'));
- $('#sales-close-send').onclick=()=>action(async()=>{if(!preview)throw Error('Preview the email first.');const p=preview;const data=await api('/api/leads/'+record.lead_id+'/sales-close/email/'+previewKind,{method:'POST',body:JSON.stringify({digest:p.digest,reviewed_sent_mail:$('#sales-email-retry').checked})});apply(data);preview=null;$('#sales-close-preview').hidden=true;state('Email sent to '+p.to+'.');});
+ $('#sales-close-send').onclick=()=>action(async()=>{
+  if(!preview)throw Error('Preview the email first.');
+  const p=preview,id=record.lead_id,kind=previewKind;
+  if(await window.BMTSalesCall?.saveMeeting?.(id)===false)throw Error('Save the meeting before sending this email.');
+  if(!record||record.lead_id!==id||selected!==String(id))throw Error('The selected prospect changed. Preview the email again before sending.');
+  const data=await api('/api/leads/'+id+'/sales-close/email/'+kind,{method:'POST',body:JSON.stringify({digest:p.digest,reviewed_sent_mail:$('#sales-email-retry').checked})});apply(data);preview=null;$('#sales-close-preview').hidden=true;state('Email sent to '+p.to+'.');
+ });
  $('#sales-confirm-payment').onclick=()=>action(async()=>{
   if(!$('#sales-payment-checked').checked)throw Error('Check Stripe and tick the payment confirmation first.');
   await saveDetails();apply(await api('/api/leads/'+record.lead_id+'/sales-close/payment',{method:'POST',body:JSON.stringify({revision:record.revision,payment_received:true})}));
-  await load();state('Payment confirmed. This company is now in Customers. '+contractState());
+  await choose(selected);state('Payment confirmed. This company is now in Customers. '+contractState());
  });
- $('#sales-book-onboarding').onclick=()=>action(async()=>{await saveDetails();const data=await api('/api/leads/'+record.lead_id+'/sales-close/book',{method:'POST',body:JSON.stringify({revision:record.revision})});apply(data);if(data.meeting?.state!=='complete')throw Error(data.meeting?.error||'Booking is incomplete. Check the meeting status.');await load();state('20-minute onboarding meeting created. Add the Stripe receipt, then preview the package email. The contract is already included.');});
+ $('#sales-book-onboarding').onclick=()=>action(async()=>{await saveDetails();const data=await api('/api/leads/'+record.lead_id+'/sales-close/book',{method:'POST',body:JSON.stringify({revision:record.revision})});apply(data);if(data.meeting?.state!=='complete')throw Error(data.meeting?.error||'Booking is incomplete. Check the meeting status.');await choose(selected);state('20-minute onboarding meeting created. Add the Stripe receipt, then preview the package email. The contract is already included.');});
  abandon.onclick=()=>action(async()=>{const pending=values();const result=await api('/api/leads/'+record.lead_id+'/sales-close/abandon-booking',{method:'POST',body:JSON.stringify({revision:record.revision,job_id:record.meeting?.id})});apply(result);for(const k of fields)input(k).value=pending[k];initializeTime();draft();state('Unused booking draft released. Choose and save another time.');});
  for(const [id,kind] of [['sales-receipt-upload','Receipt']]){
   const form=$('#'+id);form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;action(async()=>{const response=await fetch('/api/leads/'+record.lead_id+'/sales-close/document/'+kind,{method:'POST',headers:{'X-CSRF-Token':$('meta[name="csrf"]').content},body:new FormData(form)});const data=await response.json();if(!response.ok)throw Error(data.error||'Upload failed.');apply(data);invalidate();form.reset();state(kind+' attached.');});};
