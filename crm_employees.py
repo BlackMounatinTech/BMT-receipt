@@ -16,8 +16,9 @@ LIMITS = {
     'email': 250, 'phone': 100, 'location': 250, 'experience': 4000,
     'availability': 2000, 'compensation': 2000, 'next_step': 2000, 'notes': 12000,
 }
+LEGACY_SETTER_TEMPLATE = "Hey {first_name}, I'm Michael with Black Mountain Technologies. We're looking for an appointment setter to help us connect with contractors about our advertising services. Are you open to a quick conversation about your outbound experience, availability and what you're looking for? We can discuss the responsibilities and compensation together."
 DEFAULT_TEMPLATES = {
-    'setter': "Hey {first_name}, I'm Michael with Black Mountain Technologies. We're looking for an appointment setter to help us connect with contractors about our advertising services. Are you open to a quick conversation about your outbound experience, availability and what you're looking for? We can discuss the responsibilities and compensation together.",
+    'setter': "Hey {first_name}, I’m Michael, owner of Black Mountain Technologies and Black Mountain Dirt Works. We’re looking for a Canada-based cold caller to book meetings with U.S. contractors about our advertising services.\n\nWe provide lead lists, our CRM, scripts and training. The paid trial is three days, six hours/day at $30 CAD/hour ($540 for 18 hours), targeting 250 calls/day. Pay is for hours worked. You’ll need your own phone/computer and reliable internet; we’ll confirm the BMT calling setup before the trial.\n\nOpen to a quick 10-minute chat one evening? I’m available 5–8 p.m. Vancouver time.",
     'closer': "Hey {first_name}, I'm Michael with Black Mountain Technologies. We're looking for a sales closer for our contractor advertising service. Are you open to a quick conversation about your sales-call experience, availability and what you're looking for? We can discuss the role, expectations and compensation together.",
 }
 
@@ -58,6 +59,9 @@ def _schema(con):
     for role, text in DEFAULT_TEMPLATES.items():
         con.execute('INSERT OR IGNORE INTO crm_employee_templates(role,text,updated_at) VALUES(?,?,?)',
                     (role, text, store.now()))
+    # Replace only our untouched stock draft with Michael's approved trial offer.
+    con.execute("UPDATE crm_employee_templates SET text=?,updated_at=? WHERE role='setter' AND text=?",
+                (DEFAULT_TEMPLATES['setter'],store.now(),LEGACY_SETTER_TEMPLATE))
     con.commit()
 
 

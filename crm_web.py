@@ -312,6 +312,8 @@ def employees_list():
         if request.method=='GET':return jsonify(crm_employees.snapshot())
         p=request.get_json(silent=True)
         if not isinstance(p,dict):raise ValueError('Provide the candidate details.')
+        if recruiting_worker() and (p.get('role')!='setter' or p.get('stage')!='Sourced'):
+            return jsonify(error='The recruiting worker can only add sourced setter candidates.'),403
         return jsonify(candidate=crm_employees.create(p)),201
     except store.Conflict as e:return jsonify(error=str(e)),409
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
@@ -327,6 +329,8 @@ def employee_candidate(n):
         else:
             p=request.get_json(silent=True)
             if not isinstance(p,dict):raise ValueError('Provide the candidate details.')
+            if recruiting_worker() and any(key in p for key in ('stage','role')):
+                return jsonify(error='Candidate decisions require Michael; the worker may update contact details only.'),403
             candidate=crm_employees.update(n,p)
         return jsonify(candidate=candidate)
     except store.Conflict as e:return jsonify(error=str(e)),409
@@ -354,6 +358,83 @@ def employee_template(role):
         if not isinstance(p,dict):raise ValueError('Provide the outreach message.')
         return jsonify(templates=crm_employees.save_template(role,p))
     except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.get('/api/employees/recruiting/settings')
+def employee_recruiting_settings():
+    import crm_setter_recruiting as recruiting
+    data=recruiting.snapshot()
+    data['settings']['connections']=data['connections']
+    try:
+        import crm_setter_automation
+        data['automation']=crm_setter_automation.snapshot()
+        data['settings']['automation']=data['automation']
+    except ImportError:
+        data['settings']['automation']={'enabled':False,'running':False,'worker_state':'Recruiting worker not connected'}
+    return jsonify(data)
+
+
+@app.get('/api/employees/recruiting/slots')
+def employee_recruiting_slots():
+    import crm_setter_recruiting as recruiting
+    try:return jsonify(recruiting.available_slots(request.args.get('date','')))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError,OverflowError) as e:return jsonify(error=str(e)),400
+
+
+@app.get('/api/employees/<int:n>/recruiting')
+def employee_recruiting_profile(n):
+    import crm_setter_recruiting as recruiting
+    try:return jsonify(workflow=recruiting.candidate_workflow(n))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+@app.post('/api/employees/<int:n>/recruiting/<action>')
+def employee_recruiting_action(n,action):
+    import crm_setter_recruiting as recruiting
+    try:
+        methods={'screening':recruiting.save_screening,'discovery':recruiting.save_discovery,
+                 'trial':recruiting.save_trial,'discovery-booking':recruiting.book_discovery}
+        if action not in methods:raise LookupError('Recruiting action not found.')
+        if recruiting_worker() and action in ('discovery','trial'):
+            return jsonify(error='Michael records discovery decisions and trial hours.'),403
+        p=request.get_json(silent=True)
+        if not isinstance(p,dict):raise ValueError('Provide the recruiting details.')
+        return jsonify(workflow=methods[action](n,p))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
+def recruiting_owner():
+    import hashlib
+    from pathlib import Path
+    if session.get('outreach_operator'):return True
+    path=Path(__file__).with_name('crm_setter_owner.sha256')
+    expected=app.config.get('SETTER_OWNER_HASH') or (path.read_text().strip() if path.exists() else '')
+    supplied=request.headers.get('X-BMT-Recruiting-Control','')
+    return bool(expected and supplied and hmac.compare_digest(hashlib.sha256(supplied.encode()).hexdigest(),expected))
+
+
+def recruiting_worker():
+    return bool(request.headers.get('X-BMT-Outreach-Key')) and outreach_operator() and not recruiting_owner()
+
+
+@app.route('/api/employees/recruiting/automation',methods=['GET','POST'])
+def employee_recruiting_automation():
+    import crm_setter_automation as automation
+    owner=recruiting_owner();operator=owner or outreach_operator()
+    if request.method=='GET':return jsonify(automation.snapshot(operator=operator))
+    if not operator:return jsonify(error='Connect the recruiting worker before changing automation.'),403
+    p=request.get_json(silent=True)
+    if not isinstance(p,dict):return jsonify(error='Provide a recruiting automation action.'),400
+    if p.get('op') in ('toggle','import-confirmed','review-delivery') and not owner:
+        return jsonify(error='Only Michael’s recruiting controls can change this setting or review delivery.'),403
+    try:return jsonify(automation.act(p,owner=owner))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
 @app.route('/api/customers/<int:n>', methods=['GET','POST'])
