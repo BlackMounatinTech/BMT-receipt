@@ -133,7 +133,7 @@
 
   const discovery = [
    ['ideal_jobs','What types of projects would you most like more of?','Choose the work they actually want before tailoring the example.'],
-   ['goals','Where would you like the company to be in the next three to six months?','Understand their own goals rather than assuming growth is the priority.'],
+   ['goals','Thinking about the jobs you want and how busy you’d like the crew to be, what would you like the business to look like three to six months from now?','Understand their own goals rather than assuming growth is the priority.'],
    ['capacity',work + 'how many additional projects could your team realistically take on each month?','Keep the opportunity within their stated delivery capacity.'],
    ['project_value',work + 'what is a typical project worth, and what is the smallest one worth taking?','Use their actual project values; do not invent a revenue example.'],
    ['service_area','Which areas should enquiries come from, and how far will your team travel?','Ground targeting in the places they actually serve.'],
