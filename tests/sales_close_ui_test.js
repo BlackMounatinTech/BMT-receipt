@@ -6,7 +6,7 @@ const $=q=>nodes[q]||(nodes[q]=new Element()),inputs={};for(const k of ['email',
 $('#sales-close-details').elements={namedItem:k=>['email','payment_plan','payment_reference'].includes(k)?inputs[k]:null};$('#sales-onboarding-details').elements={namedItem:k=>['date','time','zone','host_id'].includes(k)?inputs[k]:null};
 $('#sales-prospect').value='';$('#sales-receipt-upload').elements=[new Element(),new Element()];
 const server={lead_id:1,company:'One',contact:'Pat',data:{email:'pat@example.com',payment_plan:'50% deposit',payment_reference:'',zone:'Arizona',host_id:'michael'},revision:0,hosts:[{id:'michael',name:'Michael'}],messages:[],documents:[],meeting:null};let sent=0,paid=0,booked=0;
-const context={Option,Intl,Date,FormData:class{},document:{querySelector:$,createElement:()=>new Element(),addEventListener:(name,f)=>handlers[name]=f},window:{addEventListener(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},load:async()=>{},api:async(path,opts)=>{
+const context={Option,Intl,Date,FormData:class{},document:{querySelector:$,createElement:()=>new Element(),addEventListener:(name,f)=>handlers[name]=f},window:{addEventListener(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},api:async(path,opts)=>{
  const p=opts?JSON.parse(opts.body):null;
  if(path.endsWith('/sales-close')&&p){assert.equal(p.revision,server.revision);server.data={...server.data,...p.data};server.revision++;}
  if(path.endsWith('/email/payment')){
@@ -22,8 +22,19 @@ vm.runInNewContext(fs.readFileSync('crm_static/sales_time.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('crm_static/sales_close.js','utf8'),context);
 (async()=>{
  $('#sales-payment-checked').checked=true;await handlers['crm-sales-prospect-selected']({detail:{id:1}});assert.equal($('#sales-payment-checked').checked,false);assert.equal(inputs.email.value,'pat@example.com');assert.match($('#sales-company-zone').textContent,/Arizona/);$('#sales-onboarding-time').value='615';$('#sales-onboarding-time').oninput();assert.equal(inputs.time.value,'10:15');assert.match($('#sales-onboarding-time-preview').textContent,/Your time:/);assert.equal($('#sales-close-workspace').hidden,false);
- await $('#sales-preview-payment').onclick();assert.equal(sent,0);assert.equal($('#sales-close-preview').hidden,false);assert.match($('#sales-close-recipient').textContent,/pat@example.com/);
- await $('#sales-close-send').onclick();assert.equal(sent,1);
+ let meetingSaves=0,releaseSave;const saveGate=new Promise(resolve=>releaseSave=resolve);
+ context.window.BMTSalesCall={saveMeeting:async id=>{assert.equal(id,1);meetingSaves++;await saveGate;return true;}};
+ await $('#sales-preview-payment').onclick();assert.equal(meetingSaves,0,'Preview must not finalize a meeting');assert.equal(sent,0);assert.equal($('#sales-close-preview').hidden,false);assert.match($('#sales-close-recipient').textContent,/pat@example.com/);
+ const sendAfterSave=$('#sales-close-send').onclick();assert.equal(meetingSaves,1);assert.equal(sent,0,'Email must wait for the meeting save');releaseSave();await sendAfterSave;assert.equal(sent,1);
+ context.window.BMTSalesCall={saveMeeting:async()=>false};await $('#sales-preview-payment').onclick();await $('#sales-close-send').onclick();assert.equal(sent,1);assert.match($('#sales-close-error').textContent,/Save the meeting before sending/);
+ context.window.BMTSalesCall={saveMeeting:async()=>{throw Error('Meeting save failed');}};await $('#sales-close-send').onclick();assert.equal(sent,1);assert.match($('#sales-close-error').textContent,/Meeting save failed/);
+ delete context.window.BMTSalesCall;await $('#sales-close-send').onclick();assert.equal(sent,2,'Legacy close flow must work when no meeting-save API is present');
+ let releaseChangedSave;context.window.BMTSalesCall={saveMeeting:()=>new Promise(resolve=>releaseChangedSave=resolve)};
+ await $('#sales-preview-payment').onclick();const changedSelectionSend=$('#sales-close-send').onclick();
+ server.lead_id=2;await handlers['crm-sales-prospect-selected']({detail:{id:2}});releaseChangedSave(true);await changedSelectionSend;
+ assert.equal(sent,2,'A selection change during the meeting save must block sending');assert.match($('#sales-close-error').textContent,/selected prospect changed/);
+ server.lead_id=1;await handlers['crm-sales-prospect-selected']({detail:{id:1}});delete context.window.BMTSalesCall;
+ console.log('PASS: actual send waits for meeting save, failed saves block email, preview does not finalize, optional API remains compatible');
  await $('#sales-confirm-payment').onclick();assert.equal(paid,0);assert.match($('#sales-close-error').textContent,/Check Stripe/);
  inputs.payment_reference.value='pi_test';$('#sales-payment-checked').checked=true;await $('#sales-confirm-payment').onclick();assert.equal(paid,1);assert.equal($('#sales-confirm-payment').disabled,true);
  inputs.date.value='2030-01-02';inputs.time.value='10:00';await $('#sales-book-onboarding').onclick();assert.equal(booked,1);assert.match($('#sales-onboarding-status').textContent,/20 minutes/);

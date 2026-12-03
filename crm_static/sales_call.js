@@ -1,8 +1,9 @@
 (() => {
  const $=s=>document.querySelector(s),picker=$('#sales-prospect'),form=$('#sales-facts-form'),opening=$('#sales-opening'),questions=$('#sales-questions-form');
  const keys=['services','service_areas','google_reviews','project_photos','sources'];
- let record=null,ticket=0,choiceTicket=0,saving=null,refreshTicket=0,definition=null,answerData={},coachData={},dirty=false,stale=false,timer=null,skipOpenRefresh=false;
- let practiceMode=false;try{practiceMode=sessionStorage.getItem('bmt-sales-practice-mode')==='1';}catch(_){}
+ let record=null,run=null,ticket=0,choiceTicket=0,refreshTicket=0,definition=null,answerData={},coachData={},skipOpenRefresh=false;
+ const runs=new Map(),clone=value=>JSON.parse(JSON.stringify(value));
+ const meetingId=()=>globalThis.crypto?.randomUUID?.()||'meeting-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  const coachUI=window.BMTSalesCoachUI?.create({
   read:()=>record?{leadId:record.lead_id,company:record.practice_company||record.company,answers:collect(),coaching:coachData}:null,
   onChange:next=>{coachData=next;changed();},
@@ -14,15 +15,11 @@
    return true;
   }
  });
- const storageKey=id=>'bmt-sales-facts:'+id;
  const error=message=>{const e=$('#sales-prospect-error');e.textContent=message||'';e.hidden=!message;};
- const state=t=>{$('#sales-facts-state').textContent=t;$('#sales-answer-state').textContent=t;};
- const practiceState='Fresh practice run · answers and check-ins stay on this page. Refresh starts blank.';
- const savePresentation=()=>practiceMode?Promise.resolve(true):window.BMTPresentation.save();
- function modeUI(){
-  $('#sales-practice-notice').hidden=!practiceMode;$('#sales-return-saved').hidden=!practiceMode;
-  $('#sales-fresh-practice').textContent=practiceMode?'Restart fresh practice run':'Fresh practice run';
- }
+ const state=t=>{for(const id of ['sales-facts-state','sales-answer-state','sales-meeting-state'])$('#'+id).textContent=t;};
+ const newState='New meeting. Answers and check-ins stay here until you save. Reloading starts blank.';
+ const savePresentation=()=>window.BMTPresentation.save();
+ function runState(){return run?.stale?'This saved call changed elsewhere. Your entries are still here. Open saved answers to review it.':run?.meeting&&!run?.dirty?'Meeting '+run.meeting.number+' saved.':run?.dirty?'Meeting in progress. Save the meeting when you finish.':newState;}
  const values=()=>Object.fromEntries(keys.map(k=>[k,form.elements.namedItem(k).value.trim()]));
  function collect(){for(const input of document.querySelectorAll('[data-sales-answer]'))answerData[input.dataset.salesAnswer]=input.value;answerData.trade=$('#sales-trade').value;return {...answerData};}
  function paragraph(text){const p=document.createElement('p');p.textContent=text;opening.append(p);}
@@ -49,8 +46,8 @@
   paragraph('But I do need to ask you more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. That’ll give me a better understanding of your business so I can see what actually helps.');
   paragraph('Because when I give you our guarantee, I don’t want to be blowing smoke up your ass. I want you to understand your situation and be confident that we can deliver. Does that sound fair?”');
  }
- function draft(){if(!practiceMode&&record&&dirty){try{localStorage.setItem(storageKey(record.lead_id),JSON.stringify({data:values(),answers:collect(),coaching:coachData,revision:record.revision}));}catch(_){}}}
- function changed(){clearTimeout(timer);dirty=!practiceMode;draw();coachUI?.markChanged();if(practiceMode){state(practiceState);return;}draft();state(stale?'Older local draft. Load saved answers before saving.':'Saving answers…');if(!stale)timer=setTimeout(save,900);}
+ function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
+ function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());}
  function renderRows(root,items){
   root.replaceChildren();for(const [key,prompt] of items){
    const row=document.createElement('div');row.className='onboarding-row';const label=document.createElement('label');label.textContent=prompt;label.htmlFor='sales-answer-'+key;
@@ -83,44 +80,52 @@
   if(data.website){const a=document.createElement('a');a.href=data.website;a.textContent='Company website ↗';a.target='_blank';a.rel='noopener';root.append(a);}
   const history=(data.history||[]).map(n=>n.text).join('\n\n');$('#sales-saved-research').textContent=[data.research,data.call_notes,history].filter(Boolean).join('\n\n');
  }
- async function save(){
-  if(practiceMode){clearTimeout(timer);state(practiceState);return true;}
-  clearTimeout(timer);if(saving){const ok=await saving;if(!ok)return false;if(dirty&&!stale)return save();return !stale;}
-  if(!record||!dirty)return true;if(stale){error('Your local draft is older than the saved worksheet. Load saved answers to review the current record.');return false;}
-  const active=record,activeTicket=ticket,payload={revision:active.revision,data:values(),answers:collect(),coaching:JSON.parse(JSON.stringify(coachData))},snapshot=JSON.stringify([payload.data,payload.answers,payload.coaching]);
-  saving=(async()=>{try{
-   const result=await api('/api/leads/'+active.lead_id+'/sales-call',{method:'POST',body:JSON.stringify(payload)});
-   if(record?.lead_id===active.lead_id&&ticket===activeTicket){record=result;dirty=JSON.stringify([values(),collect(),coachData])!==snapshot;
-    if(dirty){draft();}else{coachData=result.coaching||coachData;localStorage.removeItem(storageKey(active.lead_id));state('Saved to '+result.company+'.');error('');}}
-   return true;
-  }catch(e){if(record?.lead_id===active.lead_id&&ticket===activeTicket){if(e.status===409)stale=true;error(e.message);draft();state('Not saved to the CRM. Draft kept on this device.');}return false;}finally{saving=null;}})();
-  const ok=await saving;
-  if(ok&&record?.lead_id===active.lead_id&&ticket===activeTicket&&dirty&&!stale)return save();
-  return ok;
+ const snapshot=entry=>JSON.stringify([entry.data,entry.answers,entry.coaching]);
+ async function persist(entry,leadId){
+  if(entry.saving){if(!await entry.saving)return false;return persist(entry,leadId);}
+  if(entry.stale){if(run===entry){error('This call changed elsewhere. Your entries are kept on this page. Open saved answers to review the latest record.');state(runState());}return false;}
+  if(entry.savedSnapshot===snapshot(entry))return true;
+  const payload={meeting_id:entry.id,revision:entry.revision,data:clone(entry.data),answers:clone(entry.answers),coaching:clone(entry.coaching)},sent=snapshot(entry);
+  entry.saving=(async()=>{try{
+   const result=await api('/api/leads/'+leadId+'/sales-call/meetings',{method:'POST',body:JSON.stringify(payload)});
+   entry.revision=result.revision;entry.meeting=result.meeting;entry.savedSnapshot=sent;entry.dirty=snapshot(entry)!==sent;
+   if(run===entry){record=result;error('');state(runState());}return true;
+  }catch(e){if(e.status===409)entry.stale=true;if(run===entry){error(e.message);state('Meeting not saved. Your entries are still on this page.');}return false;}finally{entry.saving=null;}})();
+  const ok=await entry.saving;if(ok&&snapshot(entry)!==entry.savedSnapshot)return persist(entry,leadId);return ok;
  }
- async function choose(id,{reload=false}={}){
-  const intent=++choiceTicket;
-  clearTimeout(timer);
-  if(reload&&saving)await saving;
-  if(!reload&&record&&(!(await save())||!(await savePresentation()))){if(intent===choiceTicket&&record)picker.value=String(record.lead_id);return false;}
+ async function saveMeeting(expectedLeadId){
+  if(!record||!run){error('Choose a prospect before saving the meeting.');return false;}
+  const id=String(record.lead_id);if(expectedLeadId!==undefined&&String(expectedLeadId)!==id){error('The selected meeting changed. Choose the intended prospect before continuing.');return false;}
+  remember();const entry=run;state('Saving meeting…');const ok=await persist(entry,id);
+  if(ok&&run===entry)state(runState());return ok&&run===entry&&String(record?.lead_id)===id;
+ }
+ async function saveFacts(){
+  if(!record||!run)return false;remember();const entry=run,id=record.lead_id;
+  if(entry.saving&&!await entry.saving)return false;
+  if(entry.stale){error('Open saved answers to review the latest record before saving.');return false;}
+  try{const result=await api('/api/leads/'+id+'/sales-call',{method:'POST',body:JSON.stringify({revision:entry.revision,data:clone(entry.data)})});entry.revision=result.revision;if(run===entry){record=result;error('');state('Company facts saved. Meeting answers stay on this page until you save the meeting.');}return true;}
+  catch(e){if(e.status===409)entry.stale=true;if(run===entry){error(e.message);state('Company facts not saved. Your entries are still on this page.');}return false;}
+ }
+ async function choose(id,{fresh=false,loadSaved=false}={}){
+  const intent=++choiceTicket;remember();
+  if((fresh||loadSaved)&&run?.saving)await run.saving;
   if(intent!==choiceTicket)return false;
-  clearTimeout(timer);
-  const current=++ticket;record=null;dirty=false;stale=false;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
-  $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';
+  const current=++ticket;record=null;run=null;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
+  $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/api/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';$('#sales-meeting-save').disabled=!id;
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
    const [data,defs]=await Promise.all([api('/api/leads/'+id+'/sales-call'),definition||api('/api/sales-call/questions')]);if(current!==ticket)return false;
-   definition=defs;record=data;$('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';let d=data.data;answerData=practiceMode?{}:{...(data.answers||{})};coachData=practiceMode?{}:JSON.parse(JSON.stringify(data.coaching||{}));
-   try{const saved=JSON.parse(localStorage.getItem(storageKey(id))||'null');if(!practiceMode&&saved&&!reload){d=saved.data;answerData=saved.answers||answerData;if(saved.coaching&&typeof saved.coaching==='object'&&!Array.isArray(saved.coaching))coachData=saved.coaching;dirty=true;stale=saved.revision!==data.revision;}}catch(_){}
+   definition=defs;record=data;const key=String(id);run=!fresh&&!loadSaved?runs.get(key):null;
+   if(!run){run={id:meetingId(),revision:data.revision,data:clone(data.data),answers:loadSaved?clone(data.answers||{}):{},coaching:loadSaved?clone(data.coaching||{}):{},dirty:false,stale:false,saving:null,meeting:null,savedSnapshot:null};runs.set(key,run);}
+   answerData=clone(run.answers);coachData=clone(run.coaching);const d=run.data;
+   $('#sales-presentation-open').href='/api/leads/'+id+'/sales-presentation';$('#sales-presentation-download').href='/api/leads/'+id+'/sales-presentation?download=1';
    for(const k of keys)form.elements.namedItem(k).value=d[k]||'';
    if(!answerData.trade){const text=[data.company,d.services,data.research].join(' ');answerData.trade=/excavat|grading/i.test(text)?'Excavation':/concrete/i.test(text)?'Concrete':/deck|fenc|gazebo|pergola|carpentry/i.test(text)?'Carpentry':/landscap|hardscap|paver/i.test(text)?'Landscaping':'';}
    $('#sales-prospect-context').hidden=false;questions.hidden=false;$('#sales-questions-empty').hidden=true;$('#sales-prospect-summary').textContent=[data.company,data.contact,data.location].filter(Boolean).join(' · ');
    const launch=$('#sales-ryan-launch'),practiceLink=$('#sales-ryan-launch a'),practiceName=[data.contact,data.practice_company||data.company].filter(Boolean).join(' · ');
-   launch.hidden=false;
-   practiceLink.href='http://127.0.0.1:4318/?call=1&'+(data.practice_scenario?'scenario='+encodeURIComponent(data.practice_scenario):'lead_id='+encodeURIComponent(data.lead_id))+(practiceMode?'&fresh=1':'');
-   practiceLink.textContent='Practice with '+practiceName;
-   $('#sales-ryan-launch small').textContent=data.practice_scenario?'Fictional practice buyer. Keep this worksheet alongside the practice window. Test mode does not create real payments, customers, or meetings.':'Rehearse this prospect using saved company research and answers. This is a simulated conversation; unknown details are not verified facts. Keep this worksheet alongside the practice window.';
-   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();coachUI?.load();modeUI();state(practiceMode?practiceState:stale?'Older local draft loaded. Load saved answers to review the latest CRM record.':dirty?'Local draft recovered. Save answers to sync.':'Saved company details and answers loaded.');
+   launch.hidden=false;practiceLink.href='http://127.0.0.1:4318/?call=1&'+(data.practice_scenario?'scenario='+encodeURIComponent(data.practice_scenario):'lead_id='+encodeURIComponent(data.lead_id))+'&fresh=1';practiceLink.textContent='Practice with '+practiceName;
+   $('#sales-ryan-launch small').textContent=data.practice_scenario?'Fictional practice buyer. Keep this worksheet alongside the practice window. Test mode does not create real payments, customers, or meetings.':'Rehearse this prospect using saved company research. This is a simulated conversation; previous meeting answers are excluded.';
+   bookedDetails(data);window.BMTBookedResearch?.brief($('#sales-research-brief'),data.company_research,data.research_checked_at);buildQuestions();coachUI?.load();state(loadSaved?'Saved answers opened. Reloading the page starts a new blank meeting.':runState());
    localStorage.setItem('bmt-sales-prospect',id);document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id}}));draw();return true;
   }catch(e){if(current===ticket)error(e.message);return false;}
  }
@@ -137,33 +142,19 @@
    const id=rows.some(r=>String(r.id)===selected)?selected:'';picker.value=id;return await choose(id);
   }catch(e){error(e.message);return false;}finally{if(current===refreshTicket)$('#sales-prospects-refresh').disabled=false;}
  }
- async function setPracticeMode(next){
-  $('#sales-fresh-practice').disabled=true;$('#sales-return-saved').disabled=true;
-  try{
-   if(next&&!practiceMode&&!await save())return false;
-   clearTimeout(timer);practiceMode=next;
-   try{if(next)sessionStorage.setItem('bmt-sales-practice-mode','1');else sessionStorage.removeItem('bmt-sales-practice-mode');}catch(_){}
-   modeUI();return record?await choose(String(record.lead_id),{reload:true}):true;
-  }finally{$('#sales-fresh-practice').disabled=false;$('#sales-return-saved').disabled=false;}
- }
- $('#sales-fresh-practice').onclick=()=>setPracticeMode(true);
- $('#sales-return-saved').onclick=()=>setPracticeMode(false);
- $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;const popup=window.open('about:blank','bmt-sales-presentation');if(!await save()||!await savePresentation()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
- $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();const id=record.lead_id;if(await save()&&await savePresentation())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
- $('#sales-ryan-launch a').onclick=async e=>{
-  e.preventDefault();if(!record)return;
-  const url=e.currentTarget.href,popup=window.open('about:blank','_blank','popup,width=800,height=900');
-  if(!popup){error('Allow pop-ups for the CRM, then open practice again.');return;}
-  popup.opener=null;
-  if(!await save()){popup.close();return;}
-  popup.location.href=url;
- };
- picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=questions.onsubmit=e=>{e.preventDefault();save();};
+ $('#sales-new-meeting').onclick=()=>record?choose(String(record.lead_id),{fresh:true}):Promise.resolve(false);
+ $('#sales-meeting-save').onclick=()=>saveMeeting();
+ $('#sales-presentation-open').onclick=async e=>{if(!record)return;e.preventDefault();remember();const id=record.lead_id,popup=window.open('about:blank','bmt-sales-presentation');if(!await savePresentation()){popup?.close();return;}const url='/api/leads/'+id+'/sales-presentation';if(popup)popup.location.href=url;else error('Allow pop-ups for the CRM, then open the presentation again.');};
+ $('#sales-presentation-download').onclick=async e=>{if(!record)return;e.preventDefault();remember();const id=record.lead_id;if(await savePresentation())window.location.href='/api/leads/'+id+'/sales-presentation?download=1';};
+ $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();if(!record)return;remember();const popup=window.open(e.currentTarget.href,'_blank','popup,width=800,height=900');if(!popup){error('Allow pop-ups for the CRM, then open practice again.');return;}popup.opener=null;};
+ picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=e=>{e.preventDefault();return saveFacts();};questions.onsubmit=e=>{e.preventDefault();return saveMeeting();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);tradeHeading();changed();};
  document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
- $('#sales-answers-reload').onclick=()=>{if(practiceMode){if(record)return choose(String(record.lead_id),{reload:true});return;}if(record&&(!dirty||confirm('Discard the local draft and load the saved answers?'))){localStorage.removeItem(storageKey(record.lead_id));choose(String(record.lead_id),{reload:true});}};
+ $('#sales-answers-reload').onclick=()=>record?choose(String(record.lead_id),{loadSaved:true}):Promise.resolve(false);
  $('#sales-prospects-refresh').onclick=refresh;
- window.BMTSalesCall={open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
- window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call'){if(skipOpenRefresh){skipOpenRefresh=false;return;}refresh();}else{skipOpenRefresh=false;draft();if(dirty&&!stale)save();}});
- modeUI();window.addEventListener('beforeunload',draft);if(location.hash==='#sales-call')refresh();
+ window.BMTSalesCall={saveMeeting,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};
+ window.addEventListener('hashchange',()=>{if(location.hash==='#sales-call'){if(skipOpenRefresh){skipOpenRefresh=false;return;}refresh();}else{skipOpenRefresh=false;remember();}});
+ // A full reload intentionally starts a new blank meeting. Only the selected
+ // company persists; answers and check-ins live in this page until explicit save.
+ if(location.hash==='#sales-call')refresh();
 })();

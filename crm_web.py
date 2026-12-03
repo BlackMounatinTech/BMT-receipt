@@ -125,6 +125,22 @@ def sales_call_facts(n):
     except LookupError as e:return jsonify(error=str(e)),404
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
+@app.route('/api/leads/<int:n>/sales-call/meetings',methods=['GET','POST'])
+def sales_call_meetings(n):
+    import crm_sales_call
+    try:
+        if request.method=='GET':return jsonify(meetings=crm_sales_call.read(n)['meetings'])
+        return jsonify(crm_sales_call.save_meeting(n,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+@app.get('/api/leads/<int:n>/sales-call/meetings/<meeting_id>')
+def sales_call_saved_meeting(n,meeting_id):
+    import crm_sales_call
+    try:return jsonify(crm_sales_call.read_meeting(n,meeting_id))
+    except LookupError as e:return jsonify(error=str(e)),404
+
 
 @app.route('/api/leads/<int:n>/sales-close',methods=['GET','POST'])
 def sales_close_record(n):
