@@ -5,6 +5,7 @@ let pipeline = ['outreach','customers','calendar','followups','stats','system','
 let inboxRows=[], inboxView='replies', inboxRefreshBusy=false, inboxRefreshQueued=false, inboxRefreshPromise=null, outreachRevealId=null;
 let leads = [], view = 'open', prospectTier = 'all', editing = null, baseline = '', busy = false, loadTicket = 0, editorTicket = 0;
 let crmRefreshNeeded = false;
+const followupPending = new Set(), followupRefreshRequired = new Set(), followupErrors = new Map();
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; };
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Etc/GMT+7', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const closed = lead => ['Won', 'Lost'].includes(lead.status);
@@ -39,6 +40,35 @@ async function api(path, options = {}) {
   return readAPIResponse(response, options);
 }
 function markCRMStale() { crmRefreshNeeded = true; ++loadTicket; }
+function applySavedLead(lead) {
+  if(!lead)return;
+  ++loadTicket;
+  const index=leads.findIndex(row=>row.id===lead.id);
+  if(index<0)leads.unshift(lead);else leads[index]=lead;
+  document.dispatchEvent(new Event('crm-leads-updated'));
+  render();
+}
+async function refreshProspect(id) {
+  if(followupPending.has(id))return;
+  followupPending.add(id);render();
+  try {
+    const data=await api('/api/leads'),lead=data.leads.find(row=>row.id===id);
+    if(!lead)throw Error('This prospect is no longer available. Refresh the CRM.');
+    followupRefreshRequired.delete(id);followupErrors.delete(id);applySavedLead(lead);
+  } catch(error) {followupErrors.set(id,error.message);}
+  finally {followupPending.delete(id);render();}
+}
+async function completeProspectFollowup(lead) {
+  if(followupPending.has(lead.id)||followupRefreshRequired.has(lead.id))return;
+  followupPending.add(lead.id);followupErrors.delete(lead.id);render();
+  try {
+    const data=await api(`/api/leads/${lead.id}/followup-complete`,{method:'POST',body:JSON.stringify({revision:lead.revision})});
+    applySavedLead(data.lead);$('#sync').textContent='Follow-up completed. Your latest note is unchanged.';
+  } catch(error) {
+    followupErrors.set(lead.id,error.message);
+    if(error.uncertain||error.status===409)followupRefreshRequired.add(lead.id);
+  } finally {followupPending.delete(lead.id);render();}
+}
 function render() {
   $('#leads-page').classList.toggle('outreach-workspace',pipeline==='outreach');
   const root = $('#lead-list');
@@ -117,7 +147,24 @@ function render() {
     if (due(lead)) right.append(el('span','due',lead.follow_up === today() ? 'Follow up today' : 'Follow-up overdue'));
     if (pipeline==='followups')right.append(el('span','followup-date',lead.follow_up?new Date(lead.follow_up+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'No date set'));
     right.append(el('span','badge' + (lead.status === 'Call booked' ? ' booked' : lead.status === 'Won' ? ' won' : ''),lead.is_test?'Test · excluded from totals':pipeline==='outreach'?(lead.contact_method||'Platform not recorded'):pipeline==='prospects'&&lead.status==='Follow-up'?'Follow-up needed':lead.status),el('span','chevron','›'));
-    row.append(left,right); row.onclick = () => pipeline==='customers' ? window.BMTCustomerProfile.open(lead.id) : openLead(lead); root.append(row);
+    row.append(left,right); row.onclick = () => pipeline==='customers' ? window.BMTCustomerProfile.open(lead.id) : openLead(lead);
+    if(pipeline==='prospects'&&!closed(lead)) {
+      const card=el('article','prospect-card');card.dataset.leadId=String(lead.id);row.className+=' prospect-open';card.append(row);
+      const note=el('section','prospect-latest-note');note.setAttribute('aria-label','Latest saved note');
+      note.append(el('strong','prospect-note-label','Latest saved note'));
+      if(lead.latest_note) {
+        note.append(el('div','prospect-note-meta',[lead.latest_note.author,activityLabel(lead.latest_note.created_at)].filter(Boolean).join(' · ')),el('p','prospect-note-text',lead.latest_note.text));
+      } else note.append(el('p','prospect-note-empty','No saved updates yet. Open the profile to add one.'));
+      card.append(note);
+      const actions=el('div','prospect-next-actions');
+      if(!lead.is_test&&(lead.follow_up||lead.status==='Follow-up')) {
+        const done=el('button','prospect-followup-done',followupPending.has(lead.id)?'Saving…':'Followed up today');done.type='button';done.disabled=followupPending.has(lead.id)||followupRefreshRequired.has(lead.id);done.onclick=()=>completeProspectFollowup(lead);actions.append(done);
+      } else if(lead.follow_up_completed_at)actions.append(el('span','prospect-followup-completed','Follow-up completed · '+activityLabel(lead.follow_up_completed_at)));
+      if(followupErrors.has(lead.id)){const error=el('p','prospect-followup-error',followupErrors.get(lead.id));error.setAttribute('role','alert');actions.append(error);}
+      if(followupRefreshRequired.has(lead.id)){const refresh=el('button','','Refresh prospect');refresh.type='button';refresh.disabled=followupPending.has(lead.id);refresh.onclick=()=>refreshProspect(lead.id);actions.append(refresh);}
+      if(actions.children.length)card.append(actions);
+      root.append(card);
+    } else root.append(row);
   }
 }
 function activityLabel(value) {
@@ -272,7 +319,9 @@ form.onsubmit = async event => {
       for(const id of ['outreach-platform','outreach-status','outreach-from','outreach-to'])$('#'+id).value='';
       document.querySelectorAll('[data-inbox]').forEach(button=>button.classList.toggle('selected',button.dataset.inbox==='all'));
     }
-    modal.close(); editing = null; await load();
+    modal.close(); editing = null;
+    if(saved.lead)applySavedLead(saved.lead);
+    await load();
     if(!savedId&&data.stage==='Outreach'&&pipeline==='outreach')$('#outreach-freshness').textContent='Added '+data.company+' to Outreach.';
     if (savedId && data.status === 'Call booked' && data.zoom_url && data.email) await openEmail(leads.find(l => l.id === savedId));
   } catch(e) { $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
