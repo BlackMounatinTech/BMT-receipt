@@ -58,8 +58,7 @@
    if(research.ads.status==='running')paragraph('I can see that you’re currently running Meta ads.');
   }
   paragraph('Correct me if I got any of that wrong.');
-  paragraph('But I do need to ask you more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. That’ll give me a better understanding of your business so I can see what actually helps.');
-  paragraph('Because when I give you our guarantee, I don’t want to be blowing smoke up your ass. I want you to understand your situation and be confident that we can deliver. Does that sound fair?”');
+  paragraph('All right, I’m going to ask you some more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. This will give me a better understanding of your business so that we can tailor an advertising strategy for you guys. How does that sound?”');
  }
  function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
  function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());meetingRefreshUI();}
