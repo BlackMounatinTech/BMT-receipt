@@ -48,13 +48,14 @@ def preview(lead, kind='confirmation'):
     when = datetime.fromisoformat(lead['call_start_utc']).astimezone(tz)
     stamp = when.strftime('%A, %B %-d, %Y at %-I:%M %p') + ' (' + zone + ' time)'
     reminder = kind == 'reminder'
-    subject = ('Reminder: Black Mountain Technologies call — ' if reminder else 'Black Mountain Technologies call — ') + when.strftime('%b %-d at %-I:%M %p') + ' ' + zone
+    subject = ('Reminder: ' if reminder else '') + 'Your Zoom call with Black Mountain Technologies'
     body = (f"Hey {lead['contact'] or 'there'},\n\n" +
-            f"Our call is on {stamp}.\nLength: 30 minutes.\n\n" +
-            "At the time of our meeting, click this Zoom link to join:\n" +
+            f"Our Zoom call is booked for {stamp}.\n\n" +
+            "Click this link at the time of the meeting to be taken to our Zoom call:\n" +
             f"{lead['zoom_url']}\n\n" +
-            ('' if lead['confirmed_at'] else 'Please reply “confirm” so we know you received this.\n\n') +
-            'If you need to change the time, reply to this email.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca')
+            'In the meeting, we’re gonna go over how we can generate more qualified leads for your company using targeted advertising. '
+            'With our contracting company alone, we’ve generated nearly a million dollars in quoted jobs in just the last year using solely targeted advertising.\n\n'
+            'Looking forward to seeing you at the meeting.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca')
     return dict(to=lead['email'],subject=subject,body=body)
 
 def messages_table(con):
