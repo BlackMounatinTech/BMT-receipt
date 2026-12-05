@@ -8,9 +8,9 @@
   <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
   <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=simple-creative-20261203">
-  <link rel="stylesheet" href="/crm-assets/campaign_preview.css?v=clear-campaign-20261205">
-  <script defer src="/crm-assets/campaign_plan.js?v=clear-campaign-20261205"></script>
-  <script defer src="/crm-assets/sales_presentation.js?v=clear-campaign-20261205"></script>
+  <link rel="stylesheet" href="/crm-assets/campaign_preview.css?v=prospect-close-20261205">
+  <script defer src="/crm-assets/campaign_plan.js?v=prospect-close-20261205"></script>
+  <script defer src="/crm-assets/sales_presentation.js?v=prospect-close-20261205"></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
 <a class="skip" href="#main">Skip to presentation</a>
@@ -78,7 +78,8 @@
             <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div></div>
             <p class="social-copy" data-campaign-ad-body>Tell us about your project and request a quote.</p>
             <div class="campaign-creative">
-              {% if presentation.photo %}<img class="prospect-photo" src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}" loading="lazy">{% else %}<div class="photo-placeholder"><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>{% endif %}
+              <img class="prospect-photo" data-prospect-photo {% if presentation.photo %}src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}"{% else %}alt="" hidden{% endif %} loading="lazy">
+              <div class="photo-placeholder" data-prospect-photo-placeholder {% if presentation.photo %}hidden{% endif %}><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>
               <span class="creative-area" data-prospect-area>{{ presentation.area }}</span>
               <div class="creative-heading"><h3 data-campaign-headline>Have a project in mind?</h3><p>Let’s talk.</p></div>
             </div>
@@ -88,9 +89,9 @@
         <div class="campaign-plan">
           <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd data-prospect-inquiry>Project, location, budget and contact details.</dd></div></dl>
           <dl class="campaign-budget"><div><dt>Daily Meta ad budget</dt><dd>$30–$50 <span>USD</span></dd></div><div><dt>30-day Meta ad budget</dt><dd>$900–$1,500 <span>USD</span></dd></div></dl>
-          <div class="campaign-leads"><strong>6</strong><div><h3>Qualified leads</h3><p>Monthly target · guaranteed in your first 30 days</p></div></div>
+          <div class="campaign-leads"><strong>6</strong><div><h3>Qualified leads</h3><p>Guaranteed each active, funded 30-day period</p></div></div>
           <p class="launch-budget">Guaranteed launch plan: $1,500 USD funded Meta ad budget.</p>
-          <details class="guarantee-terms"><summary>First-period guarantee terms</summary><p>Six qualified leads in the first 30 days from launch, with the funded $1,500 USD Meta ad budget. A qualified lead is a unique new homeowner or decision-maker in the agreed area requesting an agreed service, with valid contact details and confirmed interest in a quote. If we miss six, all management fees paid for that period are refunded within 10 business days and any unpaid first-period balance is waived. Meta ad spend is not refundable. No lead guarantee applies to renewals.</p></details>
+          <details class="guarantee-terms"><summary>Monthly guarantee and qualified leads</summary><p>Six qualified leads in each active, funded 30-day period. Launch requires a $1,500 USD Meta ad budget; subsequent periods use the agreed $900–$1,500 USD budget. A qualified lead is a unique new homeowner or decision-maker with valid contact details, in your agreed service area, asking for work within your services, with confirmed buying interest, a budget that fits the project, and timing that fits your availability. We agree on these criteria before launch. If we miss six, management fees paid for that period are refunded within 10 business days and any unpaid balance for that period is waived. Meta ad spend is not refundable. Your team quotes and closes the work.</p></details>
         </div>
       </div>
       <div class="campaign-outcome" aria-labelledby="campaign-outcome-title">

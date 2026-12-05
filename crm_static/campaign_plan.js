@@ -154,12 +154,22 @@
    qualifiedLeads:6,illustrativeWins:2,illustrativeCloseRate:2/6,
    hasJobValue,jobLow:job.low,jobHigh:job.high,twoJobLow,twoJobHigh,threeJobLow,threeJobHigh,jobValueLabel,twoJobLabel,threeJobLabel,jobValueStatus:job.kind,jobValueNote:job.reason,
    closeScenarios,scenarioRevenueLow,scenarioRevenueHigh,scenarioRevenueLabel:hasJobValue?moneyRange(scenarioRevenueLow,scenarioRevenueHigh):'Confirm job value to calculate',scenarioMultipleLow,scenarioMultipleHigh,scenarioMultipleLabel:multipleRange(scenarioMultipleLow,scenarioMultipleHigh),
-   managementFee:3000,
+   managementFee:3000,managementPeriodDays:30,
+   managementFeeLabel:'$3,000 USD per 30 days',
+   managementSplitOption:{optional:true,upfront:1500,balance:1500,balanceAfterQualifiedLeads:6},
+   managementPaymentLabel:'Optional split: $1,500 USD upfront and $1,500 USD after six qualified leads for that period.',
    multipleExplanation:'Potential gross job revenue divided by Meta ad spend. Job costs and the $3,000 USD management fee have not been deducted. These are illustrations, not profit or guaranteed returns.',
    revenueExplanation:hasJobValue?`If you closed two of six qualified leads at ${jobValueLabel} per job, that would be ${twoJobLabel}; if you closed three, ${threeJobLabel}, in potential gross revenue before costs. Job costs and the $3,000 USD management fee have not been deducted. These scenarios are illustrations, not a prediction of closes or guaranteed returns.`:'Two and three closed jobs are illustrations, not predictions. Confirm the typical job value to calculate potential gross revenue before costs, including job costs and the $3,000 USD management fee.',
    capacityCount:count,capacityNote:count!==null&&count<3?'The two- and three-job scenarios are illustrations. Confirm delivery capacity before planning for additional jobs beyond the stated capacity.':'',
-   guaranteeDays:30,guaranteeAdBudget:1500,guaranteeLabel:'6 qualified leads in the first 30 days',
-   guaranteeTerms:'The launch guarantee requires a funded $1,500 USD Meta ad budget. If six qualified leads are not delivered in the first 30 days from launch, management fees paid for that period are refunded. Ad spend is not refunded.'
+   guaranteeDays:30,guaranteeRepeats:true,
+   // Preserve the existing ad-budget field as the funded launch requirement.
+   guaranteeAdBudget:1500,guaranteeLaunchAdBudget:1500,guaranteeRenewalAdBudgetLow:900,guaranteeRenewalAdBudgetHigh:1500,
+   guaranteeLabel:'6 qualified leads in each funded, active 30-day period',
+   qualifiedLeadCriteria:[{key:'area',label:'In the agreed service area'},{key:'service',label:'Requests a scoped service'},{key:'intent',label:'Confirmed intent to obtain a quote'},{key:'budget',label:'Project budget fits the agreed criteria'},{key:'timing',label:'Project timing fits the agreed criteria'}],
+   qualifiedLeadDefinition:'A unique new homeowner or decision-maker in the agreed service area requesting a scoped service, with valid contact details, confirmed intent to obtain a quote, and a project budget and timing that fit the agreed criteria.',
+   guaranteeRefundPaidFees:true,guaranteeWaiveUnpaidBalance:true,guaranteeRefundAdSpend:false,
+   guaranteeTerms:'The guarantee is six qualified leads in each funded, active 30-day period. Launch requires a funded $1,500 USD Meta ad budget. Subsequent periods require the agreed $900–$1,500 USD Meta ad budget per 30 days to be funded. Management is $3,000 USD per 30 days, optionally split into $1,500 USD upfront and $1,500 USD after six qualified leads for that period. If six qualified leads are not delivered in a covered period, management fees paid for that period are refunded and any unpaid balance for that period is waived. Ad spend is not refunded.',
+   closingResponsibility:'Your team follows up, quotes, and closes the jobs. Six qualified leads do not guarantee closed jobs, revenue, profit or returns.'
   };
  }
  const api=Object.freeze({prepare,parseJobValue});
