@@ -123,6 +123,25 @@ assert.equal(scenarios.guaranteeAdBudget,1500);assert(scenarios.guaranteeTerms.i
 assert(scenarios.guaranteeTerms.includes('management fees paid for that period are refunded'));
 console.log('PASS: separate two/three-close scenarios use exact $900/$1,500 ad-spend denominators before all costs');
 
+assert.equal(scenarios.totalMarketingCostLow,3900);assert.equal(scenarios.totalMarketingCostHigh,4500);
+assert.equal(scenarios.totalMarketingCostLabel,'$3,900–$4,500 USD');
+for(const row of scenarios.closeScenarios){
+ assert.deepEqual(row.totalMarketingMultiples.map(item=>[item.adBudget,item.managementFee,item.totalMarketingCost]),[[900,3000,3900],[1500,3000,4500]]);
+ for(const item of row.totalMarketingMultiples){
+  assert.equal(item.totalMarketingCost,item.adBudget+scenarios.managementFee);
+  assert.equal(item.low,row.revenueLow/item.totalMarketingCost);assert.equal(item.high,row.revenueHigh/item.totalMarketingCost);
+ }
+ assert.equal(row.totalMarketingMultipleLow,row.revenueLow/4500);assert.equal(row.totalMarketingMultipleHigh,row.revenueHigh/3900);
+}
+assert.deepEqual(scenarios.closeScenarios.map(row=>row.totalMarketingMultiples.map(item=>item.label)),[
+ ['4.1×–10.3×','3.6×–8.9×'],['6.2×–15.4×','5.3×–13.3×']
+]);
+assert(scenarios.totalMarketingExplanation.includes('$3,000 USD management fee plus Meta ad spend'));
+assert(scenarios.totalMarketingExplanation.includes('Project costs have not been deducted'));
+assert(scenarios.totalMarketingExplanation.includes('not profit or guaranteed returns'));
+assert(scenarios.totalMarketingExplanation.includes('Your team quotes and closes the jobs'));
+console.log('PASS: total marketing multiples include the full $3,000 management fee plus $900/$1,500 Meta spend');
+
 const recurring=prepare();
 assert.equal(recurring.guaranteeDays,30);assert.equal(recurring.guaranteeRepeats,true);assert.equal(recurring.qualifiedLeads,6);
 assert.equal(recurring.guaranteeAdBudget,1500);assert.equal(recurring.guaranteeLaunchAdBudget,1500);
@@ -143,6 +162,8 @@ console.log('PASS: every funded active period has a six-lead guarantee, scoped q
 for(const row of prepare({job_value:'minimum 3 grand'}).closeScenarios){
  assert.equal(row.revenueLow,null);assert.equal(row.revenueHigh,null);assert.equal(row.multipleLow,null);assert.equal(row.multipleHigh,null);
  for(const budget of row.adSpendMultiples){assert.equal(budget.low,null);assert.equal(budget.high,null);assert.equal(budget.label,'Confirm job value to calculate');}
+ assert.equal(row.totalMarketingMultipleLow,null);assert.equal(row.totalMarketingMultipleHigh,null);
+ for(const budget of row.totalMarketingMultiples){assert.equal(budget.low,null);assert.equal(budget.high,null);assert.equal(budget.label,'Confirm job value to calculate');assert.equal(budget.totalMarketingCost,budget.adBudget+3000);}
 }
 const onePrice=prepare({job_value:'$15,000'});
 assert.equal(onePrice.closeScenarios[0].adSpendMultiples[1].label,'20×');

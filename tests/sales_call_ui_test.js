@@ -216,14 +216,14 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   await h.select(1);assert.equal(h.context.window.BMTSalesCall.presentationContext().service,'Retaining walls');await h.$('#sales-new-meeting').onclick();assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);assert.match(h.$('#sales-meeting-refresh-state').textContent,/After the questions/);assert.equal(h.state.posts.length,0);
   await h.select('');assert.equal(h.$('#sales-meeting-refresh').disabled,true);assert.equal(h.$('#sales-meeting-refresh').onclick(),false);assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);
  });
- await test('meeting preparation passes the stated job value to the presentation without calculating a second recap',async()=>{
-  const h=harness();await flush();await h.select(1);h.editAnswer('project_value','$15,000');
-  h.context.window.BMTCampaign={prepare:()=>{throw Error('Campaign scenarios belong in the presentation, not another meeting recap.');}};
+ await test('the spoken close uses total marketing cost and clears stale values across meetings',async()=>{
+  const h=harness();await flush();await h.select(1);h.context.window.BMTCampaign=require('../crm_static/campaign_plan.js');h.editAnswer('project_value','8 to 20 grand');
   assert.equal(h.$('#sales-meeting-refresh').onclick(),true);
-  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'$15,000');
-  assert.equal(h.answer('project_value').value,'$15,000');assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);
-  h.editAnswer('project_value','$18,000–$25,000');h.$('#sales-meeting-refresh').onclick();
-  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'$18,000–$25,000');assert.equal(h.state.posts.length,0);
+  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'8 to 20 grand');
+  const script=h.$('#sales-close-value-script').textContent;assert.match(script,/\$4,500/);assert.match(script,/\$16,000–\$40,000/);assert.match(script,/3\.6×–8\.9×/);assert.match(script,/After your project costs/);
+  assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);
+  h.editAnswer('project_value','');h.$('#sales-meeting-refresh').onclick();assert.doesNotMatch(h.$('#sales-close-value-script').textContent,/16,000|3\.6×/);
+  h.editAnswer('project_value','8 to 20 grand');h.$('#sales-meeting-refresh').onclick();await h.select(2);assert.doesNotMatch(h.$('#sales-close-value-script').textContent,/16,000|3\.6×/);assert.equal(h.state.posts.length,0);
  });
  await test('opening moves from current company research into the tailored discovery transition once',async()=>{
   const h=harness();await flush();await h.select(1);

@@ -134,6 +134,7 @@
   const jobValueLabel=hasJobValue?moneyRange(job.low,job.high):'Confirm typical job value';
   const twoJobLabel=hasJobValue?moneyRange(twoJobLow,twoJobHigh):'Confirm job value to calculate';
   const threeJobLabel=hasJobValue?moneyRange(threeJobLow,threeJobHigh):'Confirm job value to calculate';
+  const managementFee=3000,totalMarketingCostLow=managementFee+900,totalMarketingCostHigh=managementFee+1500;
   const closeScenarios=[2,3].map(wins=>{
    const revenueLow=hasJobValue?job.low*wins:null,revenueHigh=hasJobValue?job.high*wins:null;
    const adSpendMultiples=[900,1500].map(adBudget=>{
@@ -141,7 +142,12 @@
     return {adBudget,adBudgetLabel:moneyRange(adBudget,adBudget),low,high,label:multipleRange(low,high)};
    });
    const multipleLow=hasJobValue?revenueLow/1500:null,multipleHigh=hasJobValue?revenueHigh/900:null;
-   return {wins,qualifiedLeads:6,closeRate:wins/6,revenueLow,revenueHigh,revenueLabel:hasJobValue?moneyRange(revenueLow,revenueHigh):'Confirm job value to calculate',adSpendMultiples,multipleLow,multipleHigh,multipleLabel:multipleRange(multipleLow,multipleHigh)};
+   const totalMarketingMultiples=adSpendMultiples.map(({adBudget})=>{
+    const totalMarketingCost=managementFee+adBudget,low=hasJobValue?revenueLow/totalMarketingCost:null,high=hasJobValue?revenueHigh/totalMarketingCost:null;
+    return {adBudget,managementFee,totalMarketingCost,totalMarketingCostLabel:moneyRange(totalMarketingCost,totalMarketingCost),low,high,label:multipleRange(low,high)};
+   });
+   const totalMarketingMultipleLow=hasJobValue?revenueLow/totalMarketingCostHigh:null,totalMarketingMultipleHigh=hasJobValue?revenueHigh/totalMarketingCostLow:null;
+   return {wins,qualifiedLeads:6,closeRate:wins/6,revenueLow,revenueHigh,revenueLabel:hasJobValue?moneyRange(revenueLow,revenueHigh):'Confirm job value to calculate',adSpendMultiples,multipleLow,multipleHigh,multipleLabel:multipleRange(multipleLow,multipleHigh),totalMarketingMultiples,totalMarketingMultipleLow,totalMarketingMultipleHigh,totalMarketingMultipleLabel:multipleRange(totalMarketingMultipleLow,totalMarketingMultipleHigh)};
   });
   const scenarioRevenueLow=twoJobLow,scenarioRevenueHigh=threeJobHigh;
   const scenarioMultipleLow=hasJobValue?scenarioRevenueLow/1500:null,scenarioMultipleHigh=hasJobValue?scenarioRevenueHigh/900:null;
@@ -154,8 +160,10 @@
    qualifiedLeads:6,illustrativeWins:2,illustrativeCloseRate:2/6,
    hasJobValue,jobLow:job.low,jobHigh:job.high,twoJobLow,twoJobHigh,threeJobLow,threeJobHigh,jobValueLabel,twoJobLabel,threeJobLabel,jobValueStatus:job.kind,jobValueNote:job.reason,
    closeScenarios,scenarioRevenueLow,scenarioRevenueHigh,scenarioRevenueLabel:hasJobValue?moneyRange(scenarioRevenueLow,scenarioRevenueHigh):'Confirm job value to calculate',scenarioMultipleLow,scenarioMultipleHigh,scenarioMultipleLabel:multipleRange(scenarioMultipleLow,scenarioMultipleHigh),
-   managementFee:3000,managementPeriodDays:30,
+   managementFee,managementPeriodDays:30,
    managementFeeLabel:'$3,000 USD per 30 days',
+   totalMarketingCostLow,totalMarketingCostHigh,totalMarketingCostLabel:moneyRange(totalMarketingCostLow,totalMarketingCostHigh),
+   totalMarketingExplanation:'Potential gross job revenue divided by total marketing cost: the $3,000 USD management fee plus Meta ad spend. Project costs have not been deducted. These are illustrations, not profit or guaranteed returns. Your team quotes and closes the jobs.',
    managementSplitOption:{optional:true,upfront:1500,balance:1500,balanceAfterQualifiedLeads:6},
    managementPaymentLabel:'Optional split: $1,500 USD upfront and $1,500 USD after six qualified leads for that period.',
    multipleExplanation:'Potential gross job revenue divided by Meta ad spend. Job costs and the $3,000 USD management fee have not been deducted. These are illustrations, not profit or guaranteed returns.',

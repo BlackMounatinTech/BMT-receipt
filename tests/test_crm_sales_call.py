@@ -58,12 +58,17 @@ class SalesCallTests(unittest.TestCase):
  def test_six_section_flow_keeps_offer_visible_and_payment_tools_collapsed(self):
   html=self.client.get('/').text.split('<main id="sales-call-page"',1)[1].split('</main>',1)[0]
   headings=re.findall(r'<h2(?:\s[^>]*)?>([1-6]\. [^<]+)</h2>',html)
-  self.assertEqual(headings,['1. Opening','2. Questions','3. About us','4. Presentation','5. Questions and concerns','6. Agree on next steps'])
+  self.assertEqual(headings,['1. Opening','2. Questions','3. About us','4. Presentation','5. Objections','6. The close'])
   tools=re.search(r'<details\b[^>]*\bid="sales-close-tools"[^>]*>',html)
   self.assertIsNotNone(tools);self.assertNotRegex(tools.group(0),r'\bopen(?:\s|>|=)')
-  self.assertLess(html.index('class="sales-offer-summary"'),html.index('data-sales-guidance="close"'))
-  self.assertLess(html.index('data-sales-guidance="close"'),tools.start())
-  self.assertIn('$3,000 USD every 30 days',html);self.assertIn('$1,500 funded for launch',html);self.assertIn('six qualified leads each active, funded 30-day period',html)
+  self.assertLess(html.index('id="sales-close-cost-script"'),html.index('id="sales-close-value-script"'))
+  self.assertLess(html.index('id="sales-close-value-script"'),tools.start())
+  self.assertIn('$3,000 USD every 30 days',html);self.assertIn('$1,500 funded for launch',html);self.assertIn('six qualified leads in each active, funded 30-day period',html)
+  section=html.split('id="sales-objections"',1)[1].split('id="sales-close-script"',1)[0]
+  self.assertEqual(section.count('<article>'),8)
+  for removed in ('sales-open-concerns','data-sales-guidance="objections"','data-sales-checkin="objections"','Ask one question and listen','Talk it through'):
+   self.assertNotIn(removed,section)
+  self.assertGreaterEqual(section.count('<strong>Say:</strong>'),8);self.assertGreaterEqual(section.count('<strong>Ask:</strong>'),8)
   self.assertIn('After they agree: payment and onboarding',html)
   self.assertNotIn('id="sales-opportunity-recap"',html)
  def test_revised_question_flow_keeps_saved_answers_and_adds_objection_notes(self):
@@ -78,7 +83,7 @@ class SalesCallTests(unittest.TestCase):
   updated=self.client.post(self.route,json={'revision':saved.json['revision'],'data':saved.json['data'],'answers':answers},headers=self.headers)
   self.assertEqual(updated.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
   page=self.client.get('/').text
-  self.assertIn('5. Questions and concerns',page);self.assertIn('Brief guide to the presentation webpage',page);self.assertNotIn('Questions for this trade',page)
+  self.assertIn('5. Objections',page);self.assertIn('Brief guide to the presentation webpage',page);self.assertNotIn('Questions for this trade',page)
 
  def test_one_discovery_sequence_replaces_trade_repeats_without_erasing_legacy_answers(self):
   from crm_sales_questions import validate
