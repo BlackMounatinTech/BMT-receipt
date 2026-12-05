@@ -33,7 +33,7 @@ const facts = {ideal_jobs:'Septic installations and house pads', goals:'Add a se
 function harness(initial = {}) {
  const roots = {}, controls = {}, document = {activeElement:null,createElement: tag => {const node=new Element(tag);node.ownerDocument=document;return node;}, querySelector: selector => roots[selector] || controls[selector] || null};
  for (const id of ['sales-close-tools','sales-standard-discovery','sales-standard-followup']) {
-  controls['#' + id] = new Element('details'); controls['#' + id].open = true;
+  controls['#' + id] = new Element('details'); controls['#' + id].open = id!=='sales-close-tools';
  }
  for (const stage of engine.STAGES) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
  for (const stage of engine.STAGES.filter(stage => stage !== 'opening')) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
@@ -67,7 +67,7 @@ test('all check-ins may stay blank while close tools remain available and answer
   const h=harness({answers});
   for(const stage of engine.STAGES) assert(!all(h.checkin(stage)).some(node=>node.required||Object.hasOwn(node.attributes,'required')));
   assert.match(h.checkin('opening').textContent,/leave every check-in blank/);
-  assert.equal(h.controls['#sales-close-tools'].open,true);
+  assert.equal(h.controls['#sales-close-tools'].open,false);
   assert.deepEqual(plain(h.state.data.coaching),{});
   assert.equal(h.state.changes.length,0);
   if(answers.fit){
@@ -75,7 +75,7 @@ test('all check-ins may stay blank while close tools remain available and answer
    type(input,'Send information first');h.ui.refreshFrom('close');
    assert.equal(activeAnswers(h.guide('close')).length,0);
    assert.equal(h.state.data.answers.next_step,'Send information first');
-   assert.equal(h.controls['#sales-close-tools'].open,true);
+   assert.equal(h.controls['#sales-close-tools'].open,false);
    for(const stage of engine.STAGES) assert.equal(h.state.data.coaching[stage]?.warmth??null,null);
   }
   assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.deepEqual(h.state.data.outcomes,[]);
@@ -182,11 +182,16 @@ test('explicit no and not-now positions remove active close prompts without chan
  }
 });
 
-test('saved no position folds close tools on load and an explicit open position can reopen them', () => {
+test('position changes never open payment tools and a manual opening remains deliberate', () => {
  const h = harness({coaching:{close:{position:'no'}}});
  assert.equal(h.controls['#sales-close-tools'].open, false);
- const select = find(h.checkin('close'), node => node.id === 'sales-close-position'); select.value = 'open'; select.onchange();
- assert.equal(h.controls['#sales-close-tools'].open, true);
+ const select = find(h.checkin('close'), node => node.id === 'sales-close-position');
+ for(const value of ['open','considering','','not_now','no']){
+  h.controls['#sales-close-tools'].open=true;select.value=value;select.onchange();
+  assert.equal(h.controls['#sales-close-tools'].open,false,'A changed position is not payment consent');
+ }
+ select.value='open';select.onchange();h.controls['#sales-close-tools'].open=true;h.ui.markChanged();
+ assert.equal(h.controls['#sales-close-tools'].open,true,'Preserve an operator-opened workspace while they use it');
  assert.equal(h.state.data.customer, null); assert.equal(h.state.externalCalls, 0);
 });
 
@@ -368,6 +373,45 @@ test('standard worksheet edits update genuine follow-ups without hiding or repla
  assert.equal(standard.open,true);assert.equal(standard.children[0],input);assert.equal(h.document.activeElement,input);assert.equal(input.selectionStart,7);
  assert(activeAnswers(h.guide('presentation')).some(field=>prompt(field).includes('Stamped patios')));
  assert(!activeAnswers(h.guide('questions')).some(field=>/What types of projects/.test(prompt(field))));
+});
+
+test('end-of-call notes stay optional and collapsed while the explicit next-step position remains accessible',()=>{
+ const h=harness({answers:facts});
+ for(const stage of ['objections','close']){
+  const details=find(h.checkin(stage),node=>node.className==='sales-coach-optional');
+  assert.equal(details.open,false);
+  assert(all(details).some(node=>node.dataset.coachWarmth===stage));
+  assert(all(details).some(node=>node.dataset.coachNotes===stage));
+ }
+ const position=find(h.checkin('close'),node=>node.id==='sales-close-position');
+ assert.equal(position.parentNode,h.checkin('close'));
+ assert.equal(h.state.changes.length,0);assert.equal(h.state.externalCalls,0);
+ const saved=harness({coaching:{close:{notes:'Partner needs to review the agreement'}}});
+ assert.equal(find(saved.checkin('close'),node=>node.className==='sales-coach-optional').open,true);
+});
+
+test('a discussion answer advances to one remaining-point question without duplicating discovery or implying a sale',()=>{
+ const h=harness({discoveryInWorksheet:true,answers:{...facts,fit:''}}),host=h.guide('objections');
+ assert.equal(activeAnswers(host).length,1);
+ const first=activeAnswers(host)[0];assert.equal(prompt(first),engine.FIRST_FIT);
+ type(first,'How will you check the enquiries before sending them to me?');h.ui.refreshFrom('objections');
+ const next=activeAnswers(host);assert.equal(next.length,1);assert.notEqual(prompt(next[0]),engine.FIRST_FIT);
+ assert(!/what types of projects|how many additional|which areas|how do most new customers/i.test(prompt(next[0])));
+ type(next[0],'I need to understand the qualification process');
+ check(find(h.checkin('objections'),node=>node.dataset.coachConcern==='lead_quality'),true);h.ui.refreshFrom('objections');
+ const clarification=activeAnswers(host);assert.equal(clarification.length,1);assert.match(prompt(clarification[0]),/qualif/i);
+ assert(!activeAnswers(h.guide('close')).some(input=>prompt(input)===engine.FINAL_FIT));
+ assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.equal(h.state.externalCalls,0);
+});
+
+test('an explicit open position invites a decision once and preserves the recorded answer across refresh',()=>{
+ const h=harness({answers:facts}),position=find(h.checkin('close'),node=>node.id==='sales-close-position');
+ position.value='open';position.onchange();
+ const host=h.guide('close'),fields=activeAnswers(host);assert.equal(fields.length,1);assert.equal(prompt(fields[0]),engine.FINAL_FIT);
+ type(fields[0],'Let me read the agreement first');h.ui.refreshFrom('close');
+ assert.equal(activeAnswers(host).length,0);assert.equal(h.state.data.answers.next_step,'Let me read the agreement first');
+ assert(find(host,node=>node.className==='sales-coach-history').textContent.includes('Let me read the agreement first'));
+ assert.equal(h.state.data.status,'Call booked');assert.deepEqual(h.state.data.outcomes,[]);assert.equal(h.state.externalCalls,0);
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');

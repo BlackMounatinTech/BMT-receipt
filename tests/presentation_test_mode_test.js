@@ -34,22 +34,22 @@ function harness(initialTest=true){
 }
 (async()=>{
  {
-  const h=harness();h.select();await flush();const form=all(h.root).find(n=>n.tagName==='form');
-  assert.equal(form.inert,true);assert(h.buttons('Save example')[0].disabled);assert(h.buttons('Remove photo').every(b=>b.disabled));assert(h.buttons('Use in preview')[0].disabled);assert(h.buttons('Save photo')[0].disabled);
-  h.numbers()[0].value='8000';h.numbers()[0].oninput();assert.equal(await h.ui.save(),false);
+  const h=harness();h.select();await flush();const upload=all(h.root).find(n=>n.tagName==='details');
+  assert.equal(h.numbers().length,0);assert.equal(h.buttons('Save example').length,0);assert.equal(upload.inert,true);assert(h.buttons('Remove photo').every(b=>b.disabled));assert(h.buttons('Use in preview')[0].disabled);assert(h.buttons('Save photo')[0].disabled);
+  assert(all(h.root).filter(n=>n.tagName==='input').every(n=>n.disabled));assert.equal(await h.ui.save(),false);
   await h.buttons('Remove photo')[0].onclick();await h.buttons('Use in preview')[0].onclick();await h.buttons('Save photo')[0].onclick();
   assert.equal(h.writeCalls().length,0,'Test mode must gate handlers as well as disabled controls');
   console.log('PASS: Test run presentation controls and direct handlers cannot write');
  }
  {
-  const h=harness();h.select();await flush();const low=h.numbers()[0];low.value='9000';low.oninput();const reads=h.calls.length;h.mode(false);
-  assert.equal(h.calls.length,reads,'Changing mode must not save or reload');assert.equal(String(low.value),'9000');assert.equal(h.buttons('Save example')[0].disabled,false);
+  const h=harness();h.select();await flush();const fields=h.uploadFields();fields.source.value='https://example.test/draft';fields.caption.value='Draft patio';const reads=h.calls.length;h.mode(false);
+  assert.equal(h.calls.length,reads,'Changing mode must not save or reload');assert.equal(fields.source.value,'https://example.test/draft');assert.equal(h.buttons('Save photo')[0].disabled,false);
   assert(h.buttons('Used in preview')[0].disabled);assert(h.buttons('Higher resolution needed')[0].disabled);assert.equal(h.buttons('Use in preview')[0].disabled,false);
-  assert.equal(await h.ui.save(),true);assert.equal(h.ui.example().settings.job_low,9000);
+  assert.equal(await h.ui.save(),true);assert.equal(h.writeCalls().length,0,'Saving a photo-only sales editor cannot write legacy job-value settings');assert.equal(h.ui.example().settings.job_low,5000);
   await h.buttons('Use in preview')[0].onclick();assert.equal(JSON.parse(h.writeCalls().at(-1).options.body).op,'select');
   await h.buttons('Remove photo')[0].onclick();assert.equal(JSON.parse(h.writeCalls().at(-1).options.body).op,'remove');
-  h.mode(true);assert(h.buttons('Remove photo').every(b=>b.disabled));assert.equal(String(low.value),'9000');
-  console.log('PASS: Real meeting enables valid writes while mode changes preserve input and photo rules');
+  h.mode(true);assert(h.buttons('Remove photo').every(b=>b.disabled));assert.equal(fields.source.value,'https://example.test/draft');assert.equal(fields.caption.value,'Draft patio');
+  console.log('PASS: Real meeting enables only valid photo writes while mode changes preserve draft metadata');
  }
  {
   const h=harness();const outsideRoot=new Element();const photoOnly=h.ui.attach(outsideRoot,1,{examples:false});await flush();
@@ -63,8 +63,8 @@ function harness(initialTest=true){
   console.log('PASS: Switching to Test during file encoding cancels the upload without clearing inputs');
  }
  {
-  const h=harness(false);h.select();await flush();h.numbers()[0].value='8500';h.numbers()[0].oninput();let release;h.state.gate=new Promise(resolve=>release=resolve);const saving=h.ui.save();h.mode(true);release();await saving;
-  assert.equal(all(h.root).find(n=>n.tagName==='form').inert,true);assert(h.buttons('Save example')[0].disabled);const count=h.writeCalls().length;assert.equal(await h.ui.save(),false);assert.equal(h.writeCalls().length,count);
-  console.log('PASS: An already-started real save cannot reopen editor controls after switching to Test');
+  const h=harness(false);h.select();await flush();let release;h.state.gate=new Promise(resolve=>release=resolve);const removing=h.buttons('Remove photo')[0].onclick();h.mode(true);release();await removing;
+  assert.equal(all(h.root).find(n=>n.tagName==='details').inert,true);assert(h.buttons('Save photo')[0].disabled);assert(h.buttons('Remove photo').every(b=>b.disabled));const count=h.writeCalls().length;assert.equal(count,1,'Only the already-started Real meeting photo request is allowed');assert.equal(await h.ui.save(),false);await h.buttons('Remove photo')[0].onclick();assert.equal(h.writeCalls().length,count);
+  console.log('PASS: An already-started real photo save cannot reopen controls after switching to Test');
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

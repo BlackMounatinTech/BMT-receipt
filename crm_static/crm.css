@@ -94,3 +94,16 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
 #system-page{max-width:1400px}
 #outreach-navigation:not([hidden])~#leads-page,#outreach-navigation:not([hidden])~#system-page{margin-top:24px}
 @media(max-width:650px){.outreach-subnav{margin-top:22px;padding-left:20px;padding-right:20px}.outreach-subnav button{flex:0 1 auto;white-space:normal}}
+
+#sales-call-page .sales-offer-summary{padding:20px 22px;border-left:4px solid #73966a;background:#f3f7ee;border-radius:0 10px 10px 0;margin:22px 0;line-height:1.7}
+#sales-call-page .sales-offer-summary p{margin:0}#sales-call-page .sales-offer-summary p+p{margin-top:14px}
+#sales-call-page .sales-objection-help,#sales-call-page .sales-photo-tools,#sales-close-tools{margin:22px 0}
+#sales-call-page .sales-objection-help summary,#sales-call-page .sales-photo-tools summary,#sales-close-tools>summary{cursor:pointer;font-weight:600;line-height:1.5}
+#sales-call-page .sales-objection-help dl{margin:18px 0}#sales-call-page .sales-objection-help dl>div{padding:14px 0;border-top:1px solid #e0e6db}
+#sales-call-page .sales-objection-help dt{font-weight:600;line-height:1.5}#sales-call-page .sales-objection-help dd{margin:7px 0 0;line-height:1.65}
+#sales-call-page .sales-photo-tools[open]{padding:18px;border:1px solid #d8e2d0;border-radius:10px}#sales-close-tools[open]{padding-top:12px}
+
+#sales-call-page .sales-coach-optional>summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.5}
+#sales-call-page .sales-coach-optional[open]>summary{margin-bottom:18px}
+#sales-call-page .sales-coach-optional>label{display:block;font-size:14px;font-weight:600;margin:16px 0 8px}
+#sales-call-page .sales-coach-optional>textarea{display:block;width:100%;max-width:100%;min-width:0;margin-bottom:16px}

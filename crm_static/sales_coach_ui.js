@@ -28,8 +28,13 @@
   function renderCheckin(stage){
    const host=checkins[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-checkin';const saved=section(data,stage),top=el('div',undefined,'sales-checkin-heading');
+   let body=host;
+   if(stage==='objections'||stage==='close'){
+    body=el('details',undefined,'sales-coach-optional');body.open=saved.concerns.length>0||!!saved.notes;
+    body.append(el('summary','Optional notes and topics to revisit'));host.append(body);
+   }
    top.append(el('h3','Section check-in (optional)'),checkbox('Discussed',saved.discussed,checked=>update(stage,{discussed:checked})));
-   host.append(top);
+   body.append(top);
    if(stage==='opening')host.append(el('p','Use these only if helpful. You can leave every check-in blank and continue the call.','sales-coach-hint'));
    const warmth=el('fieldset',undefined,'sales-warmth'),options=el('div',undefined,'sales-warmth-options');
    warmth.append(el('legend','Warmth'));
@@ -38,7 +43,7 @@
     input.value=value===null?'':String(value);input.checked=saved.warmth===value;input.dataset.coachWarmth=stage;
     input.onchange=()=>{if(input.checked)update(stage,{warmth:value});};label.append(input,el('span',title));options.append(label);
    }
-   warmth.append(options);host.append(warmth);
+   warmth.append(options);body.append(warmth);
    const details=el('details',undefined,'sales-coach-topics');details.open=saved.concerns.length>0;
    details.append(el('summary','Topics to revisit'+(saved.concerns.length?' · '+saved.concerns.length:'')));
    const flags=el('div',undefined,'sales-coach-topic-grid');
@@ -48,12 +53,12 @@
      if(checked)concerns.push(kind);update(stage,{concerns,resolved});
     });label.querySelector('input').dataset.coachConcern=kind;flags.append(label);
    }
-   details.append(flags);host.append(details);
+   details.append(flags);body.append(details);
    const label=el('label','What should we dig deeper on later?'),notes=el('textarea');notes.id='sales-checkin-notes-'+stage;label.htmlFor=notes.id;
    notes.rows=2;notes.maxLength=3000;notes.value=saved.notes;notes.placeholder='Use their words. What is still unclear or holding them back?';notes.dataset.coachNotes=stage;
-   notes.oninput=()=>update(stage,{notes:notes.value});host.append(label,notes);
+   notes.oninput=()=>update(stage,{notes:notes.value});body.append(label,notes);
    if(stage==='close'){
-    const label=el('label','Their current position'),select=el('select');select.id='sales-close-position';label.htmlFor=select.id;
+    const label=el('label','What they said about next steps'),select=el('select');select.id='sales-close-position';label.htmlFor=select.id;
     for(const [value,text] of [['','Not asked yet'],['open','Open to discussing next steps'],['considering','Still considering'],['not_now','Not now / follow up'],['no','Does not want to proceed']]){
      const option=el('option',text);option.value=value;select.append(option);
     }
@@ -89,7 +94,7 @@
    const host=guides[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-guidance';responseInputs[stage]={};const saved=section(data,stage),result=engine.suggest({...data,stage}),header=el('div',undefined,'sales-guidance-heading');
    if(data.discoveryInWorksheet&&!result.questions.length&&!Object.values(saved.responses).some(value=>value.answer?.trim())){host.hidden=true;delete notices[stage];return;}
-   header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Before the close':'Suggested follow-up questions'));host.append(header);
+   header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Next step':stage==='objections'?'Talk it through':'Suggested follow-up questions'));host.append(header);
    host.append(el('p',result.focus,'sales-coach-focus'));
    const notice=el('p','Updated from the answers and check-ins recorded so far.','sales-coach-hint');notice.setAttribute('role','status');notices[stage]=notice;host.append(notice);
    const visible=new Set();
@@ -136,8 +141,10 @@
   }
   function syncPosition(changed=false){
    const data=read(),tools=doc.querySelector('#sales-close-tools');if(!data||!tools)return;
-   const position=section(data,'close').position;if(position==='no'||position==='not_now')tools.open=false;
-   else if(changed)tools.open=true;
+   const position=section(data,'close').position;
+   // A position is not payment consent. The operator opens these tools after
+   // agreement; changing a position must never open them automatically.
+   if(changed||position==='no'||position==='not_now'||position==='considering')tools.open=false;
   }
   function refreshFrom(stage){
    const index=stages.indexOf(stage);for(const target of stages)if(stages.indexOf(target)>=index){renderGuide(target);foldStandard(target);}

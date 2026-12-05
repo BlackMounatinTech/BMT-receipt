@@ -21,12 +21,16 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  const services = [new Element('Driveway grading')], areas = [new Element('Raleigh'),new Element('Raleigh')];
  const adServices = [new Element('Driveway grading')];
  const headlines = [new Element('Have a project in mind?')], adBodies = [new Element('Driveway grading in Raleigh. Tell us about your project and request a quote.')];
- const inquiries = [new Element('Project, location, budget and contact details.')], jobValues = [new Element('$15,000 USD')], twoJobRevenue = [new Element('$30,000 USD')], explanations = [new Element('Potential gross revenue before costs.')], capacityNotes = [new Element('')];
+ const inquiries = [new Element('Project, location, budget and contact details.')], jobValues = [new Element('$15,000 USD')], twoJobRevenue = [new Element('$30,000 USD')], threeJobRevenue = [new Element('$45,000 USD')], explanations = [new Element('Potential gross revenue before costs.')], capacityNotes = [new Element('')];
+ const multiples = {twoLow:[new Element('33.3×')],twoHigh:[new Element('20×')],threeLow:[new Element('50×')],threeHigh:[new Element('30×')]};
  const nodes = {'#photo-dialog':dialog,'#photo-full':full,'#photo-caption':caption,'#photo-close':close,'#present-toggle':toggle,
   '#campaign-context':new Element(initialText === undefined ? JSON.stringify(initial) : initialText)};
  const groups = {'[data-photo]':[photo],'[data-prospect-service]':services,'[data-prospect-area]':areas,
   '[data-campaign-headline]':headlines,'[data-campaign-services]':adServices,'[data-campaign-ad-body]':adBodies,'[data-prospect-inquiry]':inquiries,
-  '[data-job-value]':jobValues,'[data-two-job-revenue]':twoJobRevenue,'[data-revenue-explanation]':explanations,'[data-capacity-note]':capacityNotes};
+  '[data-job-value]':jobValues,'[data-two-job-revenue]':twoJobRevenue,'[data-three-job-revenue]':threeJobRevenue,
+  '[data-two-spend-low-multiple]':multiples.twoLow,'[data-two-spend-high-multiple]':multiples.twoHigh,
+  '[data-three-spend-low-multiple]':multiples.threeLow,'[data-three-spend-high-multiple]':multiples.threeHigh,
+  '[data-revenue-explanation]':explanations,'[data-capacity-note]':capacityNotes};
  const parent = {postMessage:(data,origin)=>ready.push({data:JSON.parse(JSON.stringify(data)),origin})};
  const document = {
   body:{dataset:{leadId:'1931'}},documentElement:{},fullscreenElement:null,
@@ -39,7 +43,7 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  const sandbox={document,window,location:{origin:'https://crm.example'}};
  vm.createContext(sandbox);vm.runInContext(campaignSource,sandbox);sandbox.BMTCampaign=window.BMTCampaign;vm.runInContext(source,sandbox);
  const message=data=>windowEvents.message({origin:'https://crm.example',source:parent,data:{type:'bmt-presentation-context',leadId:1931,...data}});
- return {windowEvents,documentEvents,ready,parent,document,services,areas,headlines,adServices,adBodies,inquiries,jobValues,twoJobRevenue,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
+ return {windowEvents,documentEvents,ready,parent,document,services,areas,headlines,adServices,adBodies,inquiries,jobValues,twoJobRevenue,threeJobRevenue,multiples,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
 }
 (async()=>{
  let checks=0;
@@ -48,6 +52,8 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  assert.deepEqual(h.ready,[{data:{type:'bmt-presentation-ready'},origin:'https://crm.example'}]);
  const allowed={origin:'https://crm.example',source:h.parent,data:{type:'bmt-presentation-context',leadId:1931,service:'Site preparation',area:'Wendell',job_value:'15000',inquiry:'Project details and quote request.'}};
  const initialHeadline=h.headlines[0].textContent;
+ const outcome=()=>[...h.jobValues,...h.twoJobRevenue,...h.threeJobRevenue,...Object.values(h.multiples).flat()].map(node=>node.textContent);
+ const initialOutcome=outcome();
  for(const rejected of [
   {...allowed,origin:'https://untrusted.example'},
   {...allowed,source:{}},
@@ -57,6 +63,7 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  assert(h.services.every(node=>node.textContent==='Driveway grading'));
  assert(h.areas.every(node=>node.textContent==='Raleigh'));
  assert.equal(h.headlines[0].textContent,initialHeadline);
+ assert.deepEqual(outcome(),initialOutcome,'Rejected origins, senders, prospect IDs and message types cannot change either close scenario');
  h.windowEvents.message(allowed);
  assert(h.services.every(node=>node.textContent==='Site preparation'));
  assert(h.areas.every(node=>node.textContent==='Wendell'));
@@ -68,47 +75,64 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
 
  assert(h.jobValues.every(node=>/\$15,000/.test(node.textContent)));
  assert(h.twoJobRevenue.every(node=>/\$30,000/.test(node.textContent)));
- assert(h.explanations.every(node=>/two/i.test(node.textContent)&&/six/i.test(node.textContent)&&/before costs/i.test(node.textContent)));
+ assert(h.threeJobRevenue.every(node=>node.textContent==='$45,000 USD'));
+ assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'33.3×',twoHigh:'20×',threeLow:'50×',threeHigh:'30×'});
+ assert(h.explanations.every(node=>/two/i.test(node.textContent)&&/three/i.test(node.textContent)&&/six/i.test(node.textContent)&&/before costs/i.test(node.textContent)&&/\$3,000 USD management fee/.test(node.textContent)&&/not a prediction/.test(node.textContent)));
+ pass('two and three closes show gross revenue and separate multiples for $900 and $1,500 spend');
  h.message({service:'Stamped patios',area:'cary',job_value:'12-25k\n3k'});
  assert(h.headlines.every(node=>node.textContent==='Have a project in mind?'));
  assert(h.adServices.every(node=>node.textContent==='Stamped patios'));
  assert(h.adBodies.every(node=>/Stamped patios/.test(node.textContent)&&/Cary/.test(node.textContent)));
  assert(h.jobValues.every(node=>/\$12,000/.test(node.textContent)&&/\$25,000/.test(node.textContent)));
  assert(h.twoJobRevenue.every(node=>/\$24,000/.test(node.textContent)&&/\$50,000/.test(node.textContent)));
+ assert(h.threeJobRevenue.every(node=>node.textContent==='$36,000–$75,000 USD'));
+ assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'26.7×–55.6×',twoHigh:'16×–33.3×',threeLow:'40×–83.3×',threeHigh:'24×–50×'});
  assert(h.twoJobRevenue.every(node=>!(/\$6,000|\$30,000|\$3,000/.test(node.textContent))));
- pass('preferred projects and typical job range update the ad and exact two-job example');
+ pass('typical job ranges update both close scenarios and every spend multiple without averaging a separate minimum');
 
- const beforeBlank={service:h.services[0].textContent,area:h.areas[0].textContent,headline:h.headlines[0].textContent,job:h.jobValues[0].textContent,revenue:h.twoJobRevenue[0].textContent};
+ const beforeBlank={service:h.services[0].textContent,area:h.areas[0].textContent,headline:h.headlines[0].textContent,outcome:outcome()};
  h.message({service:{unsafe:'value'},area:{unsafe:'value'},job_value:null,capacity:[],inquiry:37});
  assert.equal(h.services[0].textContent,beforeBlank.service);
  assert.equal(h.areas[0].textContent,beforeBlank.area);
  assert.equal(h.headlines[0].textContent,beforeBlank.headline);
- assert.equal(h.jobValues[0].textContent,beforeBlank.job);
- assert.equal(h.twoJobRevenue[0].textContent,beforeBlank.revenue);
+ assert.deepEqual(outcome(),beforeBlank.outcome);
  pass('malformed typed fields preserve the last prepared campaign');
 
- h.message({job_value:''});
- assert(h.jobValues.every(node=>/confirm/i.test(node.textContent)));
- assert(h.twoJobRevenue.every(node=>/confirm/i.test(node.textContent)));
- assert(h.twoJobRevenue.every(node=>!(/\$24,000|\$30,000|\$50,000/.test(node.textContent))));
- h.message({job_value:'8k / 10k / 12k'});
- assert(h.jobValues.every(node=>/confirm/i.test(node.textContent)));
- assert(h.twoJobRevenue.every(node=>/confirm/i.test(node.textContent)));
- pass('cleared or ambiguous job values remove stale revenue figures');
+ for(const value of ['', '8k / 10k / 12k', 'minimum 3k', 'CAD 15000']){
+  h.message({job_value:'15000'});h.message({job_value:value});
+  assert(outcome().every(text=>/confirm/i.test(text)),`Invalid value ${JSON.stringify(value)} must clear all revenue and multiple outputs`);
+  assert(outcome().every(text=>!/[\d$×]/.test(text)),'No stale amount or multiple can remain in either card');
+ }
+ pass('cleared, ambiguous, minimum-only and non-USD values clear both revenue cards and all multiples');
+
+ h.message({service:'larger grading projects',area:'wendel',job_value:'15000',capacity:'3'});
+ assert(h.services.every(node=>node.textContent==='Grading'));assert(h.adServices.every(node=>node.textContent==='Grading'));
+ assert(h.adBodies.every(node=>node.textContent==='Grading in Wendell. Tell us about your project and request a quote.'));
+ assert(h.capacityNotes.every(node=>node.hidden&&node.textContent===''));
+ h.message({service:'',area:'',job_value:''});
+ assert(h.services.every(node=>node.textContent==='Excavation projects'));
+ assert(h.areas.every(node=>node.textContent==='Service area to confirm'));
+ assert(h.adBodies.every(node=>!(/Wendell|Raleigh|larger/i.test(node.textContent))));
+ assert(outcome().every(text=>/confirm/i.test(text)));
+ pass('owner growth phrasing becomes natural service copy and cleared worksheet fields remove stale copy');
 
  h.message({service:'  <img src=x onerror=alert(1)> \n grading  ',area:'A'.repeat(300),inquiry:'<b>Actual project scope</b>'});
- assert(h.services.every(node=>node.textContent==='<img src=x onerror=alert(1)> grading'));
+ assert(h.services.every(node=>node.textContent==='Grading'));
  assert(h.areas.every(node=>node.textContent==='A'.repeat(200)));
- assert(h.inquiries.every(node=>node.textContent==='<b>Actual project scope</b>'));
- pass('supplied text is normalized, bounded and rendered as literal text');
+ assert(h.inquiries.every(node=>node.textContent==='Actual project scope'));
+ pass('supplied markup is stripped, bounded and rendered only through safe text properties');
 
  const cold=harness({initialText:'{ malformed JSON',opener:false});
  assert.equal(cold.services[0].textContent,'Driveway grading');
  assert.equal(cold.jobValues[0].textContent,'$15,000 USD');
  assert.equal(cold.twoJobRevenue[0].textContent,'$30,000 USD');
+ assert.equal(cold.threeJobRevenue[0].textContent,'$45,000 USD');
+ assert.equal(cold.multiples.threeHigh[0].textContent,'30×');
  const foreign=harness({initialContext:{leadId:1932,service:'Other company work',job_value:'99999'},opener:false});
  assert.equal(foreign.services[0].textContent,'Driveway grading');
  assert.equal(foreign.twoJobRevenue[0].textContent,'$30,000 USD');
+ assert.equal(foreign.threeJobRevenue[0].textContent,'$45,000 USD');
+ assert.equal(foreign.multiples.twoLow[0].textContent,'33.3×');
  const known=harness({initialContext:{leadId:1931,trade:'Concrete',service:'Concrete patios',area:'cary, wendel',knownAreas:['Cary','Wendell'],job_value:'15000',capacity:'one'}});
  assert(known.areas.every(node=>node.textContent==='Cary, Wendell'));
  assert(known.headlines.every(node=>node.textContent==='Have a project in mind?'));

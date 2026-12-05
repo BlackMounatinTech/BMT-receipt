@@ -18,7 +18,14 @@
   const plan=window.BMTCampaign?.prepare?.({...context,knownAreas});if(!plan)return;
   text('[data-campaign-headline]',plan.headline);text('[data-campaign-ad-body]',plan.adBody);
   text('[data-prospect-service]',plan.service);text('[data-campaign-services]',plan.adServices);text('[data-prospect-area]',plan.area||'Service area to confirm');text('[data-prospect-inquiry]',plan.inquiry);
-  text('[data-job-value]',plan.jobValueLabel);text('[data-two-job-revenue]',plan.twoJobLabel);text('[data-revenue-explanation]',plan.revenueExplanation);
+  text('[data-job-value]',plan.jobValueLabel);text('[data-two-job-revenue]',plan.twoJobLabel);text('[data-three-job-revenue]',plan.threeJobLabel||'Confirm job value to calculate');text('[data-revenue-explanation]',plan.revenueExplanation);
+  for(const [wins,prefix] of [[2,'two'],[3,'three']]){
+   const scenario=plan.closeScenarios?.find(row=>row.wins===wins);
+   for(const [budget,suffix] of [[900,'low'],[1500,'high']]){
+    const multiple=scenario?.adSpendMultiples?.find(row=>row.adBudget===budget);
+    text(`[data-${prefix}-spend-${suffix}-multiple]`,multiple?.label||'Confirm job value');
+   }
+  }
   for(const target of document.querySelectorAll('[data-capacity-note]')){target.textContent=plan.capacityNote;target.hidden=!plan.capacityNote;}
  }
  if(hasInitialContext)renderCampaign();
