@@ -39,7 +39,11 @@ class AppointmentTests(unittest.TestCase):
     def test_confirmation_reminder_and_reschedule(self):
         r=self.row();version=r['booking_version']
         message=appointments.preview(r)
-        self.assertIn('9:30 AM',message['body']);self.assertIn('30 minutes',message['body']);self.assertIn('https://example.zoom.us/j/123',message['body'])
+        self.assertIn('9:30 AM',message['body']);self.assertIn('Eastern time',message['body']);self.assertIn('https://example.zoom.us/j/123',message['body'])
+        self.assertEqual(message['subject'],'Your Zoom call with Black Mountain Technologies')
+        self.assertIn('In the meeting, we’re gonna go over how we can generate more qualified leads for your company using targeted advertising.',message['body'])
+        self.assertIn('With our contracting company alone, we’ve generated nearly a million dollars in quoted jobs in just the last year using solely targeted advertising.',message['body'])
+        self.assertNotIn('Please reply',message['body'])
         appointments.send(self.n,version,sender=self.sender)
         with self.assertRaises(ValueError):appointments.send(self.n,version,sender=self.sender)
         appointments.run_reminders(sender=self.sender,now=datetime(2030,1,1,14,30,tzinfo=timezone.utc))
