@@ -30,14 +30,15 @@ function type(input, value) { if(input.ownerDocument)input.ownerDocument.activeE
 function check(input, value) { if(input.ownerDocument)input.ownerDocument.activeElement=input;input.checked = value; input.onchange(); }
 const facts = {ideal_jobs:'Septic installations and house pads', goals:'Add a second crew', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Bowie', current_leads:'Referrals', ad_history:'Boosted posts', lead_quality:'Right location and project', follow_up:'Owner calls back', decision:'Owner only', fit:'Value discussed'};
 
-function harness(initial = {}, {omitObjectionHosts=false} = {}) {
+function harness(initial = {}, {omitObjectionHosts=false,omitEndHosts=false} = {}) {
  const roots = {}, controls = {}, document = {activeElement:null,createElement: tag => {const node=new Element(tag);node.ownerDocument=document;return node;}, querySelector: selector => roots[selector] || controls[selector] || null};
  for (const id of ['sales-close-tools','sales-standard-discovery','sales-standard-followup']) {
   controls['#' + id] = new Element('details'); controls['#' + id].open = id!=='sales-close-tools';
  }
- for (const stage of engine.STAGES.filter(stage=>!omitObjectionHosts||stage!=='objections')) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
- for (const stage of engine.STAGES.filter(stage => stage !== 'opening'&&(!omitObjectionHosts||stage!=='objections'))) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
- if(!omitObjectionHosts)roots['#sales-open-concerns'] = new Element();
+ const included=stage=>!(omitEndHosts&&['objections','close'].includes(stage))&&(!omitObjectionHosts||stage!=='objections');
+ for (const stage of engine.STAGES.filter(included)) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
+ for (const stage of engine.STAGES.filter(stage => stage !== 'opening'&&included(stage))) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
+ if(!omitObjectionHosts&&!omitEndHosts)roots['#sales-open-concerns'] = new Element();
  const state = {data:{leadId:1, company:'Example Excavation', status:'Call booked', customer:null, booking:{id:7}, outcomes:[], answers:{}, coaching:{}, ...plain(initial)}, changes:[], answers:[], externalCalls:0};
  const forbidden = () => { state.externalCalls++; throw Error('No API or provider action is permitted in the coach UI.'); };
  const context = {window:{BMTSalesCoach:engine, document, fetch:forbidden, api:forbidden}, fetch:forbidden, api:forbidden};
@@ -483,6 +484,22 @@ test('an absent Section 5 panel still allows a saved concern to render in the cl
  h.state.data=null;h.ui.load();h.ui.refreshAll();h.ui.markChanged();
  for(const root of Object.values(h.roots)){assert.equal(root.hidden,true);assert.equal(root.children.length,0);}
  assert.equal(h.state.externalCalls,0);
+});
+
+test('both end-section coaching panels may be absent without losing saved responses or discovery edits',()=>{
+ const coaching={objections:{notes:'Prior objection',responses:{q_fit_old:{prompt:'Earlier question',answer:'Earlier reply'}}},close:{position:'considering',responses:{q_next_step_old:{prompt:'Earlier close',answer:'Send details to review'}}}};
+ const h=harness({answers:{...facts,ideal_jobs:''},coaching},{omitEndHosts:true});
+ for(const stage of ['objections','close']){assert.equal(h.guide(stage),undefined);assert.equal(h.checkin(stage),undefined);}
+ assert.equal(h.queue,undefined);assert.equal(h.state.changes.length,0);
+ type(activeAnswers(h.guide('questions'))[0],'Patios and retaining walls');
+ h.ui.refreshFrom('objections');h.ui.refreshFrom('close');h.ui.refreshAll();h.ui.markChanged();h.ui.load();
+ assert.equal(h.state.data.answers.ideal_jobs,'Patios and retaining walls');
+ const savable=plain({answers:h.state.data.answers,coaching:h.state.data.coaching});
+ assert.deepEqual(savable.coaching.objections,coaching.objections);assert.deepEqual(savable.coaching.close,coaching.close);
+ assert(!Object.values(h.roots).some(root=>all(root).some(node=>node.dataset.coachNumbers)));
+ assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.equal(h.state.externalCalls,0);
+ h.state.data=null;h.ui.load();h.ui.refreshAll();h.ui.markChanged();
+ for(const root of Object.values(h.roots)){assert.equal(root.hidden,true);assert.equal(root.children.length,0);}
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');
