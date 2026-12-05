@@ -38,7 +38,15 @@
  const values=()=>Object.fromEntries(keys.map(k=>[k,form.elements.namedItem(k).value.trim()]));
  function collect(){for(const input of document.querySelectorAll('[data-sales-answer]'))answerData[input.dataset.salesAnswer]=input.value;answerData.trade=$('#sales-trade').value;return {...answerData};}
  function paragraph(text){const p=document.createElement('p');p.textContent=text;opening.append(p);}
+ function renderCloseValue(context=run?.presentationPrepared?.context){
+  const target=$('#sales-close-value-script');if(!target)return;
+  const fallback='“At the job values you described, what would two extra jobs bring in? After doing the work and covering the $4,500 marketing cost, would that be a good return for your company?”';
+  const plan=context&&window.BMTCampaign?.prepare?.(context);
+  const scenario=plan?.closeScenarios?.find(row=>row.wins===2),launch=scenario?.totalMarketingMultiples?.find(row=>row.adBudget===1500);
+  target.textContent=plan?.hasJobValue&&launch?`“If the $4,500 USD total marketing cost brought in two jobs at ${plan.jobValueLabel} each, that would be ${scenario.revenueLabel} in job value—${launch.label} the marketing cost, before doing the work. After your project costs, would that be a good return for your company?”`:fallback;
+ }
  function draw(){
+  renderCloseValue();
   opening.replaceChildren();if(!record){paragraph('Choose a booked prospect above to load their opening.');return;}
   const name=(record.contact||'').trim().split(/\s+/)[0]||'there';
   paragraph(`“Hey ${name}, how’s it going?`);
@@ -77,7 +85,7 @@
   if(!record||!run){error('Choose a prospect before refreshing the meeting.');meetingRefreshUI();return false;}
   remember();
   if(coachUI?.refreshAll)coachUI.refreshAll();else coachUI?.refreshFrom?.('opening');
-  const context=displayContext();run.presentationPrepared={source:JSON.stringify(context),context:clone(context)};
+  const context=displayContext();run.presentationPrepared={source:JSON.stringify(context),context:clone(context)};renderCloseValue(context);
   // Only refresh the presentation belonging to this prospect. A company
   // switch must never send another company's details into the old window.
   if(presentationWindow&&!presentationWindow.closed&&String(presentationContext?.leadId)===String(record.lead_id)){

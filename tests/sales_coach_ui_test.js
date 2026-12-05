@@ -30,14 +30,14 @@ function type(input, value) { if(input.ownerDocument)input.ownerDocument.activeE
 function check(input, value) { if(input.ownerDocument)input.ownerDocument.activeElement=input;input.checked = value; input.onchange(); }
 const facts = {ideal_jobs:'Septic installations and house pads', goals:'Add a second crew', capacity:'Two extra jobs each month', project_value:'$15,000–$30,000', service_area:'Bowie', current_leads:'Referrals', ad_history:'Boosted posts', lead_quality:'Right location and project', follow_up:'Owner calls back', decision:'Owner only', fit:'Value discussed'};
 
-function harness(initial = {}) {
+function harness(initial = {}, {omitObjectionHosts=false} = {}) {
  const roots = {}, controls = {}, document = {activeElement:null,createElement: tag => {const node=new Element(tag);node.ownerDocument=document;return node;}, querySelector: selector => roots[selector] || controls[selector] || null};
  for (const id of ['sales-close-tools','sales-standard-discovery','sales-standard-followup']) {
   controls['#' + id] = new Element('details'); controls['#' + id].open = id!=='sales-close-tools';
  }
- for (const stage of engine.STAGES) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
- for (const stage of engine.STAGES.filter(stage => stage !== 'opening')) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
- roots['#sales-open-concerns'] = new Element();
+ for (const stage of engine.STAGES.filter(stage=>!omitObjectionHosts||stage!=='objections')) roots['[data-sales-checkin="' + stage + '"]'] = new Element();
+ for (const stage of engine.STAGES.filter(stage => stage !== 'opening'&&(!omitObjectionHosts||stage!=='objections'))) roots['[data-sales-guidance="' + stage + '"]'] = new Element();
+ if(!omitObjectionHosts)roots['#sales-open-concerns'] = new Element();
  const state = {data:{leadId:1, company:'Example Excavation', status:'Call booked', customer:null, booking:{id:7}, outcomes:[], answers:{}, coaching:{}, ...plain(initial)}, changes:[], answers:[], externalCalls:0};
  const forbidden = () => { state.externalCalls++; throw Error('No API or provider action is permitted in the coach UI.'); };
  const context = {window:{BMTSalesCoach:engine, document, fetch:forbidden, api:forbidden}, fetch:forbidden, api:forbidden};
@@ -455,6 +455,34 @@ test('the numbers shortcut respects declines and a detached button cannot alter 
  const h=harness(),old=find(h.guide('objections'),node=>node.dataset.coachNumbers);
  h.state.data={leadId:2,answers:{},coaching:{}};h.ui.load();const changes=h.state.changes.length;old.onclick();
  assert.equal(h.state.changes.length,changes);assert.deepEqual(plain(h.state.data.coaching),{});assert.equal(h.state.externalCalls,0);
+});
+
+test('removing the Section 5 coaching hosts preserves discovery, close answers and saved coaching data',()=>{
+ const objections={concerns:['trust'],resolved:['trust'],notes:'Earlier discussion preserved',responses:{q_trust_legacy:{prompt:'Earlier question',answer:'Earlier answer'}}};
+ const h=harness({answers:{...facts,ideal_jobs:''},coaching:{objections}}, {omitObjectionHosts:true});
+ assert.equal(h.guide('objections'),undefined);assert.equal(h.checkin('objections'),undefined);assert.equal(h.queue,undefined);
+ assert(h.checkin('opening'));assert.equal(h.state.changes.length,0);
+ const discovery=activeAnswers(h.guide('questions'))[0];assert.match(prompt(discovery),/What types of projects/);
+ type(discovery,'Concrete patios');h.ui.refreshAll();
+ assert.equal(h.state.data.answers.ideal_jobs,'Concrete patios');assert.deepEqual(plain(h.state.data.coaching.objections),objections);
+ const close=activeAnswers(h.guide('close'))[0];assert.equal(prompt(close),engine.FINAL_FIT);
+ type(close,'Send the agreement so I can review it');h.ui.refreshFrom('objections');h.ui.load();
+ const savable=plain({answers:h.state.data.answers,coaching:h.state.data.coaching});
+ assert.equal(savable.answers.next_step,'Send the agreement so I can review it');assert.deepEqual(savable.coaching.objections,objections);
+ assert.equal(activeAnswers(h.guide('close')).length,0);
+ assert(!Object.values(h.roots).some(root=>all(root).some(node=>node.dataset.coachNumbers)));
+ assert.equal(h.controls['#sales-close-tools'].open,false);assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.equal(h.state.externalCalls,0);
+});
+
+test('an absent Section 5 panel still allows a saved concern to render in the close and reset safely',()=>{
+ const h=harness({answers:facts,coaching:{objections:{concerns:['budget'],notes:'Preserve the earlier cost concern'}}},{omitObjectionHosts:true});
+ const margin=activeAnswers(h.guide('close'))[0];assert.match(prompt(margin),/after the costs/);
+ type(margin,'About $4,000 after project costs');h.ui.refreshFrom('objections');
+ assert.match(prompt(activeAnswers(h.guide('close'))[0]),/\$4,000/);
+ assert.equal(h.state.data.coaching.objections.notes,'Preserve the earlier cost concern');
+ h.state.data=null;h.ui.load();h.ui.refreshAll();h.ui.markChanged();
+ for(const root of Object.values(h.roots)){assert.equal(root.hidden,true);assert.equal(root.children.length,0);}
+ assert.equal(h.state.externalCalls,0);
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');

@@ -23,7 +23,7 @@ function harness({opener = true, fullscreen = true, initialContext, initialText,
  const adServices = [new Element('Driveway grading')];
  const headlines = [new Element('Have a project in mind?')], adBodies = [new Element('Driveway grading in Raleigh. Tell us about your project and request a quote.')];
  const inquiries = [new Element('Project, location, budget and contact details.')], jobValues = [new Element('$15,000 USD')], twoJobRevenue = [new Element('$30,000 USD')], threeJobRevenue = [new Element('$45,000 USD')], explanations = [new Element('Potential gross revenue before costs.')], capacityNotes = [new Element('')];
- const multiples = {twoLow:[new Element('33.3×')],twoHigh:[new Element('20×')],threeLow:[new Element('50×')],threeHigh:[new Element('30×')]};
+ const multiples = {twoLow:[new Element('7.7×')],twoHigh:[new Element('6.7×')],threeLow:[new Element('11.5×')],threeHigh:[new Element('10×')]};
  const hero = new Element(), placeholder = new Element();hero.src='/api/leads/1931/presentation-photos/'+'a'.repeat(32);hero.hidden=false;placeholder.hidden=true;
  const nodes = {'[data-prospect-photo]':hero,'[data-prospect-photo-placeholder]':placeholder,'#photo-dialog':dialog,'#photo-full':full,'#photo-caption':caption,'#photo-close':close,'#present-toggle':toggle,
   '#campaign-context':new Element(initialText === undefined ? JSON.stringify(initial) : initialText)};
@@ -95,9 +95,9 @@ function harness({opener = true, fullscreen = true, initialContext, initialText,
  assert(h.jobValues.every(node=>/\$15,000/.test(node.textContent)));
  assert(h.twoJobRevenue.every(node=>/\$30,000/.test(node.textContent)));
  assert(h.threeJobRevenue.every(node=>node.textContent==='$45,000 USD'));
- assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'33.3×',twoHigh:'20×',threeLow:'50×',threeHigh:'30×'});
+ assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'7.7×',twoHigh:'6.7×',threeLow:'11.5×',threeHigh:'10×'});
  assert(h.explanations.every(node=>/two/i.test(node.textContent)&&/three/i.test(node.textContent)&&/six/i.test(node.textContent)&&/before costs/i.test(node.textContent)&&/\$3,000 USD management fee/.test(node.textContent)&&/not a prediction/.test(node.textContent)));
- pass('two and three closes show gross revenue and separate multiples for $900 and $1,500 spend');
+ pass('two and three closes divide gross revenue by $3,900/$4,500 total marketing cost including the full management fee');
  h.message({service:'Stamped patios',area:'cary',job_value:'12-25k\n3k'});
  assert(h.headlines.every(node=>node.textContent==='Have a project in mind?'));
  assert(h.adServices.every(node=>node.textContent==='Stamped patios'));
@@ -105,9 +105,14 @@ function harness({opener = true, fullscreen = true, initialContext, initialText,
  assert(h.jobValues.every(node=>/\$12,000/.test(node.textContent)&&/\$25,000/.test(node.textContent)));
  assert(h.twoJobRevenue.every(node=>/\$24,000/.test(node.textContent)&&/\$50,000/.test(node.textContent)));
  assert(h.threeJobRevenue.every(node=>node.textContent==='$36,000–$75,000 USD'));
- assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'26.7×–55.6×',twoHigh:'16×–33.3×',threeLow:'40×–83.3×',threeHigh:'24×–50×'});
+ assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'6.2×–12.8×',twoHigh:'5.3×–11.1×',threeLow:'9.2×–19.2×',threeHigh:'8×–16.7×'});
  assert(h.twoJobRevenue.every(node=>!(/\$6,000|\$30,000|\$3,000/.test(node.textContent))));
  pass('typical job ranges update both close scenarios and every spend multiple without averaging a separate minimum');
+ h.message({job_value:'8-20k\n3k'});
+ assert.equal(h.twoJobRevenue[0].textContent,'$16,000–$40,000 USD');
+ assert.equal(h.threeJobRevenue[0].textContent,'$24,000–$60,000 USD');
+ assert.deepEqual(Object.fromEntries(Object.entries(h.multiples).map(([key,nodes])=>[key,nodes[0].textContent])),{twoLow:'4.1×–10.3×',twoHigh:'3.6×–8.9×',threeLow:'6.2×–15.4×',threeHigh:'5.3×–13.3×'});
+ pass('an $8,000–$20,000 range uses total marketing costs for both closing scenarios');
 
  const beforeBlank={service:h.services[0].textContent,area:h.areas[0].textContent,headline:h.headlines[0].textContent,outcome:outcome()};
  h.message({service:{unsafe:'value'},area:{unsafe:'value'},job_value:null,capacity:[],inquiry:37});
@@ -146,12 +151,12 @@ function harness({opener = true, fullscreen = true, initialContext, initialText,
  assert.equal(cold.jobValues[0].textContent,'$15,000 USD');
  assert.equal(cold.twoJobRevenue[0].textContent,'$30,000 USD');
  assert.equal(cold.threeJobRevenue[0].textContent,'$45,000 USD');
- assert.equal(cold.multiples.threeHigh[0].textContent,'30×');
+ assert.equal(cold.multiples.threeHigh[0].textContent,'10×');
  const foreign=harness({initialContext:{leadId:1932,service:'Other company work',job_value:'99999'},opener:false});
  assert.equal(foreign.services[0].textContent,'Driveway grading');
  assert.equal(foreign.twoJobRevenue[0].textContent,'$30,000 USD');
  assert.equal(foreign.threeJobRevenue[0].textContent,'$45,000 USD');
- assert.equal(foreign.multiples.twoLow[0].textContent,'33.3×');
+ assert.equal(foreign.multiples.twoLow[0].textContent,'7.7×');
  const known=harness({initialContext:{leadId:1931,trade:'Concrete',service:'Concrete patios',area:'cary, wendel',knownAreas:['Cary','Wendell'],job_value:'15000',capacity:'one'}});
  assert(known.areas.every(node=>node.textContent==='Cary, Wendell'));
  assert(known.headlines.every(node=>node.textContent==='Have a project in mind?'));

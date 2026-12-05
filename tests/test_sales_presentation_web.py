@@ -223,7 +223,7 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertIn('through November 5', text)
         self.assertIn('Quote value, not collected revenue.', text)
 
-    def test_campaign_has_separate_close_cards_with_each_ad_spend_comparison(self):
+    def test_campaign_has_separate_close_cards_with_each_total_marketing_cost_comparison(self):
         page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
         self.assertEqual(len(page.scenarios), 2)
         for card, count, prefix in zip(page.scenarios, (2, 3), ('two', 'three')):
@@ -231,8 +231,8 @@ class SalesPresentationWebTests(unittest.TestCase):
                 text = ' '.join(card['text'])
                 self.assertIn(f'If you closed {count} of 6 qualified leads', text)
                 self.assertIn('Potential gross job revenue', text)
-                self.assertIn('With $900 ad spend', text)
-                self.assertIn('With $1,500 ad spend', text)
+                self.assertIn('On $3,900 total marketing cost', text)
+                self.assertIn('On $4,500 total marketing cost', text)
                 self.assertIn('First-period launch budget', text)
                 attrs = [attrs for _, attrs in card['elements']]
                 for marker in (f'data-{prefix}-job-revenue',
@@ -246,7 +246,10 @@ class SalesPresentationWebTests(unittest.TestCase):
                 self.assertNotRegex(text, r'\d+(?:\.\d+)?\s*×')
         text = page.visible_text
         self.assertIn('Your stated job value:', text)
-        self.assertIn('before project costs and the $3,000 USD management fee', text)
+        self.assertIn('total marketing cost', text)
+        self.assertIn('$3,000 USD management fee', text)
+        self.assertIn('before project costs', text)
+        self.assertNotIn('before project costs and the $3,000 USD management fee', text)
         self.assertIn('not a promised close rate or return', text)
         self.assertIn('Guaranteed launch plan: $1,500 USD funded Meta ad budget.', text)
         self.assertFalse(any('job-example' in attrs.get('class', '').split()

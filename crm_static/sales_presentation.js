@@ -37,7 +37,7 @@
   for(const [wins,prefix] of [[2,'two'],[3,'three']]){
    const scenario=plan.closeScenarios?.find(row=>row.wins===wins);
    for(const [budget,suffix] of [[900,'low'],[1500,'high']]){
-    const multiple=scenario?.adSpendMultiples?.find(row=>row.adBudget===budget);
+    const multiple=scenario?.totalMarketingMultiples?.find(row=>row.adBudget===budget);
     text(`[data-${prefix}-spend-${suffix}-multiple]`,multiple?.label||'Confirm job value');
    }
   }

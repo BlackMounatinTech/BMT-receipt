@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=clear-campaign-20261205">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=plain-objections-20261205">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -186,23 +186,26 @@ Black Mountain Technologies
   <details class="sales-photo-tools"><summary>Project photos for their ad</summary><div id="sales-presentation-editor" hidden></div></details>
   <div data-sales-checkin="presentation" hidden></div>
  </section>
- <section class="stats-section"><h2>5. Questions and concerns</h2>
-  <p>“I’m going to stop sharing my screen for a moment. Let’s talk through your questions.”</p>
-  <p class="booking-hint">Ask one question and listen. Clarify what is behind their question, then help them work through their own numbers and assumptions. Let them decide whether the economics work for their business.</p>
-  <div id="sales-open-concerns" class="sales-concerns" hidden></div>
-  <div data-sales-guidance="objections" hidden></div>
-  <details class="sales-objection-help"><summary>Follow-ups if they hesitate</summary>
-   <dl><div><dt>“It’s expensive.”</dt><dd>“What part concerns you most: the monthly outlay, the quality of the leads, or whether the extra work would leave enough after your costs?”</dd></div><div><dt>“I’m not sure.”</dt><dd>“What are you still unsure about?” Then: “What would you need to know to make a decision?”</dd></div><div><dt>“I need to think about it.”</dt><dd>“Of course. What part would you like to think through?”</dd></div><div><dt>“I need to speak with my partner.”</dt><dd>“What questions do you think they’ll have? Would it help to include them in the conversation?”</dd></div></dl>
-   <p class="booking-hint">Use their answer to choose the next question. Two or three closes and the revenue multiple are scenarios; check their project costs, capacity and confidence in closing the work.</p>
-  </details>
-  <details id="sales-standard-followup"><summary>Recorded follow-up answers · reference</summary><div id="sales-followup-questions"></div></details>
-  <div data-sales-checkin="objections" hidden></div>
+ <section class="stats-section" id="sales-objections"><h2>5. Objections</h2>
+  <p class="sales-spoken">“What do you think about this? What questions do you have about the meeting overall?”</p>
+  <div class="sales-objection-list">
+   <article><h3>“That’s a lot of money.”</h3><p><strong>Say:</strong> “The launch is $4,500 USD in total: $3,000 management and $1,500 paid to Meta. Let’s look at it using your numbers.”</p><p><strong>Ask:</strong> “What does one of those jobs normally leave you after the cost of doing the work?”</p><p><strong>Ask:</strong> “If you closed two extra jobs, what would be left after those project costs and the $4,500? Would that be worthwhile for you?”</p></article>
+   <article><h3>“I need some time to think about it.”</h3><p><strong>Say:</strong> “Of course.”</p><p><strong>Ask:</strong> “What is the main thing you want to think through?”</p><p><strong>Ask:</strong> “What would you need to know to make a decision?”</p></article>
+   <article><h3>“I’m not sure this will work for us.”</h3><p><strong>Say:</strong> “I understand. What are you still unsure about?”</p><p><strong>Ask:</strong> “Is it the advertising, the quality of the leads, or whether the numbers would work for your company?”</p><p><strong>Ask:</strong> “What would you need to see to feel confident about that?”</p></article>
+   <article><h3>“What if you don’t get the six leads?”</h3><p><strong>Say:</strong> “That’s why we put the guarantee in the agreement. We guarantee six qualified leads in each active, funded 30-day period. If we miss six, the management fee for that period is refunded or waived. The Meta ad spend isn’t refundable.”</p><p><strong>Ask:</strong> “What questions would you want the agreement to answer about that?”</p></article>
+   <article><h3>“What exactly counts as a qualified lead?”</h3><p><strong>Say:</strong> “A new customer in your service area, asking for a service you offer, with confirmed buying interest, a budget that fits the project, and timing that fits your availability. We confirm those requirements with you before launch.”</p><p><strong>Ask:</strong> “Which of those requirements would you want made clearer in the agreement?”</p></article>
+   <article><h3>“What if I don’t close any of them?”</h3><p><strong>Say:</strong> “We bring you the qualified enquiries. Your team follows up, quotes and closes the work. If we deliver the six qualified leads, the management fee is due even if none becomes a job.”</p><p><strong>Ask:</strong> “With customers who already fit those criteria, what would normally stop them from becoming a job?”</p><p><strong>Ask:</strong> “What would your team need in place to give those enquiries the best chance?”</p></article>
+   <article><h3>“I need to speak with my partner.”</h3><p><strong>Say:</strong> “Of course.”</p><p><strong>Ask:</strong> “What questions do you think they’ll have?”</p><p><strong>Ask:</strong> “Would a short conversation with both of you help?”</p></article>
+   <article><h3>“I can’t pay all of that upfront.”</h3><p><strong>Say:</strong> “We can put it in the contract as $1,500 USD management now, and the remaining $1,500 only after we deliver the six qualified leads for that period. The Meta budget is separate.”</p><p><strong>Ask:</strong> “What would that payment option change for you?”</p><p><strong>Ask:</strong> “Is there anything else you would need to work through?”</p></article>
+  </div>
+  <div id="sales-standard-followup" hidden><div id="sales-followup-questions"></div></div>
  </section>
- <section class="stats-section"><h2>6. Agree on next steps</h2>
-  <div class="sales-offer-summary"><p>“The management fee is <strong>$3,000 USD every 30 days</strong>. Meta ad spend is separate: <strong>$900–$1,500 USD per 30 days</strong>, with <strong>$1,500 funded for launch</strong>.”</p><p>“Our guarantee covers <strong>six qualified leads each active, funded 30-day period</strong>. If we miss six, the management fee for that period is refunded or waived. Meta ad spend is not refunded.”</p></div>
-  <details class="sales-objection-help"><summary>If payment timing is the remaining concern</summary><p>“We can put it in the agreement as $1,500 USD now and the remaining $1,500 USD only after we deliver the six qualified leads for that period. What questions would you want the agreement to answer?”</p><p class="booking-hint">Offer this after understanding their concern. It changes when the management fee is paid; it does not promise closed jobs or profit.</p></details>
-  <div data-sales-checkin="close" hidden></div>
-  <div data-sales-guidance="close" hidden></div>
+ <section class="stats-section" id="sales-close-script"><h2>6. The close</h2>
+  <p class="sales-spoken" id="sales-close-cost-script">“Management is $3,000 USD every 30 days. Meta ads are $900–$1,500 USD per 30 days, with $1,500 funded for launch. That makes the launch $4,500 USD in total.”</p>
+  <p class="sales-spoken" id="sales-close-value-script">“At the job values you described, what would two extra jobs bring in? After doing the work and covering the $4,500 marketing cost, would that be a good return for your company?”</p>
+  <p class="sales-spoken">“That’s why we put the six-qualified-lead guarantee in the agreement. If we don’t deliver six in that funded 30-day period, the management fee for that period is refunded or waived. I can’t refund money paid to Meta. Your team handles quoting and closing the jobs.”</p>
+  <p class="sales-spoken">“What are you still unsure about?”</p>
+  <p class="sales-spoken">“Would you like to get your campaign started?”</p>
   <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
   <details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
   <div id="sales-close-workspace" hidden>
@@ -522,15 +525,15 @@ Black Mountain Technologies
 <script src="/crm-assets/research.js?v=reliability-1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
-<script src="/crm-assets/campaign_plan.js?v=prospect-close-20261205"></script>
+<script src="/crm-assets/campaign_plan.js?v=plain-objections-20261205"></script>
 <script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/calling.js?v=employees-20261203"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>
-<script src="/crm-assets/sales_coach_ui.js?v=prospect-close-20261205"></script>
-<script src="/crm-assets/sales_call.js?v=clear-campaign-20261205"></script>
+<script src="/crm-assets/sales_coach_ui.js?v=plain-objections-20261205"></script>
+<script src="/crm-assets/sales_call.js?v=plain-objections-20261205"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=issuer-client-receipt-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
