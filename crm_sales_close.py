@@ -194,7 +194,13 @@ def preview(lid,kind,*,include_documents=False):
  name=current['contact'] or 'there';docs=[]
  if kind=='payment':
   subject=('TEST — ' if current['is_test'] else '')+'Your Black Mountain Technologies payment link'
-  body=f'Hey {name},\n\nHere is the payment link for your $3,000 USD advertising package'+(' — 50% deposit' if amount==1500 else '')+f':\n{PAYMENT_LINKS[plan]}\n\nAmount due now: ${amount:,} USD.\nAd spend is paid separately to Meta.\n\nYou can complete this while we are on the call. Let me know if you have any trouble.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
+  from crm_sales_contract import uses_monthly_offer
+  new_offer=any(doc['kind']=='Contract' and doc.get('default') for doc in current['documents']) and uses_monthly_offer(DEFAULT_CONTRACT.read_bytes())
+  description='management fee of $3,000 USD per 30 days' if new_offer else '$3,000 USD advertising package'
+  terms=('\nThe remaining $1,500 USD management balance is due only after six qualified leads are delivered for this period.' if new_offer and amount==1500 else '')
+  if new_offer:terms+='\nMeta ad spend is separate: $1,500 USD for launch, then the agreed $900–$1,500 USD per 30 days. Six qualified leads are guaranteed each active, funded 30-day period; if we miss six, the management fee for that period is refunded or waived. Meta ad spend is not refundable. Your team quotes and closes the work. Please review the qualification criteria and full terms in the agreement.'
+  else:terms+='\nAd spend is paid separately to Meta. The agreed contract governs your payment and guarantee terms.'
+  body=f'Hey {name},\n\nHere is the payment link for your {description}'+(' — 50% deposit' if amount==1500 else '')+f':\n{PAYMENT_LINKS[plan]}\n\nAmount due now: ${amount:,} USD.{terms}\n\nYou can complete this while we are on the call. Let me know if you have any trouble.\n\nMichael\nBlack Mountain Technologies\nhttps://blackmountaintech.ca'
  else:
   if not d.get('payment_confirmed'):raise ValueError('Confirm the payment in Stripe first.')
   meeting=current['meeting']

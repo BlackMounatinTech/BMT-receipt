@@ -36,7 +36,10 @@ def web_presentation(lead_id=None):
  r=eligible(lead_id) if lead_id is not None else {}
  data=read(lead_id) if lead_id is not None else {}
  company=r.get('practice_company') or r.get('company') or 'Your company'
- photos=[p for p in data.get('photos',[]) if p.get('creative_ready')]
+ # A prospect's concept can only use that prospect's stored image endpoint.
+ # BMDW evidence images belong in the earlier proof sections, never here.
+ photo_path=rf'/api/leads/{lead_id}/presentation-photos/[a-f0-9]{{32}}'
+ photos=[p for p in data.get('photos',[]) if p.get('creative_ready') and re.fullmatch(photo_path,str(p.get('url','')))]
  selected=photos[0] if photos else None
  facts=r.get('data',{})
  service=(selected or {}).get('service') or (str(facts.get('services','')).split(',')[0]) or 'Your next project'

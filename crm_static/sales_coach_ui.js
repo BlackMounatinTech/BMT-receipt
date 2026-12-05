@@ -93,8 +93,18 @@
   function renderGuide(stage){
    const host=guides[stage],data=read();if(!host)return;host.replaceChildren();host.hidden=!data;if(!data)return;
    host.className='sales-guidance';responseInputs[stage]={};const saved=section(data,stage),result=engine.suggest({...data,stage}),header=el('div',undefined,'sales-guidance-heading');
-   if(data.discoveryInWorksheet&&!result.questions.length&&!Object.values(saved.responses).some(value=>value.answer?.trim())){host.hidden=true;delete notices[stage];return;}
+   const position=section(data,'close').position;
+   const reviewNumbers=stage==='objections'&&!['no','not_now'].includes(position)&&!engine.openConcerns(data.coaching).some(c=>c.kind==='budget');
+   if(data.discoveryInWorksheet&&!reviewNumbers&&!result.questions.length&&!Object.values(saved.responses).some(value=>value.answer?.trim())){host.hidden=true;delete notices[stage];return;}
    header.append(el('h3',stage==='presentation'?'Anything to clarify':stage==='close'?'Next step':stage==='objections'?'Talk it through':'Suggested follow-up questions'));host.append(header);
+   if(reviewNumbers){
+    const numbers=button('Work through the numbers',()=>{
+     const current=read();if(!current||current.leadId!==data.leadId||['no','not_now'].includes(section(current,'close').position))return;
+     if(engine.openConcerns(current.coaching).some(c=>c.kind==='budget'))return;
+     const s=section(current,stage);update(stage,{concerns:[...s.concerns.filter(k=>k!=='budget'),'budget'],resolved:s.resolved.filter(k=>k!=='budget')});
+     refreshFrom(stage);
+    });numbers.className='text-button';numbers.dataset.coachNumbers=stage;header.append(numbers);
+   }
    host.append(el('p',result.focus,'sales-coach-focus'));
    const notice=el('p','Updated from the answers and check-ins recorded so far.','sales-coach-hint');notice.setAttribute('role','status');notices[stage]=notice;host.append(notice);
    const visible=new Set();
@@ -108,6 +118,7 @@
    for(const q of result.questions){
     const key=responseKey(q,saved.responses);visible.add(key);
     const row=answerBox(stage,key,q.prompt,saved.responses[key]?.answer,value=>write(key,q.prompt,value,q.answerKey));
+    if(q.key.startsWith('budget_'))row.querySelector('textarea').placeholder='Their own estimate or uncertainty; leave unknown amounts unknown.';
     row.append(el('small',q.why,'sales-coach-why'));host.append(row);
    }
    limitResponses(stage,saved.responses);

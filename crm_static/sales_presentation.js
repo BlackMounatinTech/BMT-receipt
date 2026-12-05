@@ -14,6 +14,21 @@
  try{const initial=JSON.parse(document.querySelector('#campaign-context')?.textContent||'null');if(initial&&typeof initial==='object'&&!Array.isArray(initial)&&String(initial.leadId??'')===document.body.dataset.leadId){context={...context,...initial};hasInitialContext=true;}}catch(_){}
  const knownAreas=context.knownAreas;
  const text=(selector,value)=>{for(const target of document.querySelectorAll(selector))target.textContent=value;};
+ let photoTicket=0;
+ async function refreshProspectPhoto(){
+  const leadId=document.body.dataset.leadId,image=document.querySelector('[data-prospect-photo]'),placeholder=document.querySelector('[data-prospect-photo-placeholder]');
+  if(!/^\d+$/.test(leadId)||!image||!placeholder||typeof window.fetch!=='function')return;
+  const ticket=++photoTicket;
+  try{
+   const response=await window.fetch(`/api/leads/${leadId}/presentation-data`,{cache:'no-store'});
+   if(!response.ok)return;
+   const data=await response.json();if(ticket!==photoTicket||!Array.isArray(data.photos))return;
+   const ownPath=new RegExp(`^/api/leads/${leadId}/presentation-photos/[a-f0-9]{32}$`);
+   const photo=data.photos.find(photo=>photo?.creative_ready===true&&typeof photo.url==='string'&&ownPath.test(photo.url));
+   if(photo){image.src=photo.url;image.alt=typeof photo.caption==='string'?photo.caption.slice(0,180):'Project photo';image.hidden=false;placeholder.hidden=true;}
+   else{image.hidden=true;image.removeAttribute('src');image.alt='';placeholder.hidden=false;}
+  }catch(_){/* A failed read leaves this prospect's current photo intact. */}
+ }
  function renderCampaign(){
   const plan=window.BMTCampaign?.prepare?.({...context,knownAreas});if(!plan)return;
   text('[data-campaign-headline]',plan.headline);text('[data-campaign-ad-body]',plan.adBody);
@@ -34,7 +49,7 @@
   if(String(event.data.leadId)!==document.body.dataset.leadId)return;
   const next={...context};
   for(const key of ['company','trade','service','area','job_value','capacity','inquiry'])if(typeof event.data[key]==='string')next[key]=event.data[key].slice(0,key==='job_value'?500:300);
-  context=next;renderCampaign();
+  context=next;renderCampaign();refreshProspectPhoto();
  });
  if(window.opener)window.opener.postMessage({type:'bmt-presentation-ready'},location.origin);
 })();

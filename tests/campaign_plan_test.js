@@ -42,7 +42,7 @@ assert.equal(exact.twoJobLabel,'$30,000 USD');assert.equal(exact.illustrativeWin
 assert.equal(exact.illustrativeCloseRate,2/6);assert(!('coaching' in exact));assert(!JSON.stringify(exact).includes('PRIVATE'));
 assert.equal(exact.monthlySpendLow,exact.dailySpendLow*exact.monthDays);assert.equal(exact.monthlySpendHigh,exact.dailySpendHigh*exact.monthDays);
 assert(exact.revenueExplanation.includes('potential gross revenue before costs'));
-assert(exact.guaranteeLabel.includes('first 30 days'));assert(exact.guaranteeTerms.includes('funded $1,500 USD'));assert(exact.guaranteeTerms.includes('Ad spend is not refunded'));
+assert(exact.guaranteeLabel.includes('each funded, active 30-day period'));assert(exact.guaranteeTerms.includes('funded $1,500 USD'));assert(exact.guaranteeTerms.includes('Ad spend is not refunded'));
 console.log('PASS: two closes produce $30,000 at a $15,000 job value, independently of the six-lead guarantee');
 const range=prepare({service:'Patios, driveways',area:'sacramento',job_value:'12-25k\n3k',capacity:'one job per month'});
 assert.equal(range.headline,'Have a project in mind?');
@@ -122,6 +122,23 @@ assert(scenarios.capacityNote.includes('illustrations'));
 assert.equal(scenarios.guaranteeAdBudget,1500);assert(scenarios.guaranteeTerms.includes('funded $1,500 USD Meta ad budget'));
 assert(scenarios.guaranteeTerms.includes('management fees paid for that period are refunded'));
 console.log('PASS: separate two/three-close scenarios use exact $900/$1,500 ad-spend denominators before all costs');
+
+const recurring=prepare();
+assert.equal(recurring.guaranteeDays,30);assert.equal(recurring.guaranteeRepeats,true);assert.equal(recurring.qualifiedLeads,6);
+assert.equal(recurring.guaranteeAdBudget,1500);assert.equal(recurring.guaranteeLaunchAdBudget,1500);
+assert.equal(recurring.guaranteeRenewalAdBudgetLow,recurring.monthlySpendLow);assert.equal(recurring.guaranteeRenewalAdBudgetHigh,recurring.monthlySpendHigh);
+assert.equal(recurring.managementFee,3000);assert.equal(recurring.managementPeriodDays,30);
+assert.deepEqual(recurring.managementSplitOption,{optional:true,upfront:1500,balance:1500,balanceAfterQualifiedLeads:6});
+assert.equal(recurring.managementSplitOption.upfront+recurring.managementSplitOption.balance,recurring.managementFee);
+assert(recurring.guaranteeTerms.includes('Subsequent periods require the agreed $900–$1,500 USD Meta ad budget per 30 days to be funded'));
+assert(recurring.guaranteeTerms.includes('any unpaid balance for that period is waived'));
+assert.equal(recurring.guaranteeRefundPaidFees,true);assert.equal(recurring.guaranteeWaiveUnpaidBalance,true);assert.equal(recurring.guaranteeRefundAdSpend,false);
+assert.deepEqual(recurring.qualifiedLeadCriteria.map(row=>row.key),['area','service','intent','budget','timing']);
+assert(recurring.qualifiedLeadDefinition.includes('valid contact details'));assert(recurring.qualifiedLeadDefinition.includes('project budget and timing'));
+assert(recurring.closingResponsibility.includes('Your team follows up, quotes, and closes the jobs'));
+assert(recurring.closingResponsibility.includes('do not guarantee closed jobs, revenue, profit or returns'));
+assert(!/first (?:period|30 days) only|no lead guarantee applies to renewals/i.test(recurring.guaranteeTerms+' '+recurring.guaranteeLabel));
+console.log('PASS: every funded active period has a six-lead guarantee, scoped qualification and period-specific refund/waiver terms');
 
 for(const row of prepare({job_value:'minimum 3 grand'}).closeScenarios){
  assert.equal(row.revenueLow,null);assert.equal(row.revenueHigh,null);assert.equal(row.multipleLow,null);assert.equal(row.multipleHigh,null);

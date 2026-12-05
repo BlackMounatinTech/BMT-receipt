@@ -33,6 +33,13 @@ class CloseTests(unittest.TestCase):
  def pay(self):
   r=self.setup_close();return close.confirm_payment(self.id,{'revision':r['revision'],'payment_received':True})
  def upload(self,kind):return close.upload(self.id,kind,FileStorage(stream=io.BytesIO(b'%PDF-1.4 '+kind.encode()),filename=kind+'.pdf'))
+ def test_payment_preview_matches_monthly_offer_and_preserves_stored_contract_terms(self):
+  self.setup_close();body=close.preview(self.id,'payment')['body']
+  for phrase in ('$3,000 USD per 30 days','remaining $1,500 USD management balance','only after six qualified leads','each active, funded 30-day period','refunded or waived','Meta ad spend is not refundable'):
+   self.assertIn(phrase,body)
+  self.upload('Contract');body=close.preview(self.id,'payment')['body']
+  self.assertIn('agreed contract governs',body);self.assertNotIn('each active, funded 30-day period',body)
+
  def test_full_close_workflow_preserves_sales_booking_and_sends_one_package(self):
   s=sales.read(self.id);sales.save(self.id,{'revision':s['revision'],'data':s['data'],'answers':{'trade':'Concrete','service_area':'Phoenix and Mesa','ideal_jobs':'Stamped patios','lead_quality':'Homeowners ready for an estimate'}})
   self.setup_close();sent=[]

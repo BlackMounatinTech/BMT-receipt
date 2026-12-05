@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('crm_static/sales_presentation.js', 'utf8');
 const campaignSource = fs.readFileSync('crm_static/campaign_plan.js', 'utf8');
-function harness({opener = true, fullscreen = true, initialContext, initialText} = {}) {
+function harness({opener = true, fullscreen = true, initialContext, initialText, fetcher} = {}) {
  const windowEvents = {}, documentEvents = {}, ready = [];
  class Element {
   constructor(text = '') { this.textContent = text; this.listeners = {}; this.dataset = {}; }
   addEventListener(name, handler) { this.listeners[name] = handler; }
+  removeAttribute(name) { delete this[name]; }
   set innerHTML(_) { throw Error('Presentation content must never use innerHTML'); }
  }
  const initial = initialContext || {leadId:1931,company:'Grading Co',trade:'Excavation',service:'Driveway grading',area:'Raleigh',knownAreas:['Raleigh','Wendell','Cary'],job_value:'15000',capacity:'2',inquiry:'Project, location, budget and contact details.'};
@@ -23,7 +24,8 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
  const headlines = [new Element('Have a project in mind?')], adBodies = [new Element('Driveway grading in Raleigh. Tell us about your project and request a quote.')];
  const inquiries = [new Element('Project, location, budget and contact details.')], jobValues = [new Element('$15,000 USD')], twoJobRevenue = [new Element('$30,000 USD')], threeJobRevenue = [new Element('$45,000 USD')], explanations = [new Element('Potential gross revenue before costs.')], capacityNotes = [new Element('')];
  const multiples = {twoLow:[new Element('33.3×')],twoHigh:[new Element('20×')],threeLow:[new Element('50×')],threeHigh:[new Element('30×')]};
- const nodes = {'#photo-dialog':dialog,'#photo-full':full,'#photo-caption':caption,'#photo-close':close,'#present-toggle':toggle,
+ const hero = new Element(), placeholder = new Element();hero.src='/api/leads/1931/presentation-photos/'+'a'.repeat(32);hero.hidden=false;placeholder.hidden=true;
+ const nodes = {'[data-prospect-photo]':hero,'[data-prospect-photo-placeholder]':placeholder,'#photo-dialog':dialog,'#photo-full':full,'#photo-caption':caption,'#photo-close':close,'#present-toggle':toggle,
   '#campaign-context':new Element(initialText === undefined ? JSON.stringify(initial) : initialText)};
  const groups = {'[data-photo]':[photo],'[data-prospect-service]':services,'[data-prospect-area]':areas,
   '[data-campaign-headline]':headlines,'[data-campaign-services]':adServices,'[data-campaign-ad-body]':adBodies,'[data-prospect-inquiry]':inquiries,
@@ -39,15 +41,32 @@ function harness({opener = true, fullscreen = true, initialContext, initialText}
   exitFullscreen:async()=>{document.fullscreenElement=null;documentEvents.fullscreenchange();}
  };
  if(fullscreen)document.documentElement.requestFullscreen=async()=>{document.fullscreenElement=document.documentElement;documentEvents.fullscreenchange();};
- const window = {opener:opener?parent:null,addEventListener:(name,handler)=>windowEvents[name]=handler};
+ const window = {fetch:fetcher,opener:opener?parent:null,addEventListener:(name,handler)=>windowEvents[name]=handler};
  const sandbox={document,window,location:{origin:'https://crm.example'}};
  vm.createContext(sandbox);vm.runInContext(campaignSource,sandbox);sandbox.BMTCampaign=window.BMTCampaign;vm.runInContext(source,sandbox);
  const message=data=>windowEvents.message({origin:'https://crm.example',source:parent,data:{type:'bmt-presentation-context',leadId:1931,...data}});
- return {windowEvents,documentEvents,ready,parent,document,services,areas,headlines,adServices,adBodies,inquiries,jobValues,twoJobRevenue,threeJobRevenue,multiples,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
+ return {windowEvents,documentEvents,ready,parent,document,hero,placeholder,services,areas,headlines,adServices,adBodies,inquiries,jobValues,twoJobRevenue,threeJobRevenue,multiples,explanations,capacityNotes,dialog,photo,full,caption,close,toggle,message};
 }
 (async()=>{
  let checks=0;
  const pass=label=>{checks++;console.log('PASS: '+label);};
+ const requests=[];
+ const photoHarness=harness({fetcher:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}))});
+ photoHarness.windowEvents.message({origin:'https://untrusted.example',source:photoHarness.parent,data:{type:'bmt-presentation-context',leadId:1931}});
+ assert.equal(requests.length,0);
+ photoHarness.message({});photoHarness.message({});
+ assert.equal(requests.length,2);assert(requests.every(r=>r.path==='/api/leads/1931/presentation-data'&&r.options.cache==='no-store'&&!r.options.method));
+ const savedPhoto={creative_ready:true,url:'/api/leads/1931/presentation-photos/'+'b'.repeat(32),caption:'Their graded driveway'};
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ requests[1].resolve({ok:true,json:async()=>({photos:[savedPhoto]})});await settle();
+ assert.equal(photoHarness.hero.src,savedPhoto.url);assert.equal(photoHarness.hero.alt,savedPhoto.caption);assert.equal(photoHarness.hero.hidden,false);assert.equal(photoHarness.placeholder.hidden,true);
+ requests[0].resolve({ok:true,json:async()=>({photos:[]})});await settle();
+ assert.equal(photoHarness.hero.src,savedPhoto.url,'An older photo response cannot replace a newer saved selection');
+ photoHarness.message({photo:'/sales-presentation/assets/bmdw-messenger-creative.png'});
+ requests[2].resolve({ok:true,json:async()=>({photos:[{creative_ready:true,url:'/sales-presentation/assets/bmdw-messenger-creative.png'},{creative_ready:true,url:'/api/leads/1932/presentation-photos/'+'a'.repeat(32)}]})});await settle();
+ assert.equal(photoHarness.hero.hidden,true);assert.equal(photoHarness.hero.src,undefined);assert.equal(photoHarness.placeholder.hidden,false);
+ photoHarness.message({});requests[3].resolve({ok:false});await settle();assert.equal(photoHarness.placeholder.hidden,false);
+ pass('Refresh reads this prospect’s current saved photo, rejects BMDW and other-prospect images, and ignores stale reads');
  const h=harness();
  assert.deepEqual(h.ready,[{data:{type:'bmt-presentation-ready'},origin:'https://crm.example'}]);
  const allowed={origin:'https://crm.example',source:h.parent,data:{type:'bmt-presentation-context',leadId:1931,service:'Site preparation',area:'Wendell',job_value:'15000',inquiry:'Project details and quote request.'}};

@@ -289,10 +289,12 @@ test('a saved concern evolves on refresh and explicit resolution removes it acro
  type(original,'Need to understand what the ad budget covers');
  h.ui.refreshAll();
  const followup=activeAnswers(host)[0];
- assert.notEqual(prompt(followup),originalPrompt);assert.match(prompt(followup),/Need to understand what the ad budget covers/);
+ assert.notEqual(prompt(followup),originalPrompt);assert.equal(prompt(followup),'What are you still unsure about?');
  assert.equal(engine.openConcerns(h.state.data.coaching)[0].kind,'budget');
  type(followup,'We need an itemized breakdown');
  h.ui.refreshFrom('close');
+ assert.equal(activeAnswers(host).length,1);assert.match(prompt(activeAnswers(host)[0]),/itemized breakdown/);
+ type(activeAnswers(host)[0],'We need the itemized costs before making an estimate');h.ui.refreshFrom('close');
  assert.equal(activeAnswers(host).length,0);assert.match(host.textContent,/mark them answered only if confirmed/);
  const history=find(host,node=>node.className==='sales-coach-history');
  assert(history.textContent.includes(originalPrompt));assert(history.textContent.includes('We need an itemized breakdown'));
@@ -399,7 +401,7 @@ test('a discussion answer advances to one remaining-point question without dupli
  assert(!/what types of projects|how many additional|which areas|how do most new customers/i.test(prompt(next[0])));
  type(next[0],'I need to understand the qualification process');
  check(find(h.checkin('objections'),node=>node.dataset.coachConcern==='lead_quality'),true);h.ui.refreshFrom('objections');
- const clarification=activeAnswers(host);assert.equal(clarification.length,1);assert.match(prompt(clarification[0]),/qualif/i);
+ const clarification=activeAnswers(host);assert.equal(clarification.length,1);assert.match(prompt(clarification[0]),/Right location and project/);assert.match(prompt(clarification[0]),/before passing an enquiry/);
  assert(!activeAnswers(h.guide('close')).some(input=>prompt(input)===engine.FINAL_FIT));
  assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.equal(h.state.externalCalls,0);
 });
@@ -412,6 +414,47 @@ test('an explicit open position invites a decision once and preserves the record
  assert.equal(activeAnswers(host).length,0);assert.equal(h.state.data.answers.next_step,'Let me read the agreement first');
  assert(find(host,node=>node.className==='sales-coach-history').textContent.includes('Let me read the agreement first'));
  assert.equal(h.state.data.status,'Call booked');assert.deepEqual(h.state.data.outcomes,[]);assert.equal(h.state.externalCalls,0);
+});
+
+test('economics answers stay in coaching history and never replace job facts or infer a sale',()=>{
+ const h=harness({answers:{...facts,budget:'Monthly affordability concern'},coaching:{objections:{concerns:['budget']}}}),host=h.guide('close');
+ const before=plain(h.state.data.answers),first=activeAnswers(host)[0];
+ assert.match(first.placeholder,/unknown amounts unknown/);assert.match(prompt(first),/after the costs/);
+ type(first,'About 25% after project costs');h.ui.refreshFrom('close');
+ const scenario=activeAnswers(host)[0];assert.match(prompt(scenario),/25%/);assert.match(prompt(scenario),/two or three/);
+ type(scenario,'Two jobs might leave too little for the risk');h.ui.refreshFrom('close');
+ const assumptions=activeAnswers(host)[0];assert.match(prompt(assumptions),/Two extra jobs each month/);
+ type(assumptions,'We would need to confirm job costs before making the decision');h.ui.refreshFrom('close');
+ assert.equal(activeAnswers(host).length,0);assert.deepEqual(h.state.data.answers,before);assert.deepEqual(h.state.answers,[]);
+ const history=find(host,node=>node.className==='sales-coach-history');assert(history.textContent.includes('25% after project costs'));assert(history.textContent.includes('too little for the risk'));
+ assert.equal(engine.openConcerns(h.state.data.coaching)[0].kind,'budget');
+ assert.equal(h.state.data.customer,null);assert.deepEqual(h.state.data.outcomes,[]);assert.equal(h.state.externalCalls,0);
+ assert.equal(h.controls['#sales-close-tools'].open,false);
+});
+
+test('the numbers shortcut deliberately flags the topic, advances its questions and can reopen a resolved review',()=>{
+ const h=harness({discoveryInWorksheet:true,answers:{...facts,concerns:'Questions answered'},coaching:{objections:{notes:'Preserve this note',resolved:['trust'],concerns:['trust']}}});
+ const button=find(h.guide('objections'),node=>node.dataset.coachNumbers==='objections');
+ assert.equal(button.textContent,'Work through the numbers');assert.equal(h.state.changes.length,0);
+ button.onclick();
+ assert(h.state.data.coaching.objections.concerns.includes('budget'));assert.deepEqual(h.state.data.coaching.objections.resolved,['trust']);
+ assert.equal(h.state.data.coaching.objections.notes,'Preserve this note');
+ assert.equal(activeAnswers(h.guide('objections')).length,1);assert.match(prompt(activeAnswers(h.guide('objections'))[0]),/after the costs/);
+ assert(!all(h.guide('objections')).some(node=>node.dataset.coachNumbers));
+ check(find(h.queue,node=>node.dataset.coachResolved==='budget'),true);
+ const reopen=find(h.guide('objections'),node=>node.dataset.coachNumbers==='objections');reopen.onclick();
+ assert(!h.state.data.coaching.objections.resolved.includes('budget'));assert(engine.openConcerns(h.state.data.coaching).some(c=>c.kind==='budget'));
+ assert.equal(h.state.data.status,'Call booked');assert.equal(h.state.data.customer,null);assert.equal(h.state.externalCalls,0);
+});
+
+test('the numbers shortcut respects declines and a detached button cannot alter another prospect',()=>{
+ for(const position of ['no','not_now']){
+  const h=harness({coaching:{close:{position}}});
+  assert(!all(h.guide('objections')).some(node=>node.dataset.coachNumbers));
+ }
+ const h=harness(),old=find(h.guide('objections'),node=>node.dataset.coachNumbers);
+ h.state.data={leadId:2,answers:{},coaching:{}};h.ui.load();const changes=h.state.changes.length;old.onclick();
+ assert.equal(h.state.changes.length,changes);assert.deepEqual(plain(h.state.data.coaching),{});assert.equal(h.state.externalCalls,0);
 });
 
 console.log('PASS:', passed, 'sales coach DOM/VM checks');

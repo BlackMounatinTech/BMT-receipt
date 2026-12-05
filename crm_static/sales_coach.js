@@ -10,13 +10,16 @@
  const CONCERN_LABELS = Object.freeze({fit:'Business fit', lead_quality:'Enquiry quality', budget:'Budget', trust:'Trust and evidence', capacity:'Capacity', decision:'Decision process', timing:'Timing'});
  // Keep the saved fit/next_step keys compatible with earlier meetings. These
  // are invitations to ask questions or decide, never evidence of agreement.
- const FIRST_FIT = 'What questions do you have about how this campaign would work for your company?';
+ const FIRST_FIT = 'What questions do you have about the meeting overall?';
  const FINAL_FIT = 'Would you like to get your campaign started?';
  const text = value => typeof value === 'string' ? value.trim() : '';
  const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
  const section = (coaching, stage) => object(coaching[stage]);
  const validWarmth = value => value === 1 || value === 2 || value === 3 ? value : null;
  const contextText = value => text(value).replace(/\s+/g, ' ').slice(0, 180);
+ // These words select a clarification, never agreement, a close outcome or a
+ // financial assumption. The operator still records the actual position.
+ const uncertain = value => /\b(?:not sure|unsure|uncertain|don[’']t know|do not know|need to think|not certain|can[’']t say|cannot say)\b|\b(?:need|want)\b[^.!?]{0,50}\b(?:understand|clarify|explain|breakdown|break down)\b/i.test(text(value));
 
  // Saved response keys identify the question, independently of its contextual
  // wording. Only nonblank recorded answers count; their text never means yes.
@@ -103,22 +106,47 @@
   // not another discovery queue; concerns recorded here carry forward.
   if (stage === 'opening') return {questions, focus:'Keep the opening brief: confirm the company research, explain the agenda, then continue to Questions.', concerns, stopClose:true, readiness:'Start discovery'};
 
+  function budgetDiscussion(concern) {
+   const margin=response('budget_margin'),scenario=response('budget_scenario'),assumptions=response('budget_assumptions');
+   const uncertainty=response('budget_uncertainty');
+   const value=contextText(answers.project_value||response('project_value')?.answer);
+   const capacity=contextText(answers.capacity||response('capacity')?.answer);
+   const note=contextText(response('budget')?.answer||answers.budget||concern.notes.replace(/^(Opening|Questions|Presentation|Objections|Close): /gm,''));
+   const context=note?'They said “'+note+'”. Answer that point first. ':'';
+   const terms='The management fee is $3,000 USD per 30 days. Meta ad spend is $1,500 USD for launch, then the agreed $900–$1,500 USD per 30 days. Two or three closes are illustrations, not a prediction or revenue guarantee.';
+   if(assumptions)return;
+   if(!margin){
+    add('budget_margin',(value?'At the job value you gave (“'+value+'”), ':'For the jobs you described, ')+'roughly what is left from one job after the costs of doing the work?',context+'Use their own project costs or margin; do not assume one. If payment timing is the concern, the optional split is $1,500 now and $1,500 after six qualified leads. The recurring management fee remains $3,000 per 30 days.');
+   }else if(uncertain(margin.answer)&&!scenario){
+    if(!uncertainty)add('budget_uncertainty','What are you still unsure about?',context+'They have not supplied a usable cost or margin assumption. Listen before attempting a two- or three-job illustration.');
+    else add('budget_assumptions','You mentioned “'+contextText(uncertainty.answer)+'”. What would you need to know before using a job-cost or margin estimate?',terms+' Do not calculate a return from an unknown margin.');
+   }else if(!scenario){
+    add('budget_scenario','Using your estimate “'+contextText(margin.answer)+'”, if you closed two or three extra jobs, what would be left after $3,000 USD management per 30 days and Meta ads—$1,500 for launch, then the agreed $900–$1,500 per 30 days?',terms+' Let them work through the result; gross job revenue is not profit.');
+   }else if(uncertain(scenario.answer)&&!uncertainty){
+    add('budget_uncertainty','What are you still unsure about?',terms+' Clarify the uncertain part of their calculation rather than treating it as a positive result.');
+   }else{
+    const detail=contextText(uncertainty?.answer||scenario.answer);
+    add('budget_assumptions','You mentioned “'+detail+'”. '+(capacity?'You said your capacity is “'+capacity+'”. ':'')+'What would have to be true about the costs, the jobs you win and your available capacity for this to make sense?',terms+' Use their stated capacity; do not presume they can deliver three additional jobs. An unfavourable result is a valid reason not to start.');
+   }
+  }
+
   function concernQuestion(concern) {
+   if(laterDiscussion&&concern.kind==='budget'){budgetDiscussion(concern);return;}
    const recorded = response(concern.kind), followUpKey = concern.kind + '_clarification';
    if (response(followUpKey)) return;
    const note = concern.notes.replace(/^(Opening|Questions|Presentation|Objections|Close): /gm, '');
    const detail = contextText(recorded?.answer || answers[concern.kind] || note);
    const followUps = {
-    fit:'Which part of the proposed campaign would you want to change?',
-    lead_quality:'Which part of how we would qualify enquiries would you like to go through?',
+    fit:'What would need to be different for this to fit the way you want to run the business?',
+    lead_quality:'Which part of those requirements are you still unsure we could check before passing an enquiry to you?',
     budget:'Is it the cost itself, or confidence in what we would deliver, that you would like to work through?',
     trust:'What would you need to see from us to feel confident in the plan?',
-    capacity:'How would you want us to account for that when planning the campaign?',
-    decision:'What information would help you or anyone else involved make the decision?',
+    capacity:'Given that capacity, what would need to be true before taking on more work made sense?',
+    decision:'What would you or anyone else involved need to see to judge whether this makes sense for the business?',
     timing:'What part would you like to think through before choosing a start date?'
    };
    if (recorded) {
-    add(followUpKey, (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + followUps[concern.kind], 'Use their recorded answer to clarify the remaining ' + CONCERN_LABELS[concern.kind].toLowerCase() + ' concern. Mark the topic answered only after checking it with them.');
+    add(followUpKey, (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + (uncertain(recorded.answer)?'What are you still unsure about?':followUps[concern.kind]), 'Use their recorded answer to clarify the remaining ' + CONCERN_LABELS[concern.kind].toLowerCase() + ' concern. Mark the topic answered only after checking it with them.');
     return;
    }
    const prompts = {
@@ -136,7 +164,7 @@
   for (const concern of concerns) concernQuestion(concern);
   if (lowWarmth && !concerns.length) {
    const recorded = response('warmth_clarification');
-   if (recorded) add('warmth_follow_up', 'You noted “' + contextText(recorded.answer) + '”. What would help clarify that point?', 'Use their earlier answer. A warmth score does not establish agreement.');
+   if (recorded) add('warmth_follow_up', 'You noted “' + contextText(recorded.answer) + '”. '+(uncertain(recorded.answer)?'What are you still unsure about?':'What would help you judge that point?'), 'Use their earlier answer. A warmth score does not establish agreement.');
    else add('warmth_clarification', 'What would you need us to clarify before deciding whether this is a fit?', 'The latest assessed section was rated 1/3. Check understanding before asking for a decision.');
   }
 
@@ -160,9 +188,10 @@
   function addDiscovery(items) { for (const [key, prompt, why] of items) add(key, prompt.charAt(0).toUpperCase() + prompt.slice(1), why, key); }
   function addDiscussion() {
    if (!has('fit') && !resolved('fit')) {
-    add('fit', FIRST_FIT, 'Listen to their practical questions. Answer what they ask before moving to a decision.', 'fit');
+    add('fit', FIRST_FIT, 'Answer their question about the meeting before asking another. Let them judge the offer using their own business assumptions.', 'fit');
    } else if (!has('concerns')) {
-    add('concerns', 'What, if anything, would you need to clear up before deciding whether to get started?', 'Give them room to name a real concern; do not ask them to approve the presentation.', 'concerns');
+    const detail=contextText(response('fit')?.answer||answers.fit);
+    add('concerns',uncertain(detail)?'What are you still unsure about?':'What, if anything, do you still want to work through from the meeting?', 'Use their answer to find the remaining point. A question or uncertainty is not agreement to buy.', 'concerns');
    }
   }
 
@@ -176,7 +205,7 @@
    focus = concerns.length || lowWarmth ? 'Address the open concern, then show the examples.' : 'Show the advertising examples and connect them to what they already told you. Use confirmed facts, then pause for their questions.';
    // Discovery belongs in Questions. Missing entries never restart it here.
   } else if (stage === 'objections') {
-   focus = concerns.length || lowWarmth ? 'Answer the concern they raised, then use one follow-up to understand what still needs an answer.' : 'Invite their practical questions, answer them directly, then find out whether anything still stands in the way of starting.';
+   focus = concerns.length || lowWarmth ? 'Answer the point they raised. Help them test the offer against their own costs, capacity and priorities; an unfavourable result is valid.' : 'Ask what questions they have about the meeting, answer those first, and let them judge whether the offer makes sense for their business.';
    if (!concerns.length && !lowWarmth) addDiscussion();
   } else {
    if (concerns.length || lowWarmth) {

@@ -277,6 +277,28 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertNotIn('998877', response.get_data(as_text=True))
         self.assertEqual(presentation_data.read(lid), before, 'Viewing cards must not mutate saved legacy data')
 
+    def test_prospect_ad_uses_only_its_own_saved_photo_endpoint(self):
+        from crm_sales_presentation import web_presentation
+        own = {'creative_ready': True, 'url': '/api/leads/1931/presentation-photos/' + 'b' * 32,
+               'caption': 'Their graded driveway', 'service': 'Driveway grading'}
+        foreign = {'creative_ready': True, 'url': '/api/leads/1932/presentation-photos/' + 'a' * 32}
+        bmdw = {'creative_ready': True, 'url': '/sales-presentation/assets/bmdw-messenger-creative.png'}
+        record = {'company': 'Their Grading Co.', 'data': {}}
+        with patch('crm_presentation_data.eligible', return_value=record), patch('crm_presentation_data.read', return_value={'photos': [bmdw, foreign, own]}):
+            self.assertEqual(web_presentation(1931)['photo'], own)
+        with patch('crm_presentation_data.eligible', return_value=record), patch('crm_presentation_data.read', return_value={'photos': [bmdw, foreign]}):
+            self.assertIsNone(web_presentation(1931)['photo'])
+
+    def test_monthly_guarantee_matches_all_five_qualification_pillars(self):
+        page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
+        text = page.visible_text
+        for phrase in ('each active, funded 30-day period', 'service area', 'within your services',
+                       'confirmed buying interest', 'a budget that fits the project', 'timing that fits your availability',
+                       'management fees paid for that period are refunded', 'unpaid balance for that period is waived'):
+            self.assertIn(phrase, text)
+        self.assertNotIn('No lead guarantee applies to renewals', text)
+        self.assertIn('Your team quotes and closes the work.', text)
+
     def test_campaign_loads_responsive_creative_and_close_card_styles(self):
         page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
         styles = [attrs['href'] for tag, attrs in page.elements

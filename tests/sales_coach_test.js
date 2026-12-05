@@ -31,7 +31,7 @@ test('blank discovery starts with three normal business questions about the miss
 test('a warmth 3 does not override unresolved budget', () => {
  const result = coach.suggest({stage:'close', answers:facts, coaching:{...warm, presentation:{warmth:3, discussed:true, concerns:['budget'], notes:'Need to compare costs'}}});
  assert.equal(result.stopClose, true);
- assert.equal(result.questions[0].key, 'budget');
+ assert.equal(result.questions[0].key, 'budget_margin');
  assert.equal(result.readiness, 'Concerns unresolved');
  assert(!result.questions.some(q => q.key === 'next_step'));
  assert.equal(result.concerns[0].notes, 'Presentation: Need to compare costs');
@@ -40,7 +40,7 @@ test('canonical discovery links its answer field while concern clarifiers never 
  const discovery = coach.suggest({stage:'questions'});
  assert.deepEqual(discovery.questions.map(q => q.answerKey), ['ideal_jobs','goals','capacity']);
  const clarification = coach.suggest({stage:'close', answers:{...facts, budget:'$3,000 management fee plus ad spend'}, coaching:{...warm, questions:{concerns:['budget','lead_quality','capacity']}}});
- assert.deepEqual(clarification.questions.map(q => q.key), ['lead_quality','budget']);
+ assert.deepEqual(clarification.questions.map(q => q.key), ['lead_quality','budget_margin']);
  assert.deepEqual(clarification.concerns.map(c => c.kind), ['lead_quality','budget','capacity']);
  for (const q of clarification.questions) assert.equal(Object.hasOwn(q, 'answerKey'), false);
 });
@@ -90,7 +90,7 @@ test('an unset close rating falls back to the latest upstream assessment', () =>
 test('a close rating 3 cannot override unresolved concerns or an explicit decline', () => {
  const coaching = {...warm, opening:{concerns:['budget'], resolved:[]}, close:{warmth:3, discussed:true, position:'open'}};
  const unresolved = coach.suggest({stage:'close', answers:facts, coaching});
- assert.equal(unresolved.questions[0].key, 'budget'); assert.equal(unresolved.stopClose, true);
+ assert.equal(unresolved.questions[0].key, 'budget_margin'); assert.equal(unresolved.stopClose, true);
  assert(!unresolved.questions.some(q => q.key === 'next_step'));
  for (const position of ['no','not_now']) {
   const result = coach.suggest({stage:'close', answers:facts, coaching:{...coaching, close:{warmth:3, discussed:true, position}}});
@@ -193,20 +193,20 @@ test('recorded adaptive discovery answers suppress the same question in this and
  }
  assert.equal(coach.suggest({stage:'questions', coaching:{questions:{responses:{q_ideal_jobs_abc:{prompt:'Question',answer:'  '}}}}}).questions[0].key,'ideal_jobs');
 });
-test('an answered concern gets one contextual clarification, not its original prompt across stages', () => {
- const coaching = {...warm, questions:{concerns:['budget'],responses:{q_budget_abc:{prompt:'Original budget question',answer:'I need to understand what ad spend covers'}}}};
+test('an answered nonfinancial concern gets one contextual clarification, not its original prompt across stages', () => {
+ const coaching = {...warm, questions:{concerns:['trust'],responses:{q_trust_abc:{prompt:'Original evidence question',answer:'I want to see the reporting process'}}}};
  for (const stage of ['questions','presentation','objections','close']) {
   const result = coach.suggest({stage, answers:facts, coaching});
-  assert.equal(result.questions[0].key,'budget_clarification');
-  assert.match(result.questions[0].prompt,/I need to understand what ad spend covers/);
-  assert.notEqual(result.questions[0].prompt,'Original budget question');
+  assert.equal(result.questions[0].key,'trust_clarification');
+  assert.match(result.questions[0].prompt,/I want to see the reporting process/);
+  assert.notEqual(result.questions[0].prompt,'Original evidence question');
   assert.equal(result.stopClose,true);
-  assert.equal(result.concerns[0].kind,'budget');
+  assert.equal(result.concerns[0].kind,'trust');
  }
- coaching.close={responses:{q_budget_clarification_abc:{prompt:'Follow-up',answer:'Still need an itemized breakdown'}}};
+ coaching.close={responses:{q_trust_clarification_abc:{prompt:'Follow-up',answer:'Still need an example report'}}};
  const result=coach.suggest({stage:'close',answers:facts,coaching});
- assert(!result.questions.some(q=>q.key==='budget'||q.key==='budget_clarification'));
- assert.equal(result.stopClose,true);assert.equal(result.concerns[0].kind,'budget');
+ assert(!result.questions.some(q=>q.key==='trust'||q.key==='trust_clarification'));
+ assert.equal(result.stopClose,true);assert.equal(result.concerns[0].kind,'trust');
  assert.match(result.focus,/mark them answered only if confirmed/);
 });
 test('fully resolved topics do not reappear as generic fit or lead-quality questions', () => {
@@ -307,12 +307,13 @@ test('actual concern notes drive a bounded clarification and unresolved topics s
  const coaching={presentation:{concerns:['budget','trust','timing'],notes:'I cannot tell what the management fee covers'}};
  const initial=coach.suggest({stage:'objections',answers:facts,coaching});
  assert.equal(initial.questions.length,2);assert.equal(initial.concerns.length,3);
- assert.match(initial.questions[0].prompt,/cannot tell what the management fee covers/);
+ assert.equal(initial.questions[0].key,'budget_margin');
+ assert.match(initial.questions[0].why,/cannot tell what the management fee covers/);
  assert(!initial.questions.some(q=>q.prompt===coach.FIRST_FIT||q.key==='concerns'));
- coaching.objections={responses:{q_budget_saved:{prompt:initial.questions[0].prompt,answer:'It is confidence in the service, rather than the amount'}}};
+ coaching.objections={responses:{q_budget_margin_saved:{prompt:initial.questions[0].prompt,answer:'About $5,000 left after project costs'}}};
  const followup=coach.suggest({stage:'close',answers:facts,coaching});
- assert.equal(followup.questions[0].key,'budget_clarification');
- assert.match(followup.questions[0].prompt,/confidence in the service/);
+ assert.equal(followup.questions[0].key,'budget_scenario');
+ assert.match(followup.questions[0].prompt,/\$5,000 left after project costs/);
  assert.equal(followup.stopClose,true);
  coaching.presentation.resolved=['budget','trust'];
  const remaining=coach.suggest({stage:'close',answers:facts,coaching});
@@ -328,5 +329,57 @@ test('an open position gives one start invitation and an answer still never beco
  assert.equal(answered.readiness,'Answer recorded');
  assert.doesNotMatch(JSON.stringify(invitation),/next_step_details|agree on before deciding/);
  for(const forbidden of ['sale','payment','booking','status','consent'])assert.equal(Object.hasOwn(answered,forbidden),false);
+});
+test('meeting questions lead the discussion and recorded uncertainty gets a short clarification',()=>{
+ const first=coach.suggest({stage:'objections',answers:{...facts,fit:''}});
+ assert.equal(first.questions[0].prompt,'What questions do you have about the meeting overall?');
+ const unsure=coach.suggest({stage:'objections',answers:{...facts,fit:'I am not sure about the numbers yet'}});
+ assert.deepEqual(unsure.questions.map(q=>q.key),['concerns']);
+ assert.equal(unsure.questions[0].prompt,'What are you still unsure about?');
+ const flagged=coach.suggest({stage:'close',answers:facts,coaching:{presentation:{concerns:['trust'],responses:{q_trust_saved:{prompt:'What needs checking?',answer:'I am not sure'}}}}});
+ assert.match(flagged.questions[0].prompt,/What are you still unsure about\?/);assert.equal(flagged.stopClose,true);
+});
+test('the cost discussion progresses from their margin to illustrative net economics and capacity assumptions',()=>{
+ const coaching={objections:{concerns:['budget'],notes:'The cost feels high',responses:{}}};
+ const input={stage:'close',answers:facts,coaching};
+ const margin=coach.suggest(input);assert.deepEqual(margin.questions.map(q=>q.key),['budget_margin']);
+ assert.match(margin.questions[0].prompt,/\$15,000–\$30,000/);assert.match(margin.questions[0].prompt,/after the costs/);
+ assert.equal(Object.hasOwn(margin.questions[0],'answerKey'),false);
+ assert.match(margin.questions[0].why,/\$1,500 now and \$1,500 after six qualified leads/);
+ coaching.objections.responses.q_budget_margin_saved={prompt:margin.questions[0].prompt,answer:'Roughly 30% after project costs'};
+ const scenario=coach.suggest(input);assert.deepEqual(scenario.questions.map(q=>q.key),['budget_scenario']);
+ assert.match(scenario.questions[0].prompt,/30%/);assert.match(scenario.questions[0].prompt,/two or three extra jobs/);
+ assert.match(scenario.questions[0].prompt,/\$3,000 USD management per 30 days/);
+ assert.match(scenario.questions[0].prompt,/\$1,500 for launch, then the agreed \$900–\$1,500 per 30 days/);
+ assert.match(scenario.questions[0].why,/illustrations, not a prediction or revenue guarantee/);
+ coaching.objections.responses.q_budget_scenario_saved={prompt:scenario.questions[0].prompt,answer:'The two-job case could be tight after the costs'};
+ const assumptions=coach.suggest(input);assert.deepEqual(assumptions.questions.map(q=>q.key),['budget_assumptions']);
+ assert.match(assumptions.questions[0].prompt,/two-job case could be tight/);
+ assert.match(assumptions.questions[0].prompt,/Two extra jobs each month/);assert.equal(assumptions.stopClose,true);
+ coaching.objections.responses.q_budget_assumptions_saved={prompt:assumptions.questions[0].prompt,answer:'I would need better margins before starting'};
+ const complete=coach.suggest(input);assert.deepEqual(complete.questions,[]);assert.equal(complete.stopClose,true);
+ assert.deepEqual(complete.concerns.map(c=>c.kind),['budget']);
+ assert(!Object.hasOwn(complete,'payment'));assert(!Object.hasOwn(complete,'profit'));
+});
+test('unknown margins stay unknown and a clarification request is never used as a financial estimate',()=>{
+ for(const answer of ['I don’t know','Need to understand what the ad budget covers']){
+  const coaching={objections:{concerns:['budget'],responses:{q_budget_margin_saved:{prompt:'Margin?',answer}}}};
+  const unsure=coach.suggest({stage:'close',answers:facts,coaching});
+  assert.deepEqual(unsure.questions.map(q=>q.key),['budget_uncertainty']);assert.equal(unsure.questions[0].prompt,'What are you still unsure about?');
+  assert(!unsure.questions.some(q=>q.key==='budget_scenario'));
+  coaching.objections.responses.q_budget_uncertainty_saved={prompt:unsure.questions[0].prompt,answer:'The material cost changes from job to job'};
+  const clarify=coach.suggest({stage:'close',answers:facts,coaching});
+  assert.deepEqual(clarify.questions.map(q=>q.key),['budget_assumptions']);
+  assert.match(clarify.questions[0].prompt,/material cost changes/);assert.match(clarify.questions[0].prompt,/before using a job-cost or margin estimate/);
+  assert.equal(clarify.stopClose,true);
+ }
+});
+test('legacy cost questions remain context rather than being relabelled as a new margin estimate',()=>{
+ const input=deepFreeze({stage:'close',answers:facts,coaching:{questions:{concerns:['budget'],responses:{q_budget_old:{prompt:'Old cost question',answer:'Please explain the management fee'}}}}});
+ const before=JSON.stringify(input),result=coach.suggest(input);
+ assert.deepEqual(result.questions.map(q=>q.key),['budget_margin']);assert.match(result.questions[0].why,/Please explain the management fee/);
+ assert.equal(JSON.stringify(input),before);
+ const declined=coach.suggest({...input,coaching:{...input.coaching,close:{position:'no'}}});
+ assert.deepEqual(declined.questions.map(q=>q.key),['follow_up_permission']);assert.equal(declined.stopClose,true);
 });
 console.log('PASS:', passed, 'sales coach checks');

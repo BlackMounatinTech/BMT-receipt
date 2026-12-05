@@ -63,7 +63,7 @@ class SalesCallTests(unittest.TestCase):
   self.assertIsNotNone(tools);self.assertNotRegex(tools.group(0),r'\bopen(?:\s|>|=)')
   self.assertLess(html.index('class="sales-offer-summary"'),html.index('data-sales-guidance="close"'))
   self.assertLess(html.index('data-sales-guidance="close"'),tools.start())
-  self.assertIn('$3,000 USD per 30 days',html);self.assertIn('$1,500 USD, paid directly to Meta',html)
+  self.assertIn('$3,000 USD every 30 days',html);self.assertIn('$1,500 funded for launch',html);self.assertIn('six qualified leads each active, funded 30-day period',html)
   self.assertIn('After they agree: payment and onboarding',html)
   self.assertNotIn('id="sales-opportunity-recap"',html)
  def test_revised_question_flow_keeps_saved_answers_and_adds_objection_notes(self):
