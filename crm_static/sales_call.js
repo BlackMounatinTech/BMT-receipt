@@ -51,8 +51,9 @@
   const name=(record.contact||'').trim().split(/\s+/)[0]||'there';
   paragraph(`“Hey ${name}, how’s it going?`);
   paragraph('Good. Let’s just jump right into this.');
-  paragraph('I’m going to ask you a bunch of questions to see if your company is a good fit for us to work with, and to see if we could even help you.');
-  paragraph('Then I’ll give you a brief introduction to myself and my company and our success with advertising. Then I’ll ask you a couple more questions. We’ll go through a slideshow. I’ll show you what our advertising looks like and what your advertising would look like, and we’ll go over the details at the end, including the management fee.');
+  paragraph('So, my only goal for today’s call is to get a really good understanding of where you’re at with the business and where you want to be in the future, and to see if we can help you close that gap quicker.');
+  paragraph('If I think we can help, I’ll show you the steps and how we could do that for you. If I don’t think we can help, I’m going to tell you straight up on the call.');
+  paragraph('Then I’ll give you a brief introduction to myself and my company and our success with advertising. We’ll go through a brief presentation. I’ll show you what our advertising looks like and what your advertising would look like, and we’ll go over the details at the end, including the management fee.');
   paragraph('How does that sound? Do you have any questions?');
   const d=values();
   paragraph(`I’ve already done some research on your company, ${record.practice_company||record.company}. I know that you’re located in ${record.location||'[location — confirm]'}. Your services include ${d.services||'[services — confirm]'}. Here are probably a few of your service areas: ${d.service_areas||'[service areas — confirm]'}.`);
