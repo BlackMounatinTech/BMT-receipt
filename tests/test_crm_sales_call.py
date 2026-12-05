@@ -1,4 +1,4 @@
-import json,os,sqlite3,sys,tempfile,threading,unittest
+import json,os,re,sqlite3,sys,tempfile,threading,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -55,6 +55,17 @@ class SalesCallTests(unittest.TestCase):
   self.assertLess(html.index('id="nav-calling"'),html.index('id="nav-called"'))
   self.assertLess(html.index('id="nav-called"'),html.index('id="nav-booked"'))
   self.assertIn('id="sales-prospect"',html);self.assertIn('/crm-assets/sales_call.js?v=',html)
+ def test_six_section_flow_keeps_offer_visible_and_payment_tools_collapsed(self):
+  html=self.client.get('/').text.split('<main id="sales-call-page"',1)[1].split('</main>',1)[0]
+  headings=re.findall(r'<h2(?:\s[^>]*)?>([1-6]\. [^<]+)</h2>',html)
+  self.assertEqual(headings,['1. Opening','2. Questions','3. About us','4. Presentation','5. Questions and concerns','6. Agree on next steps'])
+  tools=re.search(r'<details\b[^>]*\bid="sales-close-tools"[^>]*>',html)
+  self.assertIsNotNone(tools);self.assertNotRegex(tools.group(0),r'\bopen(?:\s|>|=)')
+  self.assertLess(html.index('class="sales-offer-summary"'),html.index('data-sales-guidance="close"'))
+  self.assertLess(html.index('data-sales-guidance="close"'),tools.start())
+  self.assertIn('$3,000 USD per 30 days',html);self.assertIn('$1,500 USD, paid directly to Meta',html)
+  self.assertIn('After they agree: payment and onboarding',html)
+  self.assertNotIn('id="sales-opportunity-recap"',html)
  def test_revised_question_flow_keeps_saved_answers_and_adds_objection_notes(self):
   initial=self.client.get(self.route).json
   old_answers={'current_leads':'Referrals bring our best jobs','lead_quality':'Local stamped patio projects','decision':'Pat decides','concrete_constraints':'Pump access needed','concerns':'Wants proof first'}
@@ -67,7 +78,7 @@ class SalesCallTests(unittest.TestCase):
   updated=self.client.post(self.route,json={'revision':saved.json['revision'],'data':saved.json['data'],'answers':answers},headers=self.headers)
   self.assertEqual(updated.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
   page=self.client.get('/').text
-  self.assertIn('4. Questions back and forth and objection handling',page);self.assertIn('Brief guide to the five slides',page);self.assertNotIn('Questions for this trade',page)
+  self.assertIn('5. Questions and concerns',page);self.assertIn('Brief guide to the presentation webpage',page);self.assertNotIn('Questions for this trade',page)
 
  def test_one_discovery_sequence_replaces_trade_repeats_without_erasing_legacy_answers(self):
   from crm_sales_questions import validate

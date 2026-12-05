@@ -2,17 +2,19 @@
 (() => {
  'use strict';
  const MAX_JOB_VALUE=10000000;
- const clean=(value,limit=200)=>typeof value==='string'?value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').trim().replace(/\s+/g,' ').slice(0,limit):'';
- const jobValueText=value=>typeof value==='number'?String(value):typeof value==='string'?value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').replace(/\r\n?/g,'\n').split('\n').map(line=>line.trim().replace(/[ \t]+/g,' ')).join('\n').trim().slice(0,500):'';
+ const plainText=value=>value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<[^>]*>/g,' ').replace(/[<>]/g,'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'');
+ const clean=(value,limit=200)=>typeof value==='string'?plainText(value).trim().replace(/\s+/g,' ').slice(0,limit):'';
+ const jobValueText=value=>typeof value==='number'?String(value):typeof value==='string'?plainText(value).replace(/\r\n?/g,'\n').split('\n').map(line=>line.trim().replace(/[ \t]+/g,' ')).join('\n').trim().slice(0,500):'';
  const typical=/\b(?:typical(?:ly)?|average|avg|usually|normal|standard)(?=\b|\d)/i;
  const minimum=/\b(?:minimum|min|smallest|floor)(?=\b|\d)/i;
- const amountPattern=/\d+(?:,\d{3})*(?:\.\d+)?\s*[km]?/gi;
+ const amountPattern=/(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)\s*(?:[km](?![a-z]))?/gi;
+ const foreignCurrency=/(?:\b(?:CAD|AUD|NZD|EUR|GBP|JPY|CHF|INR|CNY|RMB|MXN|SEK|NOK|DKK)(?=\b|\d)|\bCA\s*\$|\bC\s*\$|[€£¥₹₱])/i;
  const empty=(kind,reason)=>({low:null,high:null,kind,reason});
  const valid=value=>Number.isFinite(value)&&value>0&&value<=MAX_JOB_VALUE;
  function parseJobValue(value){
   if(typeof value==='number')return valid(value)?{low:value,high:value,kind:'single',reason:''}:empty('ambiguous','Confirm a positive typical job value.');
   if(typeof value!=='string'||!value.trim())return empty('missing','Confirm the typical job value.');
-  const raw=value.slice(0,1000).replace(/[\u2010-\u2015\u2212]/g,'-');
+  const raw=plainText(value.slice(0,1000)).replace(/[\u2010-\u2015\u2212]/g,'-').replace(/(\d)\s*(?:thousands?|grand)\b/gi,'$1k').replace(/(\d)\s*millions?\b/gi,'$1m');
   const lines=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   let candidate='';
   // Explicit typical/average labels take precedence, even when a minimum is
@@ -33,11 +35,19 @@
    if(!/\d/.test(after)&&!/[;,/]/.test(before))return empty('missing','Only a minimum was provided; confirm the typical job value.');
    candidate=before;
   }
-  if(/(?:\bCAD\b|\bCA\s*\$|\bC\s*\$|\bEUR\b|\bGBP\b|[€£])/i.test(candidate))return empty('currency','Confirm the typical job value in USD.');
+  if(foreignCurrency.test(candidate)||(foreignCurrency.test(raw)&&!/(?:\bUSD(?=\b|\d)|\bUS\s*\$)/i.test(candidate)))return empty('currency','Confirm the typical job value in USD.');
   if(/\b(?:from|starting|at least|up to|maximum|max|under|over|less than|more than)\b|[%+]/i.test(candidate))return empty('ambiguous','Confirm the typical job value rather than a minimum or maximum.');
+  if(/\b(?:months?|days?|weeks?|years?|hours?|leads?|calls?|meetings?)\b/i.test(candidate))return empty('ambiguous','Confirm a typical job value rather than a count or time period.');
   const matches=[...candidate.matchAll(amountPattern)];
   if(!matches.length)return empty('missing','Confirm the typical job value.');
   if(matches.length>2)return empty('ambiguous','Confirm one typical job value or a clear low-to-high range.');
+  const rangeTail=candidate.slice(matches.at(-1).index+matches.at(-1)[0].length).replace(/\bUSD\b|US\s*\$|\$/gi,'').trim();
+  if(/^(?:-|to\b|and\b)/i.test(rangeTail))return empty('ambiguous','Confirm both ends of the typical job-value range.');
+  if(matches.length===1){
+   const before=candidate.slice(0,matches[0].index).replace(/\bUSD\b|US\s*\$|\$/gi,'').trim();
+   const after=candidate.slice(matches[0].index+matches[0][0].length).replace(/\bUSD\b|US\s*\$|\$/gi,'').trim();
+   if(/(?:\b(?:between|to|and)|-)\s*$/i.test(before)||/^(?:-|to\b|and\b)/i.test(after))return empty('ambiguous','Confirm both ends of the typical job-value range.');
+  }
   const values=matches.map(match=>{
    const text=match[0].trim();const suffix=/[km]$/i.exec(text)?.[0].toLowerCase()||'';
    return {number:Number(text.replace(/[\s,km]/gi,'')),suffix};
@@ -56,11 +66,42 @@
  }
  const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2}).format(value);
  const moneyRange=(low,high)=>low===high?`${money(low)} USD`:`${money(low)}–${money(high)} USD`;
+ const multiple=value=>value>0&&value<0.1?'<0.1×':`${new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(value)}×`;
+ const multipleRange=(low,high)=>low===null||high===null?'Confirm job value to calculate':low===high?multiple(low):`${multiple(low)}–${multiple(high)}`;
+ const capitalize=value=>value.charAt(0).toUpperCase()+value.slice(1);
+ const genericWork=/^(?:(?:more|better|good|best|quality|big|bigger|larger|smaller|small|large|enough|steady|consistent|regular|higher[- ]paying|higher[- ]value|high[- ]ticket)\s+)*(?:n\/?a|unknown|unsure|not sure(?: yet)?|tbd|none|anything|everything|whatever(?: pays)?|all(?: kinds of)?(?: work| jobs| projects)?|residential|commercial|industrial|work|jobs?|projects?|clients?|customers?|revenue|profit)$/i;
+ const genericGoalOnly=/^(?:(?:profitable|profit|margins?|higher|better|larger|bigger|more|additional|jobs?|projects?|work|clients?|customers?|and|or|something|with|good|the|best|pay|paying|that|of)\b[\s-]*)+$/i;
+ const negatedWork=/\b(?:don['’]t|doesn['’]t|do not|does not|no|not|never|without|except|excluding|avoid)\b/i;
+ const ownerLanguage=/\b(?:we|our|i|my|want|need|looking|trying|hoping|goal|growth|grow|revenue|profit|pay|paying|earn|clients?|customers?|crews?|book|booking|sell|sales|larger|bigger|more|higher|better|anything|everything)\b/i;
+ const serviceFacts=/\b(?:(?:residential|commercial|industrial|agricultural|backyard|custom|concrete|paver|asphalt|wood|vinyl|chain[- ]link|aluminum|steel|cedar|stamped|decorative)\s+){0,3}(?:retaining walls?|land clearing|site preparation|site work|foundation(?:s| excavation| repairs?)?|drainage(?: systems?| installation| repairs?)?|septic(?: systems?| installation| repairs?)?|helical pile(?:s| installation)?|pool(?:s| installation)?|fence(?:s| installation| repairs?)?|deck(?:s| installation| repairs?)?|pergolas?|patios?|driveways?|walkways?|hardscap(?:e|es|ing)|landscap(?:e|es|ing)|grading|excavation|demolition|concrete(?: flatwork)?|roofing|siding|paving|tree removal|stump grinding|property maintenance)\b/gi;
  function workCopy(value,trade){
-  const normalized=clean(value).replace(/\b(?:resideantal|residental)\b/gi,'residential').replace(/\bsite\s*prep\b/gi,'site preparation');
-  const fallback={Excavation:'Excavation and site preparation',Concrete:'Concrete projects',Landscaping:'Landscaping projects',Carpentry:'Deck and fence projects'}[trade]||'Your next project';
-  const work=normalized||fallback;
-  return work.charAt(0).toUpperCase()+work.slice(1);
+  let normalized=clean(value).replace(/\b(?:resideantal|residental)\b/gi,'residential').replace(/\bsite\s*prep\b/gi,'site preparation').replace(/\b(higher|high|better)(paying|value|ticket|dollar)\b/gi,'$1 $2').replace(/\bmore(jobs?|projects?|work|clients?|customers?)\b/gi,'more $1');
+  const fallback={excavation:'Excavation projects',concrete:'Concrete projects',landscaping:'Landscaping projects',carpentry:'Carpentry projects',roofing:'Roofing projects',fencing:'Fencing projects',hardscaping:'Hardscaping projects'}[trade.toLowerCase()]||'Your next project';
+  // Never extract a named capability from a negative statement. An explicit
+  // "only ..." ending can supply affirmative work; otherwise use the trade.
+  if(negatedWork.test(normalized)){
+   const affirmative=/\bonly\s+([^.!?]+)[.!?]?\s*$/i.exec(normalized)?.[1]?.trim();
+   if(!affirmative||negatedWork.test(affirmative))return trade&&normalized.toLowerCase().includes(trade.toLowerCase())?'Your next project':fallback;
+   normalized=affirmative;
+  }
+  if(!normalized||!/[a-z]/i.test(normalized)||genericWork.test(normalized)||genericGoalOnly.test(normalized)||normalized.toLowerCase()===fallback.toLowerCase()||normalized.toLowerCase()==='your next project')return fallback;
+  const parts=normalized.split(/[,;·]/).map(part=>{
+   let text=part.trim().replace(/^(?:and|&|like|such as|e\.g\.?)\s+/i,'');
+   if(!text||genericWork.test(text)||genericGoalOnly.test(text))return '';
+   // Discovery answers describe the owner's growth goals. Strip that framing
+   // while keeping the named work, without promising new capabilities.
+   text=text.replace(/^(?:our|my|the)\s+(?:goal|focus|target)\s+(?:is|would be)\s+(?:to\s+)?/i,'').replace(/^(?:we(?:'re| are)|i(?:'m| am))\s+/i,'');
+   for(let n=0;n<4;n++)text=text.replace(/^(?:(?:we|i)\s+)?(?:would(?: really)? like(?: to)?|want(?: to)?|need(?: to)?|looking(?: for| to)?|trying to|hoping to|get|book|land|secure|win|take on|do|offer|speciali[sz]e in)\s+/i,'');
+   text=text.replace(/\b\d+(?:\.\d+)?\s*(?:%|percent)\s*more\s+/gi,'').replace(/\bmore\s+of(?:\s+the)?\s+/gi,'').replace(/\b(?:higher[- ]paying|high[- ]paying|higher[- ]value|higher[- ]ticket|high[- ]ticket|higher[- ]dollar|high[- ]dollar|more profitable|better[- ]paying|larger|bigger|better|more|additional|please|ideally|preferably)\b\s*/gi,'').replace(/^(?:jobs?|projects?|work)\b.*?\b(?:like|such as|including|for)\s+/i,'').replace(/\s+(?:to|so (?:we|i) can|so that (?:we|i) can)\s+(?:increase|grow|make|earn|add|hire|book|win)\b.*$/i,'').replace(/\s+(?:jobs?|projects?|work)\s*$/i,'').replace(/^[\s:—–-]+|[\s.!:—–-]+$/g,'');
+   if(!text||genericWork.test(text)||genericGoalOnly.test(text))return '';
+   if(ownerLanguage.test(text)){
+    const facts=[...text.matchAll(serviceFacts)].map(match=>match[0].trim());
+    return [...new Set(facts.map(fact=>fact.toLowerCase()))].join(' and ');
+   }
+   return text;
+  }).filter(Boolean);
+  const work=parts.filter((part,index)=>parts.findIndex(other=>other.toLowerCase()===part.toLowerCase())===index).join(', ');
+  return capitalize(work||fallback).slice(0,200);
  }
  function areaCopy(value,knownAreas){
   const known=(Array.isArray(knownAreas)?knownAreas:typeof knownAreas==='string'?knownAreas.split(/[,;\n]/):[]).slice(0,30).map(value=>clean(value)).filter(Boolean);
@@ -89,8 +130,21 @@
   const company=clean(input.company,160),trade=clean(input.trade,60),service=workCopy(input.service,trade),area=areaCopy(input.area,input.knownAreas),job_value=jobValueText(input.job_value),capacity=clean(input.capacity,160),inquiry=clean(inquiryText,240)||'Project, location, budget and contact details.';
   const job=parseJobValue(job_value),hasJobValue=job.low!==null;
   const twoJobLow=hasJobValue?job.low*2:null,twoJobHigh=hasJobValue?job.high*2:null;
+  const threeJobLow=hasJobValue?job.low*3:null,threeJobHigh=hasJobValue?job.high*3:null;
   const jobValueLabel=hasJobValue?moneyRange(job.low,job.high):'Confirm typical job value';
   const twoJobLabel=hasJobValue?moneyRange(twoJobLow,twoJobHigh):'Confirm job value to calculate';
+  const threeJobLabel=hasJobValue?moneyRange(threeJobLow,threeJobHigh):'Confirm job value to calculate';
+  const closeScenarios=[2,3].map(wins=>{
+   const revenueLow=hasJobValue?job.low*wins:null,revenueHigh=hasJobValue?job.high*wins:null;
+   const adSpendMultiples=[900,1500].map(adBudget=>{
+    const low=hasJobValue?revenueLow/adBudget:null,high=hasJobValue?revenueHigh/adBudget:null;
+    return {adBudget,adBudgetLabel:moneyRange(adBudget,adBudget),low,high,label:multipleRange(low,high)};
+   });
+   const multipleLow=hasJobValue?revenueLow/1500:null,multipleHigh=hasJobValue?revenueHigh/900:null;
+   return {wins,qualifiedLeads:6,closeRate:wins/6,revenueLow,revenueHigh,revenueLabel:hasJobValue?moneyRange(revenueLow,revenueHigh):'Confirm job value to calculate',adSpendMultiples,multipleLow,multipleHigh,multipleLabel:multipleRange(multipleLow,multipleHigh)};
+  });
+  const scenarioRevenueLow=twoJobLow,scenarioRevenueHigh=threeJobHigh;
+  const scenarioMultipleLow=hasJobValue?scenarioRevenueLow/1500:null,scenarioMultipleHigh=hasJobValue?scenarioRevenueHigh/900:null;
   const count=capacityCount(capacity);
   return {
    leadId,company,trade,service,area,job_value,capacity,inquiry,
@@ -98,9 +152,12 @@
    currency:'USD',dailySpendLow:30,dailySpendHigh:50,monthlySpendLow:900,monthlySpendHigh:1500,monthDays:30,
    dailySpendLabel:'$30–$50 USD per day',monthlySpendLabel:'$900–$1,500 USD per 30 days',
    qualifiedLeads:6,illustrativeWins:2,illustrativeCloseRate:2/6,
-   hasJobValue,jobLow:job.low,jobHigh:job.high,twoJobLow,twoJobHigh,jobValueLabel,twoJobLabel,jobValueStatus:job.kind,jobValueNote:job.reason,
-   revenueExplanation:hasJobValue?`If you closed two of six qualified leads at ${jobValueLabel} per job, that would be ${twoJobLabel} in potential gross revenue before costs.`:'Two closed jobs is an illustration. Confirm the typical job value to calculate potential gross revenue before costs.',
-   capacityCount:count,capacityNote:count!==null&&count<2?'The two-job example is an illustration. Confirm delivery capacity before planning for two additional jobs.':'',
+   hasJobValue,jobLow:job.low,jobHigh:job.high,twoJobLow,twoJobHigh,threeJobLow,threeJobHigh,jobValueLabel,twoJobLabel,threeJobLabel,jobValueStatus:job.kind,jobValueNote:job.reason,
+   closeScenarios,scenarioRevenueLow,scenarioRevenueHigh,scenarioRevenueLabel:hasJobValue?moneyRange(scenarioRevenueLow,scenarioRevenueHigh):'Confirm job value to calculate',scenarioMultipleLow,scenarioMultipleHigh,scenarioMultipleLabel:multipleRange(scenarioMultipleLow,scenarioMultipleHigh),
+   managementFee:3000,
+   multipleExplanation:'Potential gross job revenue divided by Meta ad spend. Job costs and the $3,000 USD management fee have not been deducted. These are illustrations, not profit or guaranteed returns.',
+   revenueExplanation:hasJobValue?`If you closed two of six qualified leads at ${jobValueLabel} per job, that would be ${twoJobLabel}; if you closed three, ${threeJobLabel}, in potential gross revenue before costs. Job costs and the $3,000 USD management fee have not been deducted. These scenarios are illustrations, not a prediction of closes or guaranteed returns.`:'Two and three closed jobs are illustrations, not predictions. Confirm the typical job value to calculate potential gross revenue before costs, including job costs and the $3,000 USD management fee.',
+   capacityCount:count,capacityNote:count!==null&&count<3?'The two- and three-job scenarios are illustrations. Confirm delivery capacity before planning for additional jobs beyond the stated capacity.':'',
    guaranteeDays:30,guaranteeAdBudget:1500,guaranteeLabel:'6 qualified leads in the first 30 days',
    guaranteeTerms:'The launch guarantee requires a funded $1,500 USD Meta ad budget. If six qualified leads are not delivered in the first 30 days from launch, management fees paid for that period are refunded. Ad spend is not refunded.'
   };

@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=outreach-subtabs-20261203">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=clear-campaign-20261205">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -176,31 +176,33 @@ Black Mountain Technologies
    </ol>
    <p>Share your screen for the ads, project photos and their example. Keep the rest conversational.</p>
    <p>After the ad and project examples: “What questions do you have about what I’ve shown you?” Listen before moving on.</p>
-   <p>After the budget and job-value example: “Does everything here make sense? What questions do you have?” Answer their questions, then: “Okay, good. I’m going to stop sharing my screen, and we’ll keep going.”</p>
+   <p>Use their stated job values for the two- and three-job scenarios. The multiple is gross job revenue divided by Meta ad spend, before project costs and our management fee. Then: “I’m going to stop sharing my screen so we can talk through your questions.”</p>
   </details>
   <details id="sales-presentation-closing-script"><summary>After screen sharing: what we handle and the guarantee</summary>
    <p>“We handle the Meta campaigns, ad creatives, targeting, lead capture and campaign review. Your team follows up with enquiries, quotes the jobs and delivers the work.”</p>
    <p>“Our guarantee is six qualified leads in the first 30 days from campaign launch, with a funded $1,500 USD Meta ad budget. If we don’t deliver those six, we refund the management fees you paid for that period. Ad spend isn’t refundable. Your team quotes and closes the jobs. We’ll cover the management fee at the end.”</p>
   </details>
-  <div id="sales-presentation-editor" hidden></div>
+  <details class="sales-photo-tools"><summary>Project photos for their ad</summary><div id="sales-presentation-editor" hidden></div></details>
   <div data-sales-checkin="presentation" hidden></div>
  </section>
- <section class="stats-section"><h2>5. Questions back and forth and objection handling</h2>
-  <p class="booking-hint">Stop sharing your screen. Find out how they feel about the approach, what is holding them back and whether it solves the problems they described. Ask a question, listen and write down their answer before moving on.</p>
+ <section class="stats-section"><h2>5. Questions and concerns</h2>
+  <p>“I’m going to stop sharing my screen for a moment. Let’s talk through your questions.”</p>
+  <p class="booking-hint">Ask one question, listen, and answer the point they raise. Use their words to clarify what still needs an answer before moving on.</p>
   <div id="sales-open-concerns" class="sales-concerns" hidden></div>
   <div data-sales-guidance="objections" hidden></div>
-  <details id="sales-warmth-script"><summary>Optional numbers recap</summary>
-   <p id="sales-opportunity-recap">“If you closed two of six qualified leads, what would those two jobs be worth at the job values you described? That is a potential gross-revenue example, before your costs.”</p>
-   <p>Use the answers already recorded. Work through their actual concerns without repeating discovery.</p>
+  <details class="sales-objection-help"><summary>Follow-ups if they hesitate</summary>
+   <dl><div><dt>“It’s expensive.”</dt><dd>“Is it the monthly cost itself, or uncertainty about whether it will bring in the right work?”</dd></div><div><dt>“I need to think about it.”</dt><dd>“Of course. What part would you like to think through?”</dd></div><div><dt>“I need to speak with my partner.”</dt><dd>“What would they need to see, and would it help to include them in the conversation?”</dd></div></dl>
+   <p class="booking-hint">Use the question that matches what they actually said. Work through their answer rather than repeating the presentation.</p>
   </details>
   <details id="sales-standard-followup"><summary>Recorded follow-up answers · reference</summary><div id="sales-followup-questions"></div></details>
   <div data-sales-checkin="objections" hidden></div>
  </section>
- <section class="stats-section"><h2>6. The close</h2>
+ <section class="stats-section"><h2>6. Agree on next steps</h2>
+  <div class="sales-offer-summary"><p>“To get this running, our management fee is <strong>$3,000 USD per 30 days</strong>. Your launch ad budget is <strong>$1,500 USD, paid directly to Meta</strong>.”</p><p>“We build the campaign around the work and area we’ve agreed on, qualify the enquiries, and manage the advertising. Your team follows up, quotes, and closes the jobs.”</p></div>
   <div data-sales-checkin="close" hidden></div>
   <div data-sales-guidance="close" hidden></div>
   <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
-  <details id="sales-close-tools" open><summary>Payment and onboarding tools</summary>
+  <details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
   <div id="sales-close-workspace" hidden>
    <p id="sales-close-error" role="alert" hidden></p><p id="sales-close-test-mode" class="booking-hint" hidden>Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
    <h3>1. Email the Stripe link</h3>
@@ -518,15 +520,15 @@ Black Mountain Technologies
 <script src="/crm-assets/research.js?v=reliability-1"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
 <script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
-<script src="/crm-assets/campaign_plan.js?v=simple-creative-20261203"></script>
-<script src="/crm-assets/presentation.js?v=two-job-example-20261203"></script>
+<script src="/crm-assets/campaign_plan.js?v=clear-campaign-20261205"></script>
+<script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/calling.js?v=employees-20261203"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
-<script src="/crm-assets/sales_coach.js?v=test-run-20261203"></script>
-<script src="/crm-assets/sales_coach_ui.js?v=meeting-refresh-20261203"></script>
-<script src="/crm-assets/sales_call.js?v=opening-discovery-transition-20261204"></script>
+<script src="/crm-assets/sales_coach.js?v=clear-campaign-20261205"></script>
+<script src="/crm-assets/sales_coach_ui.js?v=clear-campaign-20261205"></script>
+<script src="/crm-assets/sales_call.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=issuer-client-receipt-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>

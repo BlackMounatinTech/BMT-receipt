@@ -40,7 +40,8 @@ test('canonical discovery links its answer field while concern clarifiers never 
  const discovery = coach.suggest({stage:'questions'});
  assert.deepEqual(discovery.questions.map(q => q.answerKey), ['ideal_jobs','goals','capacity']);
  const clarification = coach.suggest({stage:'close', answers:{...facts, budget:'$3,000 management fee plus ad spend'}, coaching:{...warm, questions:{concerns:['budget','lead_quality','capacity']}}});
- assert.deepEqual(clarification.questions.map(q => q.key), ['lead_quality','budget','capacity']);
+ assert.deepEqual(clarification.questions.map(q => q.key), ['lead_quality','budget']);
+ assert.deepEqual(clarification.concerns.map(c => c.kind), ['lead_quality','budget','capacity']);
  for (const q of clarification.questions) assert.equal(Object.hasOwn(q, 'answerKey'), false);
 });
 test('upstream flags survive later warmth and resolution is per section', () => {
@@ -70,7 +71,7 @@ test('an upstream 1 takes priority over the close', () => {
  assert(!result.questions.some(q => q.prompt === coach.FINAL_FIT));
 });
 test('close ratings 1, 2 and 3 guide their own lower question box', () => {
- const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'next_step_details',stop:true}, 3:{key:'next_step_details',stop:true}};
+ const expected = {1:{key:'warmth_clarification',stop:true}, 2:{key:'next_step',stop:false}, 3:{key:'next_step',stop:false}};
  for (const warmth of [1,2,3]) {
   const result = coach.suggest({stage:'close', answers:facts, coaching:{...warm, close:{warmth, discussed:true, position:'open'}}});
   assert.equal(result.questions[0].key, expected[warmth].key);
@@ -120,14 +121,19 @@ test('considering is distinct from an open close', () => {
  assert.equal(result.readiness, 'Still considering');
  assert(!result.questions.some(q => q.key === 'next_step'));
 });
-test('the exact first and final fit wording is preserved when chosen', () => {
+test('discussion starts with one operational question and advances without asking for presentation approval', () => {
  const first = coach.suggest({stage:'objections', answers:{...facts, fit:''}, coaching:{presentation:{warmth:3, discussed:true}}});
- assert.equal(first.questions[0].prompt, 'How does this approach sound for your business?');
+ assert.equal(first.questions[0].prompt, coach.FIRST_FIT);
  assert.equal(first.questions[0].answerKey, 'fit');
- assert.equal(first.questions.find(q => q.key === 'concerns').answerKey, 'concerns');
- assert.deepEqual(first.questions.map(q => q.key), ['fit','concerns']);
+ assert.deepEqual(first.questions.map(q => q.key), ['fit']);
+ const answered = coach.suggest({stage:'objections', answers:{...facts, fit:'Asked how the enquiries will reach us'}});
+ assert.deepEqual(answered.questions.map(q => q.key), ['concerns']);
+ assert.equal(answered.questions[0].answerKey, 'concerns');
+ assert.doesNotMatch([...first.questions,...answered.questions].map(q=>q.prompt).join('\n'), /how does.*sound|do you think.*good|approve/i);
+ const complete = coach.suggest({stage:'objections', answers:{...facts, concerns:'Questions answered'}});
+ assert.deepEqual(complete.questions, []);
  const final = coach.suggest({stage:'close', answers:facts, coaching:warm});
- assert.equal(final.questions[0].prompt, 'Would you like to move forward?');
+ assert.equal(final.questions[0].prompt, coach.FINAL_FIT);
  assert.equal(final.questions[0].answerKey, 'next_step');
 });
 test('generic objections links canonically while permission and warmth prompts stay separate', () => {
@@ -221,8 +227,9 @@ test('answered next-step questions are not repeated and ambiguous answers never 
   assert.equal(result.readiness,'Answer recorded');assert.match(result.focus,/without repeating|without assuming/);
  }
  const open=coach.suggest({stage:'close',answers:{...facts,fit:''},coaching:{...warm,close:{position:'open'}}});
- assert(!open.questions.some(q=>[coach.FIRST_FIT,coach.FINAL_FIT].includes(q.prompt)));
- assert.equal(open.questions[0].key,'next_step_details');assert.equal(open.stopClose,true);
+ assert(!open.questions.some(q=>q.prompt===coach.FIRST_FIT));
+ assert.equal(open.questions[0].key,'next_step');assert.equal(open.questions[0].prompt,coach.FINAL_FIT);assert.equal(open.stopClose,false);
+ assert.equal(Object.hasOwn(open,'payment'),false);assert.equal(Object.hasOwn(open,'status'),false);
 });
 test('answered permission and low-warmth clarifications do not repeat or relax safeguards', () => {
  const declined=coach.suggest({stage:'close',coaching:{close:{position:'no',responses:{q_follow_up_permission_abc:{prompt:'Follow up?',answer:'No follow up'}}}}});
@@ -273,7 +280,7 @@ test('close asks for a decision instead of restarting discovery or asking about 
  for (const answers of [{}, {ideal_jobs:'House pads'}, facts]) {
   const result = coach.suggest({stage:'close', answers});
   assert.deepEqual(result.questions.map(q => q.key), ['next_step']);
-  assert.equal(result.questions[0].prompt, 'Would you like to move forward?');
+  assert.equal(result.questions[0].prompt, coach.FINAL_FIT);
   assert.equal(result.stopClose, false);
  }
  const considering = coach.suggest({stage:'close', coaching:{close:{position:'considering'}}});
@@ -286,5 +293,40 @@ test('completed worksheet gets at most one final discovery check, never the orig
  assert.deepEqual(result.questions.map(q => q.key), ['discovery_confirmation']);
  const answered = coach.suggest({stage:'questions', discoveryInWorksheet:true, answers:facts, coaching:{questions:{responses:{q_discovery_confirmation_done:{prompt:result.questions[0].prompt,answer:'Nothing else'}}}}});
  assert.deepEqual(answered.questions, []);
+});
+test('late concerns replace generic discussion and never restart missing discovery', () => {
+ for (const kind of ['lead_quality','capacity','decision']) for (const stage of ['objections','close']) {
+  const result=coach.suggest({stage,coaching:{questions:{concerns:[kind]}}});
+  assert.deepEqual(result.questions.map(q=>q.key),[kind]);
+  assert(result.questions.every(q=>!q.answerKey));
+  assert.doesNotMatch(result.questions[0].prompt,/how much additional work|how many additional projects|who else.*involved|what.*service area|before deciding whether the job is worth/i);
+  assert.equal(result.stopClose,true);
+ }
+});
+test('actual concern notes drive a bounded clarification and unresolved topics stay queued', () => {
+ const coaching={presentation:{concerns:['budget','trust','timing'],notes:'I cannot tell what the management fee covers'}};
+ const initial=coach.suggest({stage:'objections',answers:facts,coaching});
+ assert.equal(initial.questions.length,2);assert.equal(initial.concerns.length,3);
+ assert.match(initial.questions[0].prompt,/cannot tell what the management fee covers/);
+ assert(!initial.questions.some(q=>q.prompt===coach.FIRST_FIT||q.key==='concerns'));
+ coaching.objections={responses:{q_budget_saved:{prompt:initial.questions[0].prompt,answer:'It is confidence in the service, rather than the amount'}}};
+ const followup=coach.suggest({stage:'close',answers:facts,coaching});
+ assert.equal(followup.questions[0].key,'budget_clarification');
+ assert.match(followup.questions[0].prompt,/confidence in the service/);
+ assert.equal(followup.stopClose,true);
+ coaching.presentation.resolved=['budget','trust'];
+ const remaining=coach.suggest({stage:'close',answers:facts,coaching});
+ assert.deepEqual(remaining.questions.map(q=>q.key),['timing']);
+ assert.deepEqual(remaining.concerns.map(c=>c.kind),['timing']);
+});
+test('an open position gives one start invitation and an answer still never becomes consent', () => {
+ const input={stage:'close',answers:facts,coaching:{close:{position:'open',warmth:3}}};
+ const invitation=coach.suggest(input);
+ assert.deepEqual(invitation.questions.map(q=>q.key),['next_step']);
+ const answered=coach.suggest({...input,answers:{...facts,next_step:'Send the contract so I can review it'}});
+ assert.deepEqual(answered.questions,[]);assert.equal(answered.stopClose,true);
+ assert.equal(answered.readiness,'Answer recorded');
+ assert.doesNotMatch(JSON.stringify(invitation),/next_step_details|agree on before deciding/);
+ for(const forbidden of ['sale','payment','booking','status','consent'])assert.equal(Object.hasOwn(answered,forbidden),false);
 });
 console.log('PASS:', passed, 'sales coach checks');

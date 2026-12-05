@@ -78,7 +78,6 @@
   remember();
   if(coachUI?.refreshAll)coachUI.refreshAll();else coachUI?.refreshFrom?.('opening');
   const context=displayContext();run.presentationPrepared={source:JSON.stringify(context),context:clone(context)};
-  opportunityRecap();
   // Only refresh the presentation belonging to this prospect. A company
   // switch must never send another company's details into the old window.
   if(presentationWindow&&!presentationWindow.closed&&String(presentationContext?.leadId)===String(record.lead_id)){
@@ -91,20 +90,6 @@
    const row=document.createElement('div');row.className='onboarding-row';const label=document.createElement('label');label.textContent=prompt;label.htmlFor='sales-answer-'+key;
    const input=document.createElement('textarea');input.id=label.htmlFor;input.rows=2;input.maxLength=5000;input.dataset.salesAnswer=key;input.value=answerData[key]||'';input.oninput=changed;row.append(label,input);root.append(row);
   }
- }
- function opportunityRecap(example=window.BMTPresentation?.example?.()){
-  const target=$('#sales-opportunity-recap'),settings=example?.settings;
-  target.textContent='“For illustration, if you closed two of six qualified leads, that would be two additional jobs. We would use the project values you described to work through what that could mean for your business.”';
-  if(!record)return;
-  const plan=window.BMTCampaign?.prepare?.(run?.presentationPrepared?.context||displayContext());
-  if(!plan?.hasJobValue&&(String(example?.id)!==String(record.lead_id)||!settings))return;
-  const low=plan?.hasJobValue?plan.jobLow:Number(settings.job_low),high=plan?.hasJobValue?plan.jobHigh:Number(settings.job_high);
-  if(!Number.isFinite(low)||!Number.isFinite(high)||low<=0||high<low)return;
-  const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
-  const basis=plan?.hasJobValue?'the project values you described':settings.basis==='confirmed'?'the job values you confirmed':'the illustrative job values';
-  const value=low===high?money(low):`${money(low)} to ${money(high)}`;
-  const revenue=low===high?money(2*low):`${money(2*low)} to ${money(2*high)}`;
-  target.textContent=`“If you closed two of those six qualified leads, at ${basis} of ${value} USD per job, that would be ${revenue} USD in potential additional gross revenue for a month, before your costs. Your team quotes and closes the work.”`;
  }
  function buildQuestions(){
   const trade=$('#sales-trade');trade.replaceChildren(new Option('Choose contractor type',''));
@@ -152,7 +137,7 @@
   const intent=++choiceTicket;remember();
   if((fresh||loadSaved)&&run?.saving)await run.saving;
   if(intent!==choiceTicket)return false;
-  const current=++ticket;record=null;run=null;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();opportunityRecap();
+  const current=++ticket;record=null;run=null;answerData={};coachData={};coachUI?.load();form.reset();$('#sales-prospect-context').hidden=true;questions.hidden=true;$('#sales-questions-empty').hidden=false;$('#sales-followup-questions').replaceChildren();$('#sales-booked-details').replaceChildren();$('#sales-prospect-summary').textContent='';error('');draw();
   $('#sales-ryan-launch').hidden=true;$('#sales-presentation-open').href='/sales-presentation';$('#sales-presentation-download').href='/api/sales-presentation?download=1';modeUI();
   if(!id){localStorage.removeItem('bmt-sales-prospect');document.dispatchEvent(new CustomEvent('crm-sales-prospect-selected',{detail:{id:''}}));return true;}
   try{
@@ -231,7 +216,6 @@
  $('#sales-ryan-launch a').onclick=e=>{e.preventDefault();if(!record)return;remember();const popup=window.open(e.currentTarget.href,'_blank','popup,width=800,height=900');if(!popup){error('Allow pop-ups for the CRM, then open practice again.');return;}popup.opener=null;};
  picker.onchange=()=>choose(picker.value);form.oninput=changed;form.onsubmit=e=>{e.preventDefault();return saveFacts();};questions.onsubmit=e=>{e.preventDefault();return saveMeeting();};
  $('#sales-trade').onchange=()=>{collect();renderRows($('#sales-trade-questions'),definition.specific[$('#sales-trade').value]||[]);changed();};
- document.addEventListener('crm-presentation-example-changed',e=>{if(record&&String(e.detail?.id)===String(record.lead_id))opportunityRecap(e.detail);});
  $('#sales-answers-reload').onclick=()=>record?choose(String(record.lead_id),{loadSaved:true}):Promise.resolve(false);
  $('#sales-prospects-refresh').onclick=refresh;
  window.BMTSalesCall={isTestRun,saveMeeting,refreshMeeting,presentationContext:()=>run?.presentationPrepared?clone(run.presentationPrepared.context):null,hasUnsaved:()=>{remember();return !!run&&run.savedSnapshot!==snapshot(run);},open:async id=>{const opened=await refresh({selectedId:String(id)});if(!opened)return false;if(location.hash!=='#sales-call'){skipOpenRefresh=true;location.hash='#sales-call';}return true;}};

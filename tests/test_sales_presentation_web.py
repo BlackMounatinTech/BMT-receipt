@@ -1,5 +1,6 @@
 """The presentation webpage is read-only and shares no private call notes."""
 import os
+import json
 import re
 import tempfile
 import unittest
@@ -21,11 +22,23 @@ class PresentationMarkup(HTMLParser):
         self.sections = []
         self.videos = []
         self.video = None
+        self.scenarios = []
+        self.scenario = None
+        self.scripts = {}
+        self.script_id = None
         self.feed(text)
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         self.elements.append((tag, attrs))
+        if tag == 'article' and 'close-scenario' in attrs.get('class', '').split():
+            self.scenario = {'elements': [], 'text': []}
+            self.scenarios.append(self.scenario)
+        if self.scenario is not None:
+            self.scenario['elements'].append((tag, attrs))
+        if tag == 'script' and attrs.get('id'):
+            self.script_id = attrs['id']
+            self.scripts[self.script_id] = ''
         if tag == 'main':
             self.in_main = True
         if self.in_main and tag == 'section':
@@ -41,10 +54,18 @@ class PresentationMarkup(HTMLParser):
             self.in_main = False
         if tag == 'video':
             self.video = None
+        if tag == 'article':
+            self.scenario = None
+        if tag == 'script':
+            self.script_id = None
 
     def handle_data(self, data):
         if data.strip():
             self.text.append(data.strip())
+            if self.scenario is not None:
+                self.scenario['text'].append(data.strip())
+        if self.script_id is not None:
+            self.scripts[self.script_id] += data
 
     @property
     def visible_text(self):
@@ -201,6 +222,80 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertIn('24-month comparison', text)
         self.assertIn('through November 5', text)
         self.assertIn('Quote value, not collected revenue.', text)
+
+    def test_campaign_has_separate_close_cards_with_each_ad_spend_comparison(self):
+        page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
+        self.assertEqual(len(page.scenarios), 2)
+        for card, count, prefix in zip(page.scenarios, (2, 3), ('two', 'three')):
+            with self.subTest(closed=count):
+                text = ' '.join(card['text'])
+                self.assertIn(f'If you closed {count} of 6 qualified leads', text)
+                self.assertIn('Potential gross job revenue', text)
+                self.assertIn('With $900 ad spend', text)
+                self.assertIn('With $1,500 ad spend', text)
+                self.assertIn('First-period launch budget', text)
+                attrs = [attrs for _, attrs in card['elements']]
+                for marker in (f'data-{prefix}-job-revenue',
+                               f'data-{prefix}-spend-low-multiple',
+                               f'data-{prefix}-spend-high-multiple'):
+                    self.assertEqual(sum(marker in row for row in attrs), 1, marker)
+                self.assertEqual(sum(tag == 'dl' and 'spend-multiples' in attrs.get('class', '').split()
+                                     for tag, attrs in card['elements']), 1)
+                # Before worksheet context arrives there is no fabricated job value or return.
+                self.assertIn('Confirm job value to calculate', text)
+                self.assertNotRegex(text, r'\d+(?:\.\d+)?\s*×')
+        text = page.visible_text
+        self.assertIn('Your stated job value:', text)
+        self.assertIn('before project costs and the $3,000 USD management fee', text)
+        self.assertIn('not a promised close rate or return', text)
+        self.assertIn('Guaranteed launch plan: $1,500 USD funded Meta ad budget.', text)
+        self.assertFalse(any('job-example' in attrs.get('class', '').split()
+                             for _, attrs in page.elements))
+
+    def test_campaign_uses_current_context_and_does_not_restore_legacy_example_numbers(self):
+        import crm_presentation_data as presentation_data
+        record = sales.ryan_test_prospect()
+        lid = record['lead_id']
+        legacy = presentation_data.read(lid)
+        presentation_data.save(lid, {
+            'revision': legacy['revision'],
+            'settings': {**legacy['settings'], 'job_low': 987654, 'job_high': 998877,
+                         'basis': 'confirmed'},
+        })
+        before = presentation_data.read(lid)
+        response = self.client.get(f'/sales-presentation/{lid}')
+        self.assertEqual(response.status_code, 200)
+        page = PresentationMarkup(response.get_data(as_text=True))
+        context = json.loads(page.scripts['campaign-context'])
+        self.assertEqual(context['leadId'], lid)
+        self.assertEqual(context['job_value'], '')
+        self.assertNotIn('settings', context)
+        self.assertNotIn('job_low', context)
+        self.assertNotIn('job_high', context)
+        self.assertIn('Job value to confirm', page.visible_text)
+        self.assertNotIn('987654', response.get_data(as_text=True))
+        self.assertNotIn('998877', response.get_data(as_text=True))
+        self.assertEqual(presentation_data.read(lid), before, 'Viewing cards must not mutate saved legacy data')
+
+    def test_campaign_loads_responsive_creative_and_close_card_styles(self):
+        page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
+        styles = [attrs['href'] for tag, attrs in page.elements
+                  if tag == 'link' and attrs.get('rel') == 'stylesheet']
+        preview = next(href for href in styles if href.split('?')[0] == '/crm-assets/campaign_preview.css')
+        self.assertLess(styles.index(next(href for href in styles if 'sales_presentation.css' in href)),
+                        styles.index(preview), 'Creative/card overrides must follow the base stylesheet')
+        response = self.client.get(preview)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'text/css')
+        css = response.get_data(as_text=True)
+        response.close()
+        for selector in ('.campaign-creative', '.creative-area', '.close-scenarios',
+                         '.close-scenario', '.spend-multiples', '.launch-multiple'):
+            self.assertIn(selector, css)
+        self.assertRegex(css, r'\.close-scenarios\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)')
+        mobile = css[css.index('@media(max-width:760px)'):]
+        self.assertRegex(mobile, r'\.close-scenarios\s*\{[^}]*grid-template-columns:\s*1fr')
+        self.assertIn('overflow-wrap:break-word', css)
 
 
 if __name__ == '__main__':

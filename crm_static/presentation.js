@@ -1,12 +1,15 @@
 (() => {
  const make=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
  let current=null;
- function attach(root,id,{examples=false}={}){
+ const editors=new WeakMap();
+ function attach(root,id,{examples=false,meeting=false}={}){
+  const editor={};editors.set(root,editor);
+  const active=()=>root.isConnected&&editors.get(root)===editor;
   root.replaceChildren();let data=null,dirty=false,busy=false,uploading=false,saveExample=null;
   let photoControls=[];
-  const testRun=()=>examples&&window.BMTSalesCall?.isTestRun?.()===true;
-  const testMessage='Test run: photos and examples are read-only. Choose Real meeting to save changes.';
-  const blocked=()=>{if(!testRun())return false;state.textContent=testMessage;return true;};
+  const testRun=()=>(meeting||examples)&&window.BMTSalesCall?.isTestRun?.()===true;
+  const testMessage='Test run: project photos are read-only. Choose Real meeting to save changes.';
+  const blocked=()=>{if(!active())return true;if(!testRun())return false;state.textContent=testMessage;return true;};
   const state=make('p','Loading presentation photos…','booking-hint'),photos=make('div','','presentation-photos'),form=make('form'),inputs={};
   root.append(photos);
   const upload=make('details');upload.append(make('summary','Add a project photo'));
@@ -33,9 +36,10 @@
    for(const input of [file,source,service,caption,...Object.values(inputs)])input.disabled=readOnly||busy||uploading;
    add.disabled=readOnly||busy||uploading;if(saveExample)saveExample.disabled=readOnly||busy||uploading;
    for(const item of photoControls)item.button.disabled=readOnly||item.fixed||item.pending;
-   if(readOnly)state.textContent=testMessage;else if(state.textContent===testMessage)state.textContent=data?'Photos and example loaded.':'Loading presentation photos…';
+   if(readOnly)state.textContent=testMessage;else if(state.textContent===testMessage)state.textContent=data?'Project photos loaded.':'Loading presentation photos…';
   }
   function draw(){
+   if(!active())return;
    const draft=dirty?Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.value])):null;
    photos.replaceChildren();photoControls=[];
    for(const p of data.photos){const card=make('div','','presentation-photo'),img=make('img');img.src=p.url;img.alt=p.caption;const link=make('a','Photo source ↗');link.href=p.source_url;link.target='_blank';link.rel='noopener';const remove=make('button','Remove photo');remove.type='button';const removal={button:remove,fixed:false,pending:false};photoControls.push(removal);remove.onclick=async()=>{if(blocked())return;removal.pending=true;refreshMode();try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'remove',id:p.id})});draw();state.textContent='Photo removed from the presentation.';}catch(e){state.textContent=e.message;}finally{removal.pending=false;refreshMode();}};const select=make('button',!p.creative_ready?'Higher resolution needed':data.photos.find(x=>x.creative_ready)?.id===p.id?'Used in preview':'Use in preview');select.type='button';const selection={button:select,fixed:!p.creative_ready||data.photos.find(x=>x.creative_ready)?.id===p.id,pending:false};photoControls.push(selection);select.onclick=async()=>{if(blocked()||selection.fixed)return;selection.pending=true;refreshMode();try{data=await api(`/api/leads/${id}/presentation-photos`,{method:'POST',body:JSON.stringify({op:'select',id:p.id})});draw();state.textContent='Preview photo selected.';}catch(e){state.textContent=e.message;}finally{selection.pending=false;refreshMode();}};card.append(img,make('p',p.caption),make('p',`${p.width} × ${p.height} pixels`),link,select,remove);photos.append(card);}
@@ -70,10 +74,10 @@
     file.value='';source.value='';caption.value='';service.value='';upload.open=false;state.textContent='Photo saved. Open the presentation to see the ad concept.';
    }catch(e){state.textContent=e.message;}finally{uploading=false;refreshMode();}
   };
-  api(`/api/leads/${id}/presentation-data`).then(d=>{if(!root.isConnected)return;data=d;draw();state.textContent=testRun()?testMessage:'Photos and example saved separately for this prospect.';}).catch(e=>state.textContent=e.message);
+  api(`/api/leads/${id}/presentation-data`).then(d=>{if(!active())return;data=d;draw();state.textContent=testRun()?testMessage:'Project photos are saved separately for this prospect.';}).catch(e=>{if(active())state.textContent=e.message;});
   refreshMode();return {save,example,refreshMode};
  }
- document.addEventListener('crm-sales-prospect-selected',e=>{const root=document.querySelector('#sales-presentation-editor');root.hidden=!e.detail.id;current=null;if(e.detail.id)current=attach(root,e.detail.id,{examples:true});else root.replaceChildren();});
+ document.addEventListener('crm-sales-prospect-selected',e=>{const root=document.querySelector('#sales-presentation-editor');root.hidden=!e.detail.id;current=null;if(e.detail.id)current=attach(root,e.detail.id,{meeting:true});else{editors.delete(root);root.replaceChildren();}});
  document.addEventListener('crm-sales-run-mode-changed',()=>current?.refreshMode?.());
  window.BMTPresentation={attach,save:()=>current?current.save():Promise.resolve(true),example:()=>current?.example?.()||null};
 })();

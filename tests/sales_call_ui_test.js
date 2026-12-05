@@ -216,9 +216,23 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   await h.select(1);assert.equal(h.context.window.BMTSalesCall.presentationContext().service,'Retaining walls');await h.$('#sales-new-meeting').onclick();assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);assert.match(h.$('#sales-meeting-refresh-state').textContent,/After the questions/);assert.equal(h.state.posts.length,0);
   await h.select('');assert.equal(h.$('#sales-meeting-refresh').disabled,true);assert.equal(h.$('#sales-meeting-refresh').onclick(),false);assert.equal(h.context.window.BMTSalesCall.presentationContext(),null);
  });
- await test('the optional numbers recap uses exactly two closed jobs from the described project values',async()=>{
-  const h=harness();await flush();await h.select(1);h.editAnswer('project_value','$15,000');h.context.window.BMTCampaign={prepare:context=>({hasJobValue:context.job_value==='$15,000',jobLow:15000,jobHigh:15000})};
-  h.$('#sales-meeting-refresh').onclick();const recap=h.$('#sales-opportunity-recap').textContent;assert.match(recap,/closed two/);assert.match(recap,/\$30,000/);assert(!/50%|three jobs|\$45,000/.test(recap));assert.equal(h.state.posts.length,0);
+ await test('meeting preparation passes the stated job value to the presentation without calculating a second recap',async()=>{
+  const h=harness();await flush();await h.select(1);h.editAnswer('project_value','$15,000');
+  h.context.window.BMTCampaign={prepare:()=>{throw Error('Campaign scenarios belong in the presentation, not another meeting recap.');}};
+  assert.equal(h.$('#sales-meeting-refresh').onclick(),true);
+  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'$15,000');
+  assert.equal(h.answer('project_value').value,'$15,000');assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);
+  h.editAnswer('project_value','$18,000–$25,000');h.$('#sales-meeting-refresh').onclick();
+  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'$18,000–$25,000');assert.equal(h.state.posts.length,0);
+ });
+ await test('opening moves from current company research into the tailored discovery transition once',async()=>{
+  const h=harness();await flush();await h.select(1);
+  const transition='All right, I’m going to ask you some more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. This will give me a better understanding of your business so that we can tailor an advertising strategy for you guys. How does that sound?”';
+  assert(h.text().endsWith(transition));assert.equal(h.text().split(transition).length-1,1);
+  assert(h.text().indexOf('Correct me if I got any of that wrong.')<h.text().indexOf(transition));
+  assert.doesNotMatch(h.text(),/blowing smoke|Because when I give you our guarantee/);
+  await h.select(2);assert.match(h.text(),/services include Pavers/);assert.match(h.text(),/service areas: Mesa/);
+  assert(h.text().endsWith(transition));assert.equal(h.text().split(transition).length-1,1);assert.equal(h.state.posts.length,0);
  });
  await test('Save company facts leaves meeting answers out of the research-only write',async()=>{
   const h=harness();await flush();await h.select(1);h.editAnswer('goals','Current meeting goal');h.editCoach(firstCoach);h.fields.services.value='Site grading';h.form.oninput();assert.equal(await h.form.onsubmit({preventDefault(){}}),true);

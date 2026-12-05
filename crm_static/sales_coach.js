@@ -8,8 +8,10 @@
  const STAGES = Object.freeze(['opening', 'questions', 'presentation', 'objections', 'close']);
  const STAGE_LABELS = Object.freeze({opening:'Opening', questions:'Questions', presentation:'Presentation', objections:'Objections', close:'Close'});
  const CONCERN_LABELS = Object.freeze({fit:'Business fit', lead_quality:'Enquiry quality', budget:'Budget', trust:'Trust and evidence', capacity:'Capacity', decision:'Decision process', timing:'Timing'});
- const FIRST_FIT = 'How does this approach sound for your business?';
- const FINAL_FIT = 'Would you like to move forward?';
+ // Keep the saved fit/next_step keys compatible with earlier meetings. These
+ // are invitations to ask questions or decide, never evidence of agreement.
+ const FIRST_FIT = 'What questions do you have about how this campaign would work for your company?';
+ const FINAL_FIT = 'Would you like to get your campaign started?';
  const text = value => typeof value === 'string' ? value.trim() : '';
  const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
  const section = (coaching, stage) => object(coaching[stage]);
@@ -65,9 +67,10 @@
    const data = section(coaching, s);
    return Array.isArray(data.concerns) && data.concerns.includes(kind) && Array.isArray(data.resolved) && data.resolved.includes(kind);
   });
-  const questions = [];
+  const questions = [], laterDiscussion = stage === 'objections' || stage === 'close';
+  const questionLimit = laterDiscussion ? 2 : 3;
   const add = (key, prompt, why, answerKey) => {
-   if (questions.length < 3 && !questions.some(q => q.key === key) && !response(key, prompt)) {
+   if (questions.length < questionLimit && !questions.some(q => q.key === key) && !response(key, prompt)) {
     const question = {key, prompt, why};
     if (answerKey) question.answerKey = answerKey;
     questions.push(question);
@@ -103,28 +106,29 @@
   function concernQuestion(concern) {
    const recorded = response(concern.kind), followUpKey = concern.kind + '_clarification';
    if (response(followUpKey)) return;
-   const detail = contextText(recorded?.answer || answers[concern.kind]);
+   const note = concern.notes.replace(/^(Opening|Questions|Presentation|Objections|Close): /gm, '');
+   const detail = contextText(recorded?.answer || answers[concern.kind] || note);
    const followUps = {
-    fit:'Which part still needs adjusting for your business?',
-    lead_quality:'Which of those requirements should we clarify before an enquiry is passed to you?',
-    budget:'What part of the cost or payment terms still needs an answer?',
-    trust:'What evidence would help you evaluate that point?',
-    capacity:'What would need to change to make that workload manageable?',
-    decision:'What information does everyone involved still need?',
-    timing:'What needs to happen before you would want to revisit this?'
+    fit:'Which part of the proposed campaign would you want to change?',
+    lead_quality:'Which part of how we would qualify enquiries would you like to go through?',
+    budget:'Is it the cost itself, or confidence in what we would deliver, that you would like to work through?',
+    trust:'What would you need to see from us to feel confident in the plan?',
+    capacity:'How would you want us to account for that when planning the campaign?',
+    decision:'What information would help you or anyone else involved make the decision?',
+    timing:'What part would you like to think through before choosing a start date?'
    };
    if (recorded) {
     add(followUpKey, (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + followUps[concern.kind], 'Use their recorded answer to clarify the remaining ' + CONCERN_LABELS[concern.kind].toLowerCase() + ' concern. Mark the topic answered only after checking it with them.');
     return;
    }
    const prompts = {
-    fit:'Which part of this approach fits your business, and which part needs adjusting?',
-    lead_quality:"When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",
+    fit:'Which part of the proposed campaign would you want to change?',
+    lead_quality:laterDiscussion ? 'What would you like us to clarify about how enquiries are qualified before they reach you?' : "When someone asks for a quote, what do you need to know before deciding whether the job is worth going out to look at?\n\nIf needed, ask:\n• What details do you need about the work?\n• What’s your service area for those jobs?\n• Do you ask their budget before visiting?\n• Do you check when they want to start?",
     budget:has('budget') ? 'What still needs to be clarified about the cost or payment terms?' : 'What would you need to understand about the management fee and ad spend before deciding whether the cost fits?',
     trust:'What would you like to verify about how we run and report on the advertising?',
-    capacity:work + (has('capacity') ? 'what would make the additional workload manageable within the capacity you described?' : 'how much additional work could your team realistically handle each month?'),
-    decision:has('decision') ? 'What does everyone involved need in order to evaluate this?' : 'Who else, if anyone, needs to be part of evaluating this?',
-    timing:'What needs to be in place before it makes sense to revisit this?'
+    capacity:laterDiscussion ? 'What concerns do you have about handling the enquiries from the campaign?' : work + (has('capacity') ? 'what would make the additional workload manageable within the capacity you described?' : 'how much additional work could your team realistically handle each month?'),
+    decision:laterDiscussion || has('decision') ? 'What information is still needed to make the decision?' : 'Who else, if anyone, needs to be part of evaluating this?',
+    timing:'What would need to be in place before you would be ready to start?'
    };
    const prompt = detail ? (work ? work + 'you' : 'You') + ' noted “' + detail + '”. ' + followUps[concern.kind] : prompts[concern.kind];
    add(concern.kind, prompt.charAt(0).toUpperCase() + prompt.slice(1), CONCERN_LABELS[concern.kind] + ' is unresolved in ' + concern.sections.map(s => STAGE_LABELS[s]).join(', ') + '.' + (concern.notes ? ' Recorded note: ' + contextText(concern.notes) : ''));
@@ -154,8 +158,13 @@
   const essential = missing.filter(([key]) => ['ideal_jobs','goals','capacity','project_value'].includes(key));
   if (stage === 'questions' && essential.length && !concerns.length && !lowWarmth && !considering) { stopClose = true; readiness = 'Discovery incomplete'; }
   function addDiscovery(items) { for (const [key, prompt, why] of items) add(key, prompt.charAt(0).toUpperCase() + prompt.slice(1), why, key); }
-  function addFit() { if (!has('fit') && !resolved('fit') && position !== 'open') add('fit', FIRST_FIT, 'Check whether they see value; do not assume enthusiasm from a warmth rating.', 'fit'); }
-  function addConcerns() { if (!has('concerns')) add('concerns', 'Is there anything about this approach that you would like us to clear up?', 'Give them room to raise a concern without suggesting that one must exist.', 'concerns'); }
+  function addDiscussion() {
+   if (!has('fit') && !resolved('fit')) {
+    add('fit', FIRST_FIT, 'Listen to their practical questions. Answer what they ask before moving to a decision.', 'fit');
+   } else if (!has('concerns')) {
+    add('concerns', 'What, if anything, would you need to clear up before deciding whether to get started?', 'Give them room to name a real concern; do not ask them to approve the presentation.', 'concerns');
+   }
+  }
 
   if (stage === 'questions') {
    focus = concerns.length || lowWarmth ? 'Clarify the earlier concern, then complete the discovery worksheet.' : 'Learn about the projects, goals and capacity' + (company ? ' at ' + company : '') + ' before presenting an example.';
@@ -167,25 +176,21 @@
    focus = concerns.length || lowWarmth ? 'Address the open concern, then show the examples.' : 'Show the advertising examples and connect them to what they already told you. Use confirmed facts, then pause for their questions.';
    // Discovery belongs in Questions. Missing entries never restart it here.
   } else if (stage === 'objections') {
-   focus = concerns.length || lowWarmth ? 'Work through what is still unclear, one concern at a time.' : 'Ask how they feel about the approach, then listen to their questions or concerns.';
-   addFit(); addConcerns();
+   focus = concerns.length || lowWarmth ? 'Answer the concern they raised, then use one follow-up to understand what still needs an answer.' : 'Invite their practical questions, answer them directly, then find out whether anything still stands in the way of starting.';
+   if (!concerns.length && !lowWarmth) addDiscussion();
   } else {
    if (concerns.length || lowWarmth) {
     focus = 'Clarify the unresolved points before asking for a decision.';
    } else if (considering) {
     stopClose = true;
     focus = 'Give them space to explain what they still need before making a decision.';
-    if (!has('objections')) add('objections','What would you need us to clear up before you decide?','Use their answer to address what remains; do not repeat discovery or assume agreement.','objections');
-   } else if (position === 'open') {
-    focus = 'They are open to discussing next steps. Clarify the practical next step without assuming a purchase, payment or booking.';
-    add('next_step_details', 'What would you need to agree on before deciding on a next step?', 'Their explicit position is recorded; do not repeat the value or help question.');
-    readiness = 'Next step to agree'; stopClose = true;
+    if (!has('objections')) add('objections','What is the main thing you would like to think through before deciding?','Listen for the actual remaining point, answer it, and agree on a follow-up only if they want one.','objections');
    } else if (has('next_step')) {
     focus = 'Their next-step answer is recorded. Use that answer to agree on an appropriate next step without repeating the question or assuming agreement.';
     readiness = 'Answer recorded'; stopClose = true;
    } else {
-    focus = 'Ask for a decision, then listen to their answer.';
-    add('next_step', FINAL_FIT, 'Invite a decision without assuming agreement.', 'next_step');
+    focus = position === 'open' ? 'They are open to next steps. Make the start invitation clearly, then wait for their answer; no purchase or payment is assumed.' : 'After explaining the offer and answering their questions, make one clear invitation to start. Then listen.';
+    add('next_step', FINAL_FIT, 'Ask for their decision. Only their explicit answer can establish agreement; a warmth score cannot.', 'next_step');
     readiness = 'Ready to ask about the next step'; stopClose = false;
    }
   }
