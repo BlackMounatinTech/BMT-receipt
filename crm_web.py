@@ -716,7 +716,7 @@ def reset_call_day():
 @app.get('/api/calling/lists/<list_id>')
 def call_list(list_id):
     import crm_calling
-    return jsonify(leads=crm_calling.items(list_id))
+    return jsonify(leads=crm_calling.items(list_id,uncalled_only=request.args.get('view')!='source'))
 
 
 @app.post('/api/calling/import')

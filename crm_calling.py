@@ -45,9 +45,15 @@ def ensure_manual_membership(con, lead_id):
     return 'manual-leads'
 
 
-def record_event(con, key, lead_id, result, stamp):
-    con.execute('INSERT OR IGNORE INTO crm_call_events(event_key,lead_id,outcome,created_at) VALUES(?,?,?,?)',
+def record_event(con, key, lead_id, result, stamp, *, historical=False):
+    inserted=con.execute('INSERT OR IGNORE INTO crm_call_events(event_key,lead_id,outcome,created_at) VALUES(?,?,?,?)',
                 (key,lead_id,result,stamp))
+    if inserted.rowcount and not historical:
+        # A live call completes any currently pending outreach handoff atomically.
+        # Replaying old notes must never close a deliberately reopened callback.
+        con.execute("""UPDATE crm_call_items SET outcome=?,called_at=?
+            WHERE lead_id=? AND list_id IN ('warm-leads','dm-leads') AND outcome IS NULL""",
+            (result,stamp,lead_id))
 
 
 def call_counts(reset=False, instant=None):
@@ -63,7 +69,7 @@ def call_counts(reset=False, instant=None):
         for note in con.execute("SELECT id,lead_id,text,created_at FROM crm_notes WHERE text LIKE 'Phone: %'"):
             result=note['text'].split('\n',1)[0][7:]
             if result in ('Called','No answer','Not interested','Follow up'):
-                record_event(con,'note:'+str(note['id']),note['lead_id'],result,note['created_at'])
+                record_event(con,'note:'+str(note['id']),note['lead_id'],result,note['created_at'],historical=True)
         if reset:
             maximum=con.execute('SELECT COALESCE(MAX(id),0) FROM crm_call_events').fetchone()[0]
             con.execute('INSERT OR REPLACE INTO crm_call_day_reset VALUES(?,?,?)',(day,maximum,store.now()))
@@ -225,7 +231,7 @@ def lists():
     return crm_schedules.lists() + queues + [research] + [l for l in imported_lists if l['id'] not in ('dm-leads','warm-leads','manual-leads')]
 
 
-def items(list_id):
+def items(list_id, *, uncalled_only=False):
     import crm_schedules
     if list_id.startswith('schedule:'):return crm_schedules.items(list_id)
     with store.connect() as con:
@@ -241,9 +247,22 @@ def items(list_id):
         if list_id in ('dm-leads','warm-leads'):
             import crm_outreach_inbox
             crm_outreach_inbox.schema(con)
-            handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
-            rows=[dict(r,dm_context=handoffs.get(r['id'],{}).get('summary','')) for r in rows if not r['outcome'] and r['status'] not in ('Won','Lost','Call booked') and handoffs.get(r['id'],{}).get('list_id',list_id)==list_id]
+            handoffs=crm_outreach_inbox.call_handoffs(con)
+            pending=[]
+            for row in rows:
+                if row['outcome'] or row['status'] in ('Won','Lost','Call booked'):
+                    continue
+                handoff=handoffs.get(row['id'])
+                if handoff and (handoff['completed'] or handoff['list_id']!=list_id):
+                    continue
+                if not handoff and row['last_called_at']:
+                    continue
+                pending.append(dict(row,dm_context=handoff['summary'] if handoff else ''))
+            rows=pending
             rows.sort(key=lambda r:r['position'],reverse=True)
+        elif uncalled_only:
+            rows=[r for r in rows if not (r['last_called_at'] or r['outcome'] or r['is_test'])
+                  and r['status'] not in ('Won','Lost','Call booked')]
         return rows
 
 
