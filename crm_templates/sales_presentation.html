@@ -2,113 +2,111 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#101d31">
-  <title>Advertising for {{ presentation.company }} · Black Mountain Technologies</title>
+  <meta name="theme-color" content="#112739">
   <link rel="icon" href="/sales-presentation/assets/bmt-logo-mountains.png">
-  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=simple-creative-20261203">
-  <link rel="stylesheet" href="/crm-assets/campaign_preview.css?v=prospect-close-20261205">
-  <script defer src="/crm-assets/campaign_plan.js?v=plain-objections-20261205"></script>
-  <script defer src="/crm-assets/sales_presentation.js?v=plain-objections-20261205"></script>
+  <title>{{ presentation.company }} · Campaign presentation · Black Mountain Technologies</title>
+  <link rel="stylesheet" href="/crm-assets/sales_presentation.css?v=approved-20261207">
+  <script src="/crm-assets/campaign_plan.js?v=approved-20261207" defer></script>
+  <script src="/crm-assets/sales_presentation.js?v=approved-20261207" defer></script>
 </head>
 <body data-lead-id="{{ presentation.lead_id if presentation.lead_id is not none else '' }}">
-<a class="skip" href="#main">Skip to presentation</a>
-<header class="topbar">
-  <a class="brand" href="#main" aria-label="Black Mountain Technologies presentation"><img src="/sales-presentation/assets/bmt-logo-mountains.png" alt="" width="38" height="38"><span>BLACK MOUNTAIN<small>TECHNOLOGIES</small></span></a>
-  <nav aria-label="Presentation sections"><a href="#results">The ad</a><a href="#quoted-work">Quoted work</a><a href="#projects">Projects</a><a href="#your-campaign">Your campaign</a></nav>
-  <button class="present-button" id="present-toggle" type="button">Full screen</button>
+<a class="skip" href="#proof">Skip to presentation</a>
+<header class="bar">
+  <div class="bar-inner">
+    <a class="brand" href="#proof"><img src="/sales-presentation/assets/bmt-logo-mountains.png" alt="" width="42" height="42"><span>Black Mountain<small>Technologies</small></span></a>
+    <nav aria-label="Presentation"><a href="#proof">The ad</a><a href="#projects">Projects</a><a href="#campaign">Your campaign</a><a href="#numbers">The numbers</a><button id="present-toggle" type="button">Full screen</button></nav>
+  </div>
 </header>
-<main id="main">
-  <section id="results" class="section results">
-    <div class="result-heading"><h1>Ads that start the conversation.</h1><p>Black Mountain Dirt Works · Meta Messenger · August 19–31, 2026</p></div>
-    <div class="ad-proof">
-      <figure class="actual-creative"><img src="/sales-presentation/assets/bmdw-messenger-creative.png" alt="Actual Black Mountain Dirt Works ad showing foundation excavation, services, service area and the call or text number" fetchpriority="high" width="1080" height="1350"><figcaption>Foundation excavation · Actual ad creative</figcaption></figure>
-      <div class="campaign-result">
-        <div class="main-result"><strong>20</strong><h2>conversations<br>in 13 days.</h2></div>
-        <dl class="metrics"><div><dt>Ad spend · CAD</dt><dd>$189.54</dd></div><div><dt>Per conversation · CAD</dt><dd>$9.48</dd></div><div><dt>Link clicks</dt><dd>101</dd></div><div><dt>Impressions</dt><dd>14,510</dd></div></dl>
-        <div class="ad-points"><span>Clear services</span><span>Local service area</span><span>Simple way to enquire</span></div>
-        <p class="fine">Historical campaign results. Conversations are not confirmed jobs.</p>
+<main class="wrap">
+  <section id="results"><span id="proof"></span>
+    <p class="eyebrow">Black Mountain Dirt Works · Meta Messenger</p>
+    <h1>Ads that start the conversation.</h1>
+    <div class="proof-layout">
+      <figure class="creative"><a href="/sales-presentation/assets/bmdw-messenger-creative.png"><img src="/sales-presentation/assets/bmdw-messenger-creative.png" width="1080" height="1350" alt="The foundation excavation ad showing the contractor’s services, service area and contact number"></a><figcaption>Actual ad creative · August 19–31, 2026</figcaption></figure>
+      <div class="outcome">
+        <p class="big">20</p><h2>conversations in 13 days</h2>
+        <dl class="metrics">
+          <div><dt>Meta ad spend</dt><dd>$189.54 <small>CAD</small></dd></div>
+          <div><dt>Per conversation</dt><dd>$9.48 <small>CAD</small></dd></div>
+          <div><dt>Link clicks</dt><dd>101</dd></div><div><dt>Impressions</dt><dd>14,510</dd></div>
+        </dl>
       </div>
     </div>
   </section>
-
-  <section id="quoted-work" class="quoted-work">
-    <div class="wrap">
-      <div class="quote-heading"><h2>Quoted work from targeted Meta ads.</h2><p>2025–2026 · through November 5</p></div>
-      <dl class="quote-stats" aria-label="1,662,724.46 Canadian dollars in quoted work across 131 sent quote records, spread across 24 months for comparison">
-        <div><dt>Quoted work · CAD</dt><dd>{{ presentation.quote_summary.total_display }}</dd></div><div><dt>Per month · 24-month comparison</dt><dd>{{ presentation.quote_summary.monthly_display }}</dd></div><div><dt>Quotes sent</dt><dd>{{ presentation.quote_summary.records }}</dd></div>
-      </dl>
-      <p class="fine">Quote value, not collected revenue.</p>
+  <section id="projects">
+    <p class="eyebrow">The wider track record</p><h2>From advertising to job sites.</h2>
+    <p class="intro" id="quoted-work">Black Mountain Dirt Works sent {{ presentation.quote_summary.records }} quotes worth <strong>{{ presentation.quote_summary.value_display }} CAD</strong> from January 2025 through November 5, 2026. Michael traced those enquiries to targeted Meta ads.</p>
+    <p>Here are three multi-five-figure jobs the company secured through Meta advertising.</p>
+    <div class="project-list">
+      <article id="institute"><h3>Institute infrastructure upgrade</h3>
+        <div class="pair">
+          <figure><a href="/sales-presentation/assets/bmdw-institute-block-lift.jpg"><img loading="lazy" width="1600" height="1200" src="/sales-presentation/assets/bmdw-institute-block-lift.jpg" alt="Excavator lifting a concrete retaining block at the Institute"></a><figcaption>Moving concrete retaining blocks</figcaption></figure>
+          <figure><a href="/sales-presentation/assets/bmdw-institute-wall-progress.jpg"><img loading="lazy" width="1600" height="1200" src="/sales-presentation/assets/bmdw-institute-wall-progress.jpg" alt="Compact excavator working alongside the retaining wall at the Institute"></a><figcaption>Building the retaining wall</figcaption></figure>
+        </div>
+      </article>
+      <article id="courtenay"><h3>Courtenay backyard transformation</h3>
+        <div class="pair">
+          <figure><a href="/sales-presentation/assets/bmdw-backyard-before-patio.jpg"><img loading="lazy" src="/sales-presentation/assets/bmdw-backyard-before-patio.jpg" alt="Courtenay backyard before restoration, viewed toward the house"></a><figcaption>Before</figcaption></figure>
+          <figure><a href="/sales-presentation/assets/bmdw-backyard-after-patio.jpg"><img loading="lazy" src="/sales-presentation/assets/bmdw-backyard-after-patio.jpg" alt="Restored Courtenay backyard and concrete patio viewed toward the house"></a><figcaption>After</figcaption></figure>
+        </div>
+      </article>
+      <article id="retaining-wall"><h3>Tiered retaining wall and patio</h3>
+        <div class="pair">
+          <figure><a href="/sales-presentation/assets/bmdw-tiered-before.jpg"><img loading="lazy" src="/sales-presentation/assets/bmdw-tiered-before.jpg" alt="Excavation before the tiered wall and patio were built"></a><figcaption>Before</figcaption></figure>
+          <figure><a href="/sales-presentation/assets/bmdw-tiered-after.jpg"><img loading="lazy" src="/sales-presentation/assets/bmdw-tiered-after.jpg" alt="The completed tiered retaining wall and patio"></a><figcaption>After</figcaption></figure>
+        </div>
+      </article>
     </div>
   </section>
-
-  <section id="projects" class="projects-section">
-    <div class="projects-heading wrap"><h2>The projects.</h2><p>Multi-five-figure jobs secured through Meta ads.</p></div>
-    {% for project in presentation.projects %}
-    <article id="{{ project.anchor }}" class="project wrap {{ project.get('orientation','landscape') }}">
-      <div class="project-heading"><h3>{{ project.name }}</h3><span>Multi-five-figure job</span></div>
-      {% if project.get('gallery') %}
-      <div class="project-gallery" aria-label="Institute infrastructure upgrade project photos">
-      {% for photo in project.gallery %}
-        <figure><button type="button" class="photo-open" data-photo="{{ photo.url }}" data-caption="{{ photo.caption }}" aria-label="Enlarge Institute project photo: {{ photo.caption }}"><img src="{{ photo.url }}" alt="{{ photo.caption }}" loading="lazy" width="{{ photo.width }}" height="{{ photo.height }}"></button><figcaption>{{ photo.caption }}</figcaption></figure>
-      {% endfor %}
+  <section id="your-campaign"><span id="campaign"></span>
+    <p class="eyebrow">Illustrative ad</p><h2>Your campaign.</h2>
+    <p id="open-in-call" {% if presentation.lead_id %}hidden{% endif %}>Open this presentation from the call worksheet to see the selected customer’s ad.</p>
+    <div id="campaign-details" class="campaign-layout" {% if presentation.lead_id is none %}hidden{% endif %}>
+      <article class="social" aria-label="Illustrative social media ad">
+        <div class="social-header"><span id="initials" class="avatar" aria-hidden="true"></span><div><strong id="advertiser">{{ presentation.company }}</strong><small>Sponsored</small></div></div>
+        <p class="social-copy" id="ad-copy" data-campaign-ad-body></p>
+        <figure class="social-photo"><img id="project-photo" data-prospect-photo {% if presentation.photo %}src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}"{% else %}alt="" hidden{% endif %}><p id="missing-photo" data-prospect-photo-placeholder {% if presentation.photo %}hidden{% endif %}>Project photo pending</p></figure>
+        <div class="ad-footer"><div><h3>Have a project in mind?</h3><p>Let’s talk.</p></div><span class="ad-cta">Request a quote</span></div>
+        <p class="ad-phone" id="ad-phone" {% if not presentation.phone %}hidden{% endif %}>{% if presentation.phone %}Call or text {{ presentation.phone }}{% endif %}</p>
+      </article>
+      <div class="brief"><h3>What the enquiry covers</h3><p>Which project do you have in mind? Where is the job, what budget have you set aside, and when would you like to start?</p>
+        <h3>The guarantee</h3><p>Six qualified leads every active, funded 30-day period. Your team quotes and closes the work.</p>
+        <details><summary>What counts as a qualified lead?</summary><p>A unique new homeowner or authorized decision-maker with valid contact details, in your service area, who wants a project you offer. Their budget and timing must fit the criteria we agree on before launch.</p><p>If we miss six, we refund any management fee paid for that period within 10 business days after it ends and waive any unpaid balance for that period. Meta ad spend stays with Meta.</p></details>
       </div>
-      {% else %}
-      <div class="photo-pair">
-      {% for side in ['before','after'] %}
-        <figure>
-          <button type="button" class="photo-open" data-photo="{{ project[side + '_url'] }}" data-caption="{{ project.name }} · {{ project.get(side + '_label',side|upper) }}" aria-label="Enlarge {{ side }} photo: {{ project.name }}"><img src="{{ project[side + '_url'] }}" alt="{{ project.name }} — {{ project.get(side + '_label',side|upper)|lower }}" loading="lazy"></button>
-          <figcaption>{{ project.get(side + '_label',side|upper) }}</figcaption>
-        </figure>
-      {% endfor %}
-      </div>
-      {% endif %}
-    </article>
-    {% endfor %}
+    </div>
   </section>
-
-  <section id="your-campaign" class="your-campaign section">
-    <div class="wrap">
-      <h2>Your campaign.</h2>
-      <div class="prospect-layout">
-        <div class="ad-concept">
-          <p class="concept-label">Your ad concept · {{ presentation.company }}</p>
-          <article class="social-ad">
-            <div class="social-identity"><span class="company-monogram" aria-hidden="true">{{ presentation.company[:1] }}</span><div><strong>{{ presentation.company }}</strong><span>Sponsored</span></div></div>
-            <p class="social-copy" data-campaign-ad-body>Tell us about your project and request a quote.</p>
-            <div class="campaign-creative">
-              <img class="prospect-photo" data-prospect-photo {% if presentation.photo %}src="{{ presentation.photo.url }}" alt="{{ presentation.photo.caption }}"{% else %}alt="" hidden{% endif %} loading="lazy">
-              <div class="photo-placeholder" data-prospect-photo-placeholder {% if presentation.photo %}hidden{% endif %}><strong>Your project photo</strong><p>Creative built around your completed work.</p></div>
-              <span class="creative-area" data-prospect-area>{{ presentation.area }}</span>
-              <div class="creative-heading"><h3 data-campaign-headline>Have a project in mind?</h3><p>Let’s talk.</p></div>
-            </div>
-            <div class="social-action"><div><strong data-campaign-services>{{ presentation.service }}</strong><span>Tell us what you have in mind.</span></div><span class="mock-cta">Request a quote</span></div>
-          </article>
-        </div>
-        <div class="campaign-plan">
-          <dl class="campaign-brief"><div><dt>The work</dt><dd data-prospect-service>{{ presentation.service }}</dd></div><div><dt>The area</dt><dd data-prospect-area>{{ presentation.area }}</dd></div><div><dt>The enquiry</dt><dd data-prospect-inquiry>Project, location, budget and contact details.</dd></div></dl>
-          <dl class="campaign-budget"><div><dt>Daily Meta ad budget</dt><dd>$30–$50 <span>USD</span></dd></div><div><dt>30-day Meta ad budget</dt><dd>$900–$1,500 <span>USD</span></dd></div></dl>
-          <div class="campaign-leads"><strong>6</strong><div><h3>Qualified leads</h3><p>Guaranteed each active, funded 30-day period</p></div></div>
-          <p class="launch-budget">Guaranteed launch plan: $1,500 USD funded Meta ad budget.</p>
-          <details class="guarantee-terms"><summary>Monthly guarantee and qualified leads</summary><p>Six qualified leads in each active, funded 30-day period. Launch requires a $1,500 USD Meta ad budget; subsequent periods use the agreed $900–$1,500 USD budget. A qualified lead is a unique new homeowner or decision-maker with valid contact details, in your agreed service area, asking for work within your services, with confirmed buying interest, a budget that fits the project, and timing that fits your availability. We agree on these criteria before launch. If we miss six, management fees paid for that period are refunded within 10 business days and any unpaid balance for that period is waived. Meta ad spend is not refundable. Your team quotes and closes the work.</p></details>
-        </div>
+  <section id="numbers">
+    <p class="eyebrow">30-day illustration · USD</p><h2>What a win is worth.</h2>
+    <p id="numbers-blank">Add a typical job value in the worksheet to calculate the gross job value and spending multiples.</p>
+    <div id="numbers-detail" hidden>
+      <div class="illustration">
+        <div><span class="label">Typical job value</span><strong id="job-range"></strong></div>
+        <label>Jobs your team closes out of six leads<select id="wins">{% for wins in range(7) %}<option value="{{ wins }}"{% if wins == 2 %} selected{% endif %}>{{ wins }}</option>{% endfor %}</select></label>
+        <div><span class="label">Illustrative gross job value</span><strong id="gross-range"></strong></div>
       </div>
-      <div class="campaign-outcome" aria-labelledby="campaign-outcome-title">
-        <div class="outcome-heading"><h3 id="campaign-outcome-title">What two or three jobs could mean.</h3><p>Your stated job value: <strong data-job-value>Job value to confirm</strong></p></div>
-        <div class="close-scenarios">
-          <article class="close-scenario"><h4>If you closed <strong>2 of 6</strong> qualified leads</h4><p class="scenario-revenue" data-two-job-revenue>Confirm job value to calculate</p><p class="scenario-revenue-label">Potential gross job revenue</p><dl class="spend-multiples"><div><dt>On $3,900 total marketing cost</dt><dd data-two-spend-low-multiple>—</dd></div><div class="launch-multiple"><dt>On $4,500 total marketing cost<span>First-period launch budget</span></dt><dd data-two-spend-high-multiple>—</dd></div></dl></article>
-          <article class="close-scenario"><h4>If you closed <strong>3 of 6</strong> qualified leads</h4><p class="scenario-revenue" data-three-job-revenue>Confirm job value to calculate</p><p class="scenario-revenue-label">Potential gross job revenue</p><dl class="spend-multiples"><div><dt>On $3,900 total marketing cost</dt><dd data-three-spend-low-multiple>—</dd></div><div class="launch-multiple"><dt>On $4,500 total marketing cost<span>First-period launch budget</span></dt><dd data-three-spend-high-multiple>—</dd></div></dl></article>
-        </div>
-        <p class="campaign-example-note">Multiples compare potential gross job revenue with total marketing cost: the $3,000 USD management fee plus Meta ad spend, before project costs. These are two possible closing scenarios, not a promised close rate or return.</p>
-        <p class="campaign-capacity-note" data-capacity-note hidden></p>
+      <div class="cost-grid">
+        <article class="period"><h3>First 30 days</h3><dl class="costs">
+          <div><dt>Meta ad spend</dt><dd>$1,500</dd></div><div><dt>Management fee</dt><dd>$3,000</dd></div><div><dt>Total marketing cost</dt><dd>$4,500</dd></div>
+          <div><dt>Gross job value ÷ ad spend</dt><dd id="launch-ad"></dd></div><div><dt>Gross job value ÷ total cost</dt><dd id="launch-all"></dd></div>
+        </dl></article>
+        <article class="period"><h3>Later 30-day period</h3><dl class="costs">
+          <div><dt>Agreed Meta budget example</dt><dd id="later-ad-budget"></dd></div><div><dt>Management fee</dt><dd>$3,000</dd></div><div><dt>Total marketing cost</dt><dd id="later-cost"></dd></div>
+          <div><dt>Gross job value ÷ ad spend</dt><dd id="later-ad"></dd></div><div><dt>Gross job value ÷ total cost</dt><dd id="later-all"></dd></div>
+        </dl></article>
       </div>
-      <div class="campaign-checkpoint"><h3>Let’s talk through your questions.</h3></div>
+      <p class="fine">Illustrative gross job value is the contract value before job costs, overhead and taxes. Actual sales depend on your team closing the work. Later periods use an agreed $900–$1,500 Meta budget.</p>
+      <p id="contribution" hidden></p>
     </div>
   </section>
 </main>
-<footer class="footer wrap"><span>BLACK MOUNTAIN TECHNOLOGIES</span><a href="https://blackmountaintech.ca/" target="_blank" rel="noopener">blackmountaintech.ca</a><a href="{{ presentation.pdf_url }}">Download PDF copy</a></footer>
-<dialog id="photo-dialog" aria-label="Project photo"><button id="photo-close" type="button">Close photo</button><img id="photo-full" alt=""><p id="photo-caption"></p></dialog>
+<footer class="wrap"><a href="{{ presentation.pdf_url }}">Download PDF copy</a></footer>
 <script id="campaign-context" type="application/json">{{ presentation.campaign_context|tojson }}</script>
+<dialog id="photo-viewer" aria-labelledby="photo-caption">
+  <button id="close-photo" type="button">Close photo</button>
+  <figure><img id="full-photo" alt=""><figcaption id="photo-caption"></figcaption></figure>
+</dialog>
 </body>
 </html>

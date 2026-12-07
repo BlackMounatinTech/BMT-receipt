@@ -1,6 +1,6 @@
 (()=>{
 const dialog=$('#customer-profile');let record=null,dirty=false,ticket=0,busy=false;
-let salesLabels={};api('/api/sales-call/questions').then(r=>{salesLabels=Object.fromEntries([...r.common,...Object.values(r.specific).flat(),...r.follow_up]);salesLabels.trade='Contractor type';}).catch(()=>{});
+let salesLabels={};api('/api/sales-call/questions').then(r=>{salesLabels={...Object.fromEntries([...r.common,...Object.values(r.specific).flat(),...r.follow_up].map(([key,prompt])=>[key,prompt.split('\n')[0]])),...r.extra_labels,trade:'Contractor type'};}).catch(()=>{});
 let onboardingLabels={};api('/api/onboarding/fields').then(r=>{onboardingLabels=Object.fromEntries(r.fields.map(f=>[f.key,f.label]));}).catch(()=>{});
 const fields=['contract_url','invoice_url','payment_url','payment_reference','payment_plan','paid_at','notes','results_from','results_to','ad_spend','qualified_leads','quotes_sent','jobs_won','job_revenue','contract_status'];
 const form=$('#customer-profile-form'),documentForm=$('#customer-document-form'),state=t=>$('#customer-profile-state').textContent=t;
@@ -25,6 +25,9 @@ function render(){
  const metrics=$('#customer-profile-metrics');metrics.replaceChildren();for(const [label,value]of [['Logged calls',record.calls],['Qualified leads',record.data.qualified_leads??'—'],['Jobs won',record.data.jobs_won??'—']])metrics.append(el('div','stats-card',label+': '+value));
  const prefs=$('#customer-ad-preferences');prefs.replaceChildren();if(record.onboarding){for(const[k,v]of Object.entries(record.onboarding.data)){if(v)prefs.append(el('p','',(onboardingLabels[k]||k.replaceAll('_',' '))+': '+v));}}else prefs.textContent='Complete their onboarding worksheet to save advertising preferences here.';
  if(record.discovery&&Object.values(record.discovery).some(Boolean)){prefs.append(el('h3','','Sales call answers'));for(const[k,v]of Object.entries(record.discovery)){if(v)prefs.append(el('p','',(salesLabels[k]||k.replaceAll('_',' '))+': '+v));}}
+ const meetingHistory=el('div','');
+ prefs.append(meetingHistory);
+ window.BMTSalesMeetingHistory?.show(meetingHistory,record.lead.id);
  documents();resultsHistory();dirty=false;state('');
 }
 async function open(id){

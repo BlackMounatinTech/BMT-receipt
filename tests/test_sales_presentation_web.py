@@ -186,7 +186,7 @@ class SalesPresentationWebTests(unittest.TestCase):
         page = PresentationMarkup(institute)
         self.assertFalse(page.videos)
         images = [attrs for tag, attrs in page.elements if tag == 'img']
-        enlarge = [attrs for tag, attrs in page.elements if tag == 'button' and 'data-photo' in attrs]
+        enlarge = [attrs for tag, attrs in page.elements if tag == 'a' and 'href' in attrs]
         self.assertEqual(len(images), 2)
         self.assertEqual(len(enlarge), 2)
         self.assertEqual([image['src'].rsplit('/', 1)[-1] for image in images],
@@ -194,12 +194,12 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertNotIn('bmdw-institute-trench-work.jpg', institute)
         expected = {'/sales-presentation/assets/' + photo['file'] for photo in INSTITUTE_PHOTOS}
         self.assertEqual({image['src'] for image in images}, expected)
-        self.assertEqual({button['data-photo'] for button in enlarge}, expected)
+        self.assertEqual({button['href'] for button in enlarge}, expected)
         self.assertNotIn('BEFORE', page.visible_text)
         self.assertNotIn('AFTER', page.visible_text)
         for photo, image in zip(INSTITUTE_PHOTOS, images):
-            self.assertIn(photo['caption'], page.visible_text)
-            self.assertEqual(image['alt'], photo['caption'])
+            self.assertTrue(image['alt'])
+            self.assertIn('retaining', page.visible_text)
             self.assertEqual(int(image['width']), photo['width'])
             self.assertEqual(int(image['height']), photo['height'])
             media = self.client.get(image['src'])
@@ -215,45 +215,25 @@ class SalesPresentationWebTests(unittest.TestCase):
         response = self.client.get('/sales-presentation')
         page = PresentationMarkup(response.get_data(as_text=True))
         text = page.visible_text
-        self.assertLess(page.sections.index('results'), page.sections.index('quoted-work'))
-        self.assertLess(page.sections.index('quoted-work'), page.sections.index('projects'))
-        for figure in ('$1.66M', '$69K', '131'):
-            self.assertEqual(sum(item == figure for item in page.text), 1, figure)
-        self.assertIn('24-month comparison', text)
-        self.assertIn('through November 5', text)
-        self.assertIn('Quote value, not collected revenue.', text)
+        self.assertEqual(page.sections, ['results', 'projects', 'your-campaign', 'numbers'])
+        self.assertIn('sent 131 quotes worth $1,662,724 CAD', text)
+        self.assertIn('from January 2025 through November 5, 2026', text)
+        self.assertIn('three multi-five-figure jobs', text)
 
-    def test_campaign_has_separate_close_cards_with_each_total_marketing_cost_comparison(self):
+    def test_campaign_compares_gross_jobs_to_both_costs_in_each_period(self):
         page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
-        self.assertEqual(len(page.scenarios), 2)
-        for card, count, prefix in zip(page.scenarios, (2, 3), ('two', 'three')):
-            with self.subTest(closed=count):
-                text = ' '.join(card['text'])
-                self.assertIn(f'If you closed {count} of 6 qualified leads', text)
-                self.assertIn('Potential gross job revenue', text)
-                self.assertIn('On $3,900 total marketing cost', text)
-                self.assertIn('On $4,500 total marketing cost', text)
-                self.assertIn('First-period launch budget', text)
-                attrs = [attrs for _, attrs in card['elements']]
-                for marker in (f'data-{prefix}-job-revenue',
-                               f'data-{prefix}-spend-low-multiple',
-                               f'data-{prefix}-spend-high-multiple'):
-                    self.assertEqual(sum(marker in row for row in attrs), 1, marker)
-                self.assertEqual(sum(tag == 'dl' and 'spend-multiples' in attrs.get('class', '').split()
-                                     for tag, attrs in card['elements']), 1)
-                # Before worksheet context arrives there is no fabricated job value or return.
-                self.assertIn('Confirm job value to calculate', text)
-                self.assertNotRegex(text, r'\d+(?:\.\d+)?\s*×')
-        text = page.visible_text
-        self.assertIn('Your stated job value:', text)
-        self.assertIn('total marketing cost', text)
-        self.assertIn('$3,000 USD management fee', text)
-        self.assertIn('before project costs', text)
-        self.assertNotIn('before project costs and the $3,000 USD management fee', text)
-        self.assertIn('not a promised close rate or return', text)
-        self.assertIn('Guaranteed launch plan: $1,500 USD funded Meta ad budget.', text)
-        self.assertFalse(any('job-example' in attrs.get('class', '').split()
-                             for _, attrs in page.elements))
+        ids = {attrs['id']: attrs for _, attrs in page.elements if 'id' in attrs}
+        for marker in ('job-range', 'gross-range', 'launch-ad', 'launch-all',
+                       'later-ad', 'later-all', 'later-cost', 'later-ad-budget', 'contribution'):
+            self.assertIn(marker, ids)
+        self.assertIn('hidden', ids['numbers-detail'])
+        self.assertNotIn('hidden', ids['numbers-blank'])
+        self.assertEqual([attrs['value'] for tag, attrs in page.elements if tag == 'option'],
+                         [str(count) for count in range(7)])
+        for term in ('What a win is worth.', 'First 30 days', 'Later 30-day period',
+                     'Gross job value ÷ ad spend', 'Gross job value ÷ total cost', '$4,500',
+                     'before job costs, overhead and taxes', 'Actual sales depend on your team closing'):
+            self.assertIn(term, page.visible_text)
 
     def test_campaign_uses_current_context_and_does_not_restore_legacy_example_numbers(self):
         import crm_presentation_data as presentation_data
@@ -275,7 +255,7 @@ class SalesPresentationWebTests(unittest.TestCase):
         self.assertNotIn('settings', context)
         self.assertNotIn('job_low', context)
         self.assertNotIn('job_high', context)
-        self.assertIn('Job value to confirm', page.visible_text)
+        self.assertIn('Add a typical job value in the worksheet', page.visible_text)
         self.assertNotIn('987654', response.get_data(as_text=True))
         self.assertNotIn('998877', response.get_data(as_text=True))
         self.assertEqual(presentation_data.read(lid), before, 'Viewing cards must not mutate saved legacy data')
@@ -295,32 +275,36 @@ class SalesPresentationWebTests(unittest.TestCase):
     def test_monthly_guarantee_matches_all_five_qualification_pillars(self):
         page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
         text = page.visible_text
-        for phrase in ('each active, funded 30-day period', 'service area', 'within your services',
-                       'confirmed buying interest', 'a budget that fits the project', 'timing that fits your availability',
-                       'management fees paid for that period are refunded', 'unpaid balance for that period is waived'):
+        for phrase in ('every active, funded 30-day period', 'service area', 'wants a project you offer',
+                       'unique new homeowner or authorized decision-maker', 'Their budget and timing',
+                       'refund any management fee paid for that period', 'waive any unpaid balance',
+                       'within 10 business days after it ends', 'Your team quotes and closes the work.'):
             self.assertIn(phrase, text)
-        self.assertNotIn('No lead guarantee applies to renewals', text)
-        self.assertIn('Your team quotes and closes the work.', text)
 
-    def test_campaign_loads_responsive_creative_and_close_card_styles(self):
+    def test_phone_and_only_explicit_saved_scenario_fields_are_embedded(self):
+        from crm_sales_presentation import web_presentation
+        record = {'company':'Their Company','phone':'19845550102','answers':{
+            'job_low':'8000','job_high':'20000','job_count':'2','job_contribution':'3000',
+            'renewal_budget':'1050','concerns':'private comment','project_value':'private free text'}}
+        with patch('crm_presentation_data.eligible',return_value=record), patch('crm_presentation_data.read',return_value={'photos':[]}):
+            result = web_presentation(23)
+        self.assertEqual(result['phone'], '(984) 555-0102')
+        context = result['campaign_context']
+        self.assertEqual((context['low'],context['high'],context['count'],context['adSpend'],context['contribution']),
+                         ('8000','20000','2','1050','3000'))
+        self.assertNotIn('private',json.dumps(context))
+
+    def test_responsive_approved_layout_is_served(self):
         page = PresentationMarkup(self.client.get('/sales-presentation').get_data(as_text=True))
-        styles = [attrs['href'] for tag, attrs in page.elements
-                  if tag == 'link' and attrs.get('rel') == 'stylesheet']
-        preview = next(href for href in styles if href.split('?')[0] == '/crm-assets/campaign_preview.css')
-        self.assertLess(styles.index(next(href for href in styles if 'sales_presentation.css' in href)),
-                        styles.index(preview), 'Creative/card overrides must follow the base stylesheet')
-        response = self.client.get(preview)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.mimetype, 'text/css')
-        css = response.get_data(as_text=True)
-        response.close()
-        for selector in ('.campaign-creative', '.creative-area', '.close-scenarios',
-                         '.close-scenario', '.spend-multiples', '.launch-multiple'):
+        stylesheet = next(attrs['href'] for tag,attrs in page.elements if tag == 'link' and attrs.get('rel') == 'stylesheet')
+        res = self.client.get(stylesheet)
+        self.assertEqual(res.status_code,200)
+        css = res.get_data(as_text=True)
+        res.close()
+        for selector in ('.proof-layout', '.campaign-layout', '.cost-grid', '.illustration', '.pair'):
             self.assertIn(selector, css)
-        self.assertRegex(css, r'\.close-scenarios\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)')
-        mobile = css[css.index('@media(max-width:760px)'):]
-        self.assertRegex(mobile, r'\.close-scenarios\s*\{[^}]*grid-template-columns:\s*1fr')
-        self.assertIn('overflow-wrap:break-word', css)
+        self.assertIn('@media (max-width: 720px)', css)
+        self.assertIn('grid-template-columns: 1fr', css)
 
 
 if __name__ == '__main__':

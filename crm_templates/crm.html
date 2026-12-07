@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
 <link rel="stylesheet" href="/crm-assets/vision.css?v=business-math-20261202">
 <link rel="stylesheet" href="/crm-assets/priorities.css?v=frontload-20261202">
+<link rel="stylesheet" href="/crm-assets/sales_worksheet.css?v=20261207">
 </head><body>
 <header><a class="brand" href="/">BMT <span>CRM</span></a><nav class="main-nav" aria-label="Main navigation"><button id="nav-calling">Calling</button><button id="nav-called">Called</button><button id="nav-booked">Booked</button><button id="nav-followups">Follow-ups</button><button id="nav-leads" class="active">Active prospects</button><button id="nav-outreach">Outreach</button><button id="nav-customers">Customers</button><button id="nav-employees">Employees</button><button id="nav-calendar">Calendar</button><button id="nav-stats">Data</button><button id="nav-sales-call">Sales Call</button><button id="nav-onboarding">Onboarding</button><button id="nav-practice">Practice</button><button id="nav-procedures">Procedures</button><button id="nav-scripts">Scripts</button><button id="nav-vision">Vision</button></nav><div class="header-right"><div class="call-counter" aria-label="Calls, booked meetings and closes"><div aria-live="polite"><span><strong id="calls-today">—</strong> Today</span><span><strong id="calls-total">—</strong> Overall</span><span title="Companies with a booked meeting, including those subsequently won"><strong id="meetings-booked">—</strong> Booked</span><span title="Deals marked Won"><strong id="deals-closed">—</strong> Closes</span></div><button id="new-call-day" title="Reset today’s count; keep the overall total">New day</button><small id="counter-error" role="status" hidden></small></div><label class="person">Using as <select id="person"><option>Michael</option><option>Closer</option></select></label><a class="tools" href="/tools/?view=tools">Tools ↗</a></div></header>
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
@@ -119,132 +120,7 @@ Black Mountain Technologies
  <section class="stats-section" id="system-filters"><div class="tabs"><button data-filter="queue" class="selected">Ready to contact</button><button data-filter="needs-reply">Needs reply</button><button data-filter="conversations">Conversations</button><button data-filter="performance">Results</button></div><details><summary>More views</summary><div class="tabs"><button data-filter="research">Research log</button><button data-filter="sources">Sources</button><button data-filter="conversation-archive">Conversation archive</button><button data-filter="all">All companies</button></div></details><div id="system-records"></div></section>
  <details class="stats-section"><summary>Run history</summary><div id="system-runs"></div></details>
 </main>
-<main id="sales-call-page" class="sales-playbook" hidden>
- <div class="title-row"><h1>Sales Call</h1><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-load-test-answers" type="button" hidden disabled>Load last test answers</button> <button id="sales-prospects-refresh" type="button">Reload prospects</button></div></div>
- <div class="onboarding-picker"><label>Run type<select id="sales-run-mode"><option value="test">Test run · no saving or sending</option><option value="real">Real meeting</option></select></label><p id="sales-run-notice" class="booking-hint" role="status">Test run · saving and sending are disabled.</p></div>
- <p class="booking-hint">Reloading starts blank. Your answers and check-ins stay together while you work down this page. Test runs stay on this page; choose Real meeting only for an actual client call.</p>
- <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
- <p class="sales-coaching-intro">Section check-ins are optional. Use them to rate warmth or flag a concern when helpful. Later sections update as you record answers. Ask each discovery question once. If they cover another topic early, record it in that topic’s answer box and skip asking it again. Warmth is your assessment, not an agreement to buy.</p>
- <p id="sales-prospect-error" role="alert" hidden></p><div id="sales-booked-details" class="booking-hint"></div><div id="sales-research-brief"></div>
- <div id="sales-prospect-context" hidden>
-  <details class="sales-email"><summary>Company research · check or update the facts</summary>
-   <p class="booking-hint">Fill in facts you have checked. Blank fields stay marked for confirmation in the opening.</p>
-   <form id="sales-facts-form">
-    <label>Services<input name="services" maxlength="2000" placeholder="Their actual services"></label>
-    <label>Service areas<input name="service_areas" maxlength="2000" placeholder="Cities or areas they serve"></label>
-    <label>Google rating and reviews<input name="google_reviews" maxlength="2000" placeholder="For example: 4.8 stars from 45 reviews"></label>
-    <label>Project photos<select name="project_photos"><option value="">Not checked</option><option>Before-and-after photos verified</option><option>Completed-project photos verified</option><option>No project photos found</option></select></label>
-    <label>Research sources / links<textarea name="sources" rows="2" maxlength="2000"></textarea></label>
-    <button id="sales-facts-save" class="primary" type="submit">Save company facts</button><p id="sales-facts-state" role="status"></p>
-   </form>
-   <h3>Saved prospect notes</h3><p id="sales-saved-research" class="sales-research-notes"></p>
-  </details>
- </div>
- <section class="stats-section"><h2>1. Opening</h2>
-  <p id="sales-ryan-launch" hidden><a class="practice-launch" href="http://127.0.0.1:4318/?call=1" target="_blank" rel="noopener">Practice this prospect</a><br><small>Rehearse the selected prospect using saved company research and answers.</small></p><div id="sales-opening"><p class="booking-hint">Choose a booked prospect above to load their opening.</p></div>
-  <div data-sales-checkin="opening" hidden></div>
- </section>
- <section class="stats-section"><h2>2. Questions</h2>
- <div id="sales-questions-empty" class="booking-hint">Choose a prospect to start their worksheet.</div>
- <form id="sales-questions-form" hidden><label>Contractor type<select id="sales-trade"></select></label>
- <details id="sales-standard-discovery" open><summary>Discovery questions · ask each once</summary>
- <div class="onboarding-column-head"><span>What to ask</span><span>Their answer</span></div>
- <div id="sales-common-questions"></div><div id="sales-trade-questions" hidden></div>
- </details><button id="sales-meeting-save-inline" type="submit" class="primary" disabled>Test run — saving disabled</button><button id="sales-answers-reload" type="button">Open saved answers</button><p id="sales-answer-state" role="status"></p></form><div data-sales-guidance="questions" hidden></div><div data-sales-checkin="questions" hidden></div></section>
- <section id="sales-about-us" class="stats-section" aria-labelledby="sales-about-us-title">
-  <h2 id="sales-about-us-title">3. About us</h2>
-  <p class="booking-hint">Before screen sharing</p>
-  <p>“All right, before I jump into the brief presentation, let me give you a quick background on myself and my companies.</p>
-  <p>I started Black Mountain Dirt Works about four years ago. I went to Home Depot, bought a shovel and a rake, and ordered 2,500 door hangers from VistaPrint.</p>
-  <p>Fast forward to now, it’s been an extremely successful company. I would honestly say 90% of our work came from advertising, especially targeted Meta advertising. Along the way, we developed a premium advertising playbook for contractors and construction companies.</p>
-  <p>Here on Vancouver Island, months of winter rain and snow make concrete, retaining walls and foundation work difficult. I wanted to keep evolving and keep my companies moving, so that’s how Black Mountain Technologies was born.</p>
-  <p>It’s a division of Black Mountain Dirt Works that takes our advertising experience and helps fellow contractors get more of their bread-and-butter jobs and grow their companies.</p>
-  <div class="sales-meeting-preparation"><button id="sales-meeting-refresh" type="button" class="primary" disabled>Refresh meeting</button><p class="booking-hint">After discovery, refresh the campaign example and the rest of the meeting using their answers and check-ins.</p><p id="sales-meeting-refresh-state" class="booking-hint" role="status"></p></div>
-  <p>So that was just a little bit about us. Let me show you some of the advertising that we’ve done, a few of the jobs it’s brought in, and what that could look like for your company. So I’m going to share my screen now.”</p>
- </section>
- <section class="stats-section"><h2>4. Presentation</h2>
-  <div data-sales-guidance="presentation" hidden></div>
-  <p><a id="sales-presentation-open" class="practice-launch" href="/sales-presentation" target="_blank" rel="noopener">Open presentation webpage</a> <a id="sales-presentation-download" href="/api/sales-presentation?download=1">Download PDF copy</a></p>
-  <details id="sales-presentation-guide"><summary>Brief guide to the presentation webpage</summary>
-   <ol>
-    <li><strong>The ad and results.</strong> Show the foundation excavation ad: clear services, service area and a simple way to enquire. About $190 CAD over 13 days produced 20 conversations at about $9.50 each, 101 link clicks and 14,510 impressions. The number of jobs closed from this particular campaign has not been confirmed.</li>
-    <li><strong>Quoted work.</strong> Show $1.66M CAD in 131 quotes from targeted Meta ads across 2025–2026 through November 5. The $69K per month figure spreads that total across 24 months for comparison; it is quoted value.</li>
-    <li><strong>Institute infrastructure upgrade.</strong> Show the three project photos: moving concrete retaining blocks, trenching and wall preparation, and retaining wall installation. Click a photo to enlarge it.</li>
-    <li><strong>Courtenay backyard transformation.</strong> Show the before and after looking back toward the concrete patio and house.</li>
-    <li><strong>Tiered retaining wall and patio.</strong> Show the excavation-stage and completed photos side by side. All three projects were multi-five-figure jobs secured through Meta ads, and are three examples from dozens of jobs. Pause for their questions.</li>
-    <li><strong>Your campaign.</strong> Show their project photo in the example ad, alongside the service, area, enquiry process and each team's role. This is an illustrative concept, not a published campaign. Pause for their questions, then stop sharing.</li>
-   </ol>
-   <p>Share your screen for the ads, project photos and their example. Keep the rest conversational.</p>
-   <p>After the ad and project examples: “What questions do you have about what I’ve shown you?” Listen before moving on.</p>
-   <p>Use their stated job values for the two- and three-job scenarios. The multiple is gross job revenue divided by Meta ad spend, before project costs and our management fee. Then: “I’m going to stop sharing my screen so we can talk through your questions.”</p>
-  </details>
-  <details id="sales-presentation-closing-script"><summary>After screen sharing: what we handle and the guarantee</summary>
-   <p>“We handle the Meta campaigns, ad creatives, targeting, lead capture and campaign review. Your team follows up with enquiries, quotes the jobs and delivers the work.”</p>
-   <p>“We guarantee six qualified leads in each active, funded 30-day period. If we don’t deliver six, you don’t pay the management fee for that period: anything paid is refunded, and any unpaid balance is waived. Meta ad spend isn’t refundable. Your team still quotes and closes the jobs.”</p>
-   <p>“A qualified lead is a new customer in your agreed service area, asking for work you offer, with a budget that fits that project, confirmed interest in buying, and timing that fits your availability. We agree on those details before launching.”</p>
-  </details>
-  <details class="sales-photo-tools"><summary>Project photos for their ad</summary><div id="sales-presentation-editor" hidden></div></details>
-  <div data-sales-checkin="presentation" hidden></div>
- </section>
- <section class="stats-section" id="sales-objections"><h2>5. Objections</h2>
-  <p class="sales-spoken">“What do you think about this? What questions do you have about the meeting overall?”</p>
-  <div class="sales-objection-list">
-   <article><h3>“That’s a lot of money.”</h3><p><strong>Say:</strong> “The launch is $4,500 USD in total: $3,000 management and $1,500 paid to Meta. Let’s look at it using your numbers.”</p><p><strong>Ask:</strong> “What does one of those jobs normally leave you after the cost of doing the work?”</p><p><strong>Ask:</strong> “If you closed two extra jobs, what would be left after those project costs and the $4,500? Would that be worthwhile for you?”</p></article>
-   <article><h3>“I need some time to think about it.”</h3><p><strong>Say:</strong> “Of course.”</p><p><strong>Ask:</strong> “What is the main thing you want to think through?”</p><p><strong>Ask:</strong> “What would you need to know to make a decision?”</p></article>
-   <article><h3>“I’m not sure this will work for us.”</h3><p><strong>Say:</strong> “I understand. What are you still unsure about?”</p><p><strong>Ask:</strong> “Is it the advertising, the quality of the leads, or whether the numbers would work for your company?”</p><p><strong>Ask:</strong> “What would you need to see to feel confident about that?”</p></article>
-   <article><h3>“What if you don’t get the six leads?”</h3><p><strong>Say:</strong> “That’s why we put the guarantee in the agreement. We guarantee six qualified leads in each active, funded 30-day period. If we miss six, the management fee for that period is refunded or waived. The Meta ad spend isn’t refundable.”</p><p><strong>Ask:</strong> “What questions would you want the agreement to answer about that?”</p></article>
-   <article><h3>“What exactly counts as a qualified lead?”</h3><p><strong>Say:</strong> “A new customer in your service area, asking for a service you offer, with confirmed buying interest, a budget that fits the project, and timing that fits your availability. We confirm those requirements with you before launch.”</p><p><strong>Ask:</strong> “Which of those requirements would you want made clearer in the agreement?”</p></article>
-   <article><h3>“What if I don’t close any of them?”</h3><p><strong>Say:</strong> “We bring you the qualified enquiries. Your team follows up, quotes and closes the work. If we deliver the six qualified leads, the management fee is due even if none becomes a job.”</p><p><strong>Ask:</strong> “With customers who already fit those criteria, what would normally stop them from becoming a job?”</p><p><strong>Ask:</strong> “What would your team need in place to give those enquiries the best chance?”</p></article>
-   <article><h3>“I need to speak with my partner.”</h3><p><strong>Say:</strong> “Of course.”</p><p><strong>Ask:</strong> “What questions do you think they’ll have?”</p><p><strong>Ask:</strong> “Would a short conversation with both of you help?”</p></article>
-   <article><h3>“I can’t pay all of that upfront.”</h3><p><strong>Say:</strong> “We can put it in the contract as $1,500 USD management now, and the remaining $1,500 only after we deliver the six qualified leads for that period. The Meta budget is separate.”</p><p><strong>Ask:</strong> “What would that payment option change for you?”</p><p><strong>Ask:</strong> “Is there anything else you would need to work through?”</p></article>
-  </div>
-  <div id="sales-standard-followup" hidden><div id="sales-followup-questions"></div></div>
- </section>
- <section class="stats-section" id="sales-close-script"><h2>6. The close</h2>
-  <p class="sales-spoken" id="sales-close-cost-script">“Management is $3,000 USD every 30 days. Meta ads are $900–$1,500 USD per 30 days, with $1,500 funded for launch. That makes the launch $4,500 USD in total.”</p>
-  <p class="sales-spoken" id="sales-close-value-script">“At the job values you described, what would two extra jobs bring in? After doing the work and covering the $4,500 marketing cost, would that be a good return for your company?”</p>
-  <p class="sales-spoken">“That’s why we put the six-qualified-lead guarantee in the agreement. If we don’t deliver six in that funded 30-day period, the management fee for that period is refunded or waived. I can’t refund money paid to Meta. Your team handles quoting and closing the jobs.”</p>
-  <p class="sales-spoken">“What are you still unsure about?”</p>
-  <p class="sales-spoken">“Would you like to get your campaign started?”</p>
-  <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
-  <details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
-  <div id="sales-close-workspace" hidden>
-   <p id="sales-close-error" role="alert" hidden></p><p id="sales-close-test-mode" class="booking-hint" hidden>Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
-   <h3>1. Email the Stripe link</h3>
-   <p>“I’ll send you the payment link now. If you want to complete that while we’re here, I’ll stay on the call so we can make sure there are no issues.”</p>
-   <form id="sales-close-details"><div class="pair"><label>Send to<input name="email" type="email" required></label><label>Client full name (receipt)<input name="receipt_client_name" maxlength="200" placeholder="Full name, if known"></label></div>
-   <div class="pair"><label>Client location (receipt)<input name="receipt_client_location" maxlength="250" placeholder="City, state or business address, if known"></label><label>Payment option<select name="payment_plan" required><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
-   <label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"></label>
-   <button type="submit">Save close details</button></form>
-   <div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
-   <h3>2. Confirm payment</h3><p class="booking-hint">Check the actual received payment in Stripe, then confirm it here. The CRM creates and attaches a BMT receipt for the selected $1,500 deposit or $3,000 full payment automatically. Stripe payments are not detected automatically.</p>
-   <label class="sale-check"><input id="sales-payment-checked" type="checkbox"> I checked Stripe and the selected payment was received</label><button id="sales-confirm-payment" type="button">Confirm payment &amp; create customer</button><p id="sales-payment-status"></p>
-   <h3>3. Book the 20-minute onboarding call</h3>
-   <p>“Great, we just received it. We’ll send your receipt and contract, and we’ll need a quick 15–20 minute onboarding call to get access to your accounts and get the ads created and shipped. What time in the next two or three days works for you?”</p>
-   <form id="sales-onboarding-details">
-    <input name="date" type="hidden"><input name="time" type="hidden"><input name="zone" type="hidden">
-    <p>Company time zone: <strong id="sales-company-zone"></strong></p>
-    <label for="sales-onboarding-day">Onboarding date · <strong id="sales-onboarding-date-label"></strong></label>
-    <input id="sales-onboarding-day" type="range" min="0" max="14" step="1" value="1">
-    <details><summary>Choose another date</summary><label>Exact date<input id="sales-onboarding-exact-date" type="date"></label></details>
-    <label for="sales-onboarding-time">Their local time · <strong id="sales-onboarding-time-label"></strong></label>
-    <div class="sales-time-slider"><button id="sales-time-earlier" type="button" aria-label="15 minutes earlier">−15 min</button><input id="sales-onboarding-time" type="range" min="360" max="1200" step="15" value="540"><button id="sales-time-later" type="button" aria-label="15 minutes later">+15 min</button></div>
-    <p id="sales-onboarding-time-preview" class="booking-hint" aria-live="polite"></p>
-    <label>Host<select name="host_id"></select></label>
-    <button type="submit">Save onboarding time</button></form>
-   <button id="sales-book-onboarding" type="button">Create onboarding Zoom &amp; calendar event</button><p id="sales-onboarding-status"></p>
-   <h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date, time and Zoom link for our onboarding call, all in one email. It will also explain what to have ready.”</p>
-   <p class="booking-hint">Your BMT payment receipt is included automatically after confirmation. The package includes the agreement, signing instructions and onboarding preparation details. You can send it without waiting for Stripe’s separate receipt.</p>
-   <p>BMT Marketing Services Agreement · included automatically. Your typed BMT e-signature and sales meeting date are filled in. The client completes the top fields, client e-signature, and their signing date.</p>
-   <form id="sales-receipt-upload"><label>Optional Stripe receipt · PDF<input name="file" type="file" accept="application/pdf" required></label><button type="submit">Replace with Stripe receipt</button></form><div id="sales-close-documents"></div>
-   <button id="sales-preview-package" type="button" class="primary">Preview receipt, contract &amp; onboarding email</button>
-   <div id="sales-close-preview" class="sales-email" hidden><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button id="sales-close-send" type="button" class="primary">Send email</button></div>
-   <p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
-   <p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
-  </div></details>
- </section>
- <section class="stats-section"><h2>Save this meeting</h2><p>In Real meeting mode, save the answers and check-ins to the selected company. Test runs stay on this page. Client emails are reviewed and sent using the email buttons above.</p><button id="sales-meeting-save" type="button" class="primary" disabled>Test run — saving disabled</button><p id="sales-meeting-state" role="status"></p></section>
-</main>
+{% include "sales_call_worksheet.html" %}
 <main id="procedures-page" class="sales-playbook" hidden>
  <div class="title-row"><div><h1>Procedures</h1><p>Your company procedures and instructions.</p></div></div>
  <section class="stats-section"><p>No procedures added yet.</p></section>
@@ -456,6 +332,7 @@ Black Mountain Technologies
  <div class="practice-choices" role="group" aria-label="Practice type"><button id="practice-cold" type="button" aria-pressed="false">Cold Call</button><button id="practice-sales" type="button" aria-pressed="false">Sales Call</button></div>
  <section id="practice-cold-panel" class="stats-section" hidden><h2>Cold Call</h2><p>Cold call practice will be built later.</p></section>
  <section id="practice-sales-panel" class="stats-section" hidden>
+ <p><a class="practice-launch" href="/?run_mode=test#sales-call">Open sales call worksheet for practice</a></p>
  <div class="practice-toolbar"><div><h2>Sales Call Practice</h2><p>Choose a booked prospect or a fictional contractor in the practice window, then choose the buyer attitude and start. You can also select a company in Sales Call and use its practice button.</p></div><a class="practice-launch" href="http://127.0.0.1:4318/?call=1" target="_blank" rel="noopener">Open full screen</a></div>
  <p class="practice-note">Ryan runs on this Mac. Allow microphone access when prompted. If the practice window cannot connect, use Open full screen.</p>
  <iframe id="practice-ryan" title="Sales call practice" data-src="http://127.0.0.1:4318/?call=1" allow="microphone http://127.0.0.1:4318; autoplay http://127.0.0.1:4318; camera http://127.0.0.1:4318" referrerpolicy="no-referrer"></iframe>
@@ -533,7 +410,9 @@ Black Mountain Technologies
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>
 <script src="/crm-assets/sales_coach_ui.js?v=plain-objections-20261205"></script>
-<script src="/crm-assets/sales_call.js?v=goal-opening-20261205"></script>
+<script src="/crm-assets/sales_worksheet.js?v=20261207"></script>
+<script src="/crm-assets/sales_call.js?v=approved-worksheet-20261207"></script>
+<script src="/crm-assets/sales_meeting_history.js?v=20261207" defer></script>
 <script src="/crm-assets/sales_time.js?v=1"></script>
 <script src="/crm-assets/sales_close.js?v=issuer-client-receipt-20261203"></script>
 <script src="/crm-assets/practice.js?v=3"></script>
