@@ -60,7 +60,7 @@
 </div></details>
 </div>
 <button id="sales-answers-reload" type="button">Open saved answers</button>
-<button disabled="" hidden="" id="sales-meeting-save-inline" type="submit">Save real meeting</button>
+<button disabled="" hidden="" id="sales-meeting-save-inline" type="button">Save real meeting</button>
 <p id="sales-answer-state" role="status"></p>
 </form>
 <h3 class="bridge-title">Confirm what matters</h3>
@@ -221,41 +221,42 @@
 <p class="sales-spoken">Based on what you’ve told me, I don’t think starting this now would be the right move. [Give the actual reason.] If that changes, we can revisit it.</p>
 <label class="sales-extra-note">Agreed outcome<textarea data-sales-extra="outcome_notes" id="sales-extra-outcome_notes" maxlength="5000" placeholder="Started / follow-up / not a fit. Who does what, and by when?" rows="3"></textarea></label>
 <p class="sales-cue">A clear yes comes before the agreement, payment and onboarding handoff. Agreeing with the numbers is not an agreement to buy.</p>
- <div class="booking-hint" id="sales-close-empty">Choose a booked prospect above to load the close.</div>
-<details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
-<div hidden="" id="sales-close-workspace">
-<p hidden="" id="sales-close-error" role="alert"></p><p class="booking-hint" hidden="" id="sales-close-test-mode">Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
-<h3>1. Email the Stripe link</h3>
-<p>“I’ll send you the payment link now. If you want to complete that while we’re here, I’ll stay on the call so we can make sure there are no issues.”</p>
-<form id="sales-close-details"><div class="pair"><label>Send to<input name="email" required="" type="email"/></label><label>Client full name (receipt)<input maxlength="200" name="receipt_client_name" placeholder="Full name, if known"/></label></div>
-<div class="pair"><label>Client location (receipt)<input maxlength="250" name="receipt_client_location" placeholder="City, state or business address, if known"/></label><label>Payment option<select name="payment_plan" required=""><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
-<label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"/></label>
-<button type="submit">Save close details</button></form>
-<div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
-<h3>2. Confirm payment</h3><p class="booking-hint">Check the actual received payment in Stripe, then confirm it here. The CRM creates and attaches a BMT receipt for the selected $1,500 deposit or $3,000 full payment automatically. Stripe payments are not detected automatically.</p>
-<label class="sale-check"><input id="sales-payment-checked" type="checkbox"/> I checked Stripe and the selected payment was received</label><button id="sales-confirm-payment" type="button">Confirm payment &amp; create customer</button><p id="sales-payment-status"></p>
-<h3>3. Book the 20-minute onboarding call</h3>
-<p>“Great, we just received it. We’ll send your receipt and contract, and we’ll need a quick 15–20 minute onboarding call to get access to your accounts and get the ads created and shipped. What time in the next two or three days works for you?”</p>
-<form id="sales-onboarding-details">
-<input name="date" type="hidden"/><input name="time" type="hidden"/><input name="zone" type="hidden"/>
-<p>Company time zone: <strong id="sales-company-zone"></strong></p>
-<label for="sales-onboarding-day">Onboarding date · <strong id="sales-onboarding-date-label"></strong></label>
-<input id="sales-onboarding-day" max="14" min="0" step="1" type="range" value="1"/>
-<details><summary>Choose another date</summary><label>Exact date<input id="sales-onboarding-exact-date" type="date"/></label></details>
-<label for="sales-onboarding-time">Their local time · <strong id="sales-onboarding-time-label"></strong></label>
-<div class="sales-time-slider"><button aria-label="15 minutes earlier" id="sales-time-earlier" type="button">−15 min</button><input id="sales-onboarding-time" max="1200" min="360" step="15" type="range" value="540"/><button aria-label="15 minutes later" id="sales-time-later" type="button">+15 min</button></div>
-<p aria-live="polite" class="booking-hint" id="sales-onboarding-time-preview"></p>
-<label>Host<select name="host_id"></select></label>
-<button type="submit">Save onboarding time</button></form>
-<button id="sales-book-onboarding" type="button">Create onboarding Zoom &amp; calendar event</button><p id="sales-onboarding-status"></p>
-<h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date, time and Zoom link for our onboarding call, all in one email. It will also explain what to have ready.”</p>
-<p class="booking-hint">Your BMT payment receipt is included automatically after confirmation. The package includes the agreement, signing instructions and onboarding preparation details. You can send it without waiting for Stripe’s separate receipt.</p>
-<p>BMT Marketing Services Agreement · included automatically. Your typed BMT e-signature and sales meeting date are filled in. The client completes the top fields, client e-signature, and their signing date.</p>
-<form id="sales-receipt-upload"><label>Optional Stripe receipt · PDF<input accept="application/pdf" name="file" required="" type="file"/></label><button type="submit">Replace with Stripe receipt</button></form><div id="sales-close-documents"></div>
-<button class="primary" id="sales-preview-package" type="button">Preview receipt, contract &amp; onboarding email</button>
-<div class="sales-email" hidden="" id="sales-close-preview"><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"/> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button class="primary" id="sales-close-send" type="button">Send email</button></div>
-<p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
-<p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
-</div></details></section>
+  <div id="sales-close-empty" class="booking-hint">Choose a booked prospect above to load the close.</div>
+  <details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
+  <div id="sales-close-workspace" hidden>
+   <p id="sales-close-error" role="alert" hidden></p><p id="sales-close-test-mode" class="booking-hint" hidden>Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
+   <h3>1. Email the Stripe link</h3>
+   <p>“I’ll send you the payment link now. If you want to complete that while we’re here, I’ll stay on the call so we can make sure there are no issues.”</p>
+   <form id="sales-close-details"><div class="pair"><label>Send to<input name="email" type="email" required></label><label>Client full name (receipt)<input name="receipt_client_name" maxlength="200" placeholder="Full name, if known"></label></div>
+   <div class="pair"><label>Client location (receipt)<input name="receipt_client_location" maxlength="250" placeholder="City, state or business address, if known"></label><label>Payment option<select name="payment_plan" required><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
+   <label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"></label>
+   <button type="submit">Save close details</button></form>
+   <div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
+   <h3>2. Confirm payment</h3><p class="booking-hint">Check the actual received payment in Stripe, then confirm it here. The CRM creates and attaches a BMT receipt for the selected $1,500 deposit or $3,000 full payment automatically. Stripe payments are not detected automatically.</p>
+   <label class="sale-check"><input id="sales-payment-checked" type="checkbox"> I checked Stripe and the selected payment was received</label><button id="sales-confirm-payment" type="button">Confirm payment &amp; create customer</button><p id="sales-payment-status"></p>
+   <h3>3. Book the 20-minute onboarding call</h3>
+   <p>“Great, we just received it. We’ll send your receipt and contract, and we’ll need a quick 15–20 minute onboarding call to get access to your accounts and get the ads created and shipped. What time in the next two or three days works for you?”</p>
+   <form id="sales-onboarding-details">
+    <input name="date" type="hidden"><input name="time" type="hidden"><input name="zone" type="hidden">
+    <p>Company time zone: <strong id="sales-company-zone"></strong></p>
+    <label for="sales-onboarding-day">Onboarding date · <strong id="sales-onboarding-date-label"></strong></label>
+    <input id="sales-onboarding-day" type="range" min="0" max="14" step="1" value="1">
+    <details><summary>Choose another date</summary><label>Exact date<input id="sales-onboarding-exact-date" type="date"></label></details>
+    <label for="sales-onboarding-time">Their local time · <strong id="sales-onboarding-time-label"></strong></label>
+    <div class="sales-time-slider"><button id="sales-time-earlier" type="button" aria-label="15 minutes earlier">−15 min</button><input id="sales-onboarding-time" type="range" min="360" max="1200" step="15" value="540"><button id="sales-time-later" type="button" aria-label="15 minutes later">+15 min</button></div>
+    <p id="sales-onboarding-time-preview" class="booking-hint" aria-live="polite"></p>
+    <label>Host<select name="host_id"></select></label>
+    <button type="submit">Save onboarding time</button></form>
+   <button id="sales-book-onboarding" type="button">Create onboarding Zoom &amp; calendar event</button><p id="sales-onboarding-status"></p>
+   <h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date, time and Zoom link for our onboarding call, all in one email. It will also explain what to have ready.”</p>
+   <p class="booking-hint">Your BMT payment receipt is included automatically after confirmation. The package includes the agreement, signing instructions and onboarding preparation details. You can send it without waiting for Stripe’s separate receipt.</p>
+   <p>BMT Marketing Services Agreement · included automatically. Your typed BMT e-signature and sales meeting date are filled in. The client completes the top fields, client e-signature, and their signing date.</p>
+   <form id="sales-receipt-upload"><label>Optional Stripe receipt · PDF<input name="file" type="file" accept="application/pdf" required></label><button type="submit">Replace with Stripe receipt</button></form><div id="sales-close-documents"></div>
+   <button id="sales-preview-package" type="button" class="primary">Preview receipt, contract &amp; onboarding email</button>
+   <div id="sales-close-preview" class="sales-email" hidden><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button id="sales-close-send" type="button" class="primary">Send email</button></div>
+   <p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
+   <p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
+  </div></details>
+</section>
  <section class="stats-section"><h2>Save this meeting</h2><p>In Real meeting mode, save the answers and check-ins to the selected company. Test runs stay on this page. Client emails are reviewed and sent using the email buttons above.</p><button id="sales-meeting-save" type="button" class="primary" disabled>Test run — saving disabled</button><p id="sales-meeting-state" role="status"></p></section>
 </main>
