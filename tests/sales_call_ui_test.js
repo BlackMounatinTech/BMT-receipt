@@ -45,7 +45,7 @@ function harness({withCoach = true,sessionStore = new Map(),localStore = new Map
   Option, URLSearchParams, CustomEvent:class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
   setTimeout:() => 1, clearTimeout() {}, confirm:() => true,
   document:{querySelector:$, querySelectorAll:answerNodes, createElement:() => new Element(), dispatchEvent() {}, addEventListener:(name, callback) => { docHandlers[name] = callback; }},
-  window:{BMTPresentation:{save:async () => {state.presentationSaves=(state.presentationSaves||0)+1;return true;}}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
+  window:{BMTCampaign:require('../crm_static/campaign_plan.js'),BMTPresentation:{save:async () => {state.presentationSaves=(state.presentationSaves||0)+1;return true;}}, addEventListener:(name, callback) => { handlers[name] = callback; }, open:(url, target) => {
    if(state.blockPopup)return null;
    const popup={location:{href:url},target,closed:false,messages:[],postMessage(data,origin){this.messages.push({data:clone(data),origin});},close(){this.closed=true;}};state.popups.push(popup);return popup;
   }},
@@ -194,7 +194,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   const ready={origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}};
   h.handlers.message({...ready,origin:'https://untrusted.example'});h.handlers.message({...ready,source:{}});h.handlers.message({...ready,data:{type:'unrelated'}});assert.equal(popup.messages.length,0);
   await h.select(2);h.handlers.message(ready);assert.equal(popup.messages.length,1);
-  assert.deepEqual(popup.messages[0],{origin:'https://crm.example',data:{type:'bmt-presentation-context',leadId:1,company:'One',trade:'Excavation',service:'Residential grading',area:'Raleigh',job_value:'12–25k',capacity:'Two more jobs',inquiry:''}});
+  assert.deepEqual(popup.messages[0],{origin:'https://crm.example',data:{type:'bmt-presentation-context',leadId:1,trade:'Excavation',service:'Residential grading',area:'Raleigh',low:'12000',high:'25000',count:'2',contribution:'',adSpend:'900'}});
   assert(!JSON.stringify(popup.messages).includes('PRIVATE'));assert.equal(h.state.posts.length,0);
  });
  await test('About Us refresh prepares current campaign answers and warmth without saving or exposing private notes',async()=>{
@@ -202,7 +202,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   h.editAnswer('ideal_jobs','Foundation excavation');h.editAnswer('service_area','Raleigh and Cary');h.editAnswer('project_value','$15,000');h.editAnswer('capacity','Two jobs');h.editAnswer('lead_quality','Location, scope and realistic budget');h.editAnswer('concerns','PRIVATE concern');h.editCoach({questions:{warmth:1,concerns:['trust'],notes:'PRIVATE coaching note'}});
   assert.equal(h.$('#sales-meeting-refresh').disabled,false);assert.match(h.$('#sales-meeting-refresh-state').textContent,/After the questions/);
   assert.equal(h.$('#sales-meeting-refresh').onclick(),true);assert.equal(h.state.meetingRefreshes,1);assert.equal(h.state.refreshedGuidance.coaching.questions.warmth,1);
-  const prepared=h.context.window.BMTSalesCall.presentationContext();assert.equal(prepared.service,'Foundation excavation');assert.equal(prepared.inquiry,'Location, scope and realistic budget');assert(!JSON.stringify(prepared).includes('PRIVATE'));assert.equal(h.state.posts.length,0);assert.equal(h.state.presentationSaves||0,0);assert.match(h.$('#sales-meeting-refresh-state').textContent,/ready/);
+  const prepared=h.context.window.BMTSalesCall.presentationContext();assert.equal(prepared.service,'Foundation excavation');assert(!Object.hasOwn(prepared,'inquiry'));assert(!Object.hasOwn(prepared,'capacity'));assert(!JSON.stringify(prepared).includes('PRIVATE'));assert.equal(h.state.posts.length,0);assert.equal(h.state.presentationSaves||0,0);assert.match(h.$('#sales-meeting-refresh-state').textContent,/ready/);
   await h.$('#sales-presentation-open').onclick({preventDefault(){}});assert.equal(h.state.meetingRefreshes,1,'Opening an already prepared campaign does not refresh again');const popup=h.state.popups[0];h.handlers.message({origin:'https://crm.example',source:popup,data:{type:'bmt-presentation-ready'}});assert.equal(popup.messages[0].data.service,'Foundation excavation');
   h.editCoach({questions:{warmth:3,notes:'Private later update'}});h.editAnswer('concerns','Later private objection');assert.match(h.$('#sales-meeting-refresh-state').textContent,/ready/,'Private follow-up changes do not stale the client campaign');
   h.editAnswer('ideal_jobs','House pads');assert.match(h.$('#sales-meeting-refresh-state').textContent,/Campaign answers changed/);assert.equal(popup.messages.length,1,'An edit never leaks into an already shared page before preparation');
@@ -219,19 +219,19 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
  await test('the spoken close uses total marketing cost and clears stale values across meetings',async()=>{
   const h=harness();await flush();await h.select(1);h.context.window.BMTCampaign=require('../crm_static/campaign_plan.js');h.editAnswer('project_value','8 to 20 grand');
   assert.equal(h.$('#sales-meeting-refresh').onclick(),true);
-  assert.equal(h.context.window.BMTSalesCall.presentationContext().job_value,'8 to 20 grand');
-  const script=h.$('#sales-close-value-script').textContent;assert.match(script,/\$4,500/);assert.match(script,/\$16,000–\$40,000/);assert.match(script,/3\.6×–8\.9×/);assert.match(script,/After your project costs/);
+  assert.equal(h.context.window.BMTSalesCall.presentationContext().low,'8000');assert.equal(h.context.window.BMTSalesCall.presentationContext().high,'20000');assert(!Object.hasOwn(h.context.window.BMTSalesCall.presentationContext(),'job_value'));
+  const script=h.$('#sales-close-value-script').textContent;assert.match(script,/\$4,500/);assert.match(script,/\$16,000–\$40,000/);assert.match(script,/3\.6×–8\.9×/);assert.match(h.$('#sales-contribution-script').textContent,/after completing those jobs/);
   assert.equal(h.state.posts.length,0);assert.equal(h.meetings[1].length,0);
   h.editAnswer('project_value','');h.$('#sales-meeting-refresh').onclick();assert.doesNotMatch(h.$('#sales-close-value-script').textContent,/16,000|3\.6×/);
   h.editAnswer('project_value','8 to 20 grand');h.$('#sales-meeting-refresh').onclick();await h.select(2);assert.doesNotMatch(h.$('#sales-close-value-script').textContent,/16,000|3\.6×/);assert.equal(h.state.posts.length,0);
  });
  await test('opening moves from current company research into the tailored discovery transition once',async()=>{
   const h=harness();await flush();await h.select(1);
-  const transition='All right, I’m going to ask you some more questions about your company, your goals, where you’re headed, and the types of jobs you actually want more of. This will give me a better understanding of your business so that we can tailor an advertising strategy for you guys. How does that sound?”';
+  const transition='That gives me the basics. I’d like to hear it from you, though. Let’s talk about where you want to take the business and which jobs you’d like more of.';
   assert(h.text().endsWith(transition));assert.equal(h.text().split(transition).length-1,1);
-  assert(h.text().indexOf('Correct me if I got any of that wrong.')<h.text().indexOf(transition));
+  assert(h.text().includes('Correct me if I’ve got any of that wrong.'));assert(h.text().indexOf('Correct me if I’ve got any of that wrong.')<h.text().indexOf(transition));
   assert.doesNotMatch(h.text(),/blowing smoke|Because when I give you our guarantee/);
-  await h.select(2);assert.match(h.text(),/services include Pavers/);assert.match(h.text(),/service areas: Mesa/);
+  await h.select(2);assert.match(h.text(),/you do Pavers around Mesa/);
   assert(h.text().endsWith(transition));assert.equal(h.text().split(transition).length-1,1);assert.equal(h.state.posts.length,0);
  });
  await test('Save company facts leaves meeting answers out of the research-only write',async()=>{
@@ -243,7 +243,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS:', nam
   const h=harness();await flush();await h.select(1);const gate=deferred();let claimed=false;h.state.beforePost=()=>{claimed=true;return gate.promise;};h.editAnswer('goals','First answer');h.editCoach(firstCoach);const saved=h.submit();await until(()=>claimed,'Meeting save should start');h.editAnswer('goals','Latest answer');h.editCoach(secondCoach);gate.resolve();assert.equal(await saved,true);assert.equal(h.answers[1].goals,'Latest answer');assert.deepEqual(h.coaching[1],secondCoach);assert.equal(h.state.posts.length,2);assert.equal(h.state.posts[0].payload.meeting_id,h.state.posts[1].payload.meeting_id);assert.equal(h.meetings[1].length,1);
  });
  await test('optional coach absence and canonical answer allowlist remain supported',async()=>{
-  const h=harness({withCoach:false});await flush();await h.select(1);assert.match(h.text(),/Hey Fernando/);assert.match(h.text(),/located in Arizona/);assert.match(h.text(),/Your services include Excavation/);assert.match(h.text(),/service areas: Phoenix/);assert.match(h.text(),/including the management fee/);h.editAnswer('goals','More septic projects');assert.equal(await h.submit(),true);assert.equal(h.answers[1].goals,'More septic projects');
+  const h=harness({withCoach:false});await flush();await h.select(1);assert.match(h.text(),/Hey Fernando/);assert.match(h.text(),/you do Excavation around Phoenix/);assert.match(h.text(),/go through the costs/);h.editAnswer('goals','More septic projects');assert.equal(await h.submit(),true);assert.equal(h.answers[1].goals,'More septic projects');
   const c=harness();await flush();await c.select(1);assert.equal(c.state.coach.read().discoveryInWorksheet,true);assert.equal(c.state.coach.onAnswer('goals','More grading'),true);assert.equal(c.state.coach.onAnswer('invented_key','Do not save'),false);await c.submit();assert.equal(c.answers[1].goals,'More grading');assert(!Object.hasOwn(c.answers[1],'invented_key'));
  });
  console.log('PASS:',passed,'sales-call UI checks');

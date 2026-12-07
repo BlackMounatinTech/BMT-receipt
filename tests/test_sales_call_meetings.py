@@ -64,6 +64,23 @@ class SalesCallMeetingsTests(unittest.TestCase):
   self.assertEqual(self.snapshots(),[]);self.assertEqual(sales.read(self.lead)['revision'],0)
   self.assertEqual(self.client.get('/api/leads/99999/sales-call/meetings').status_code,404)
 
+ def test_question_wording_survives_copy_updates_and_legacy_meeting_retries(self):
+  payload=self.payload()
+  self.assertEqual(self.post(payload).status_code,200)
+  route=self.route+'/meeting-first-123'
+  original=self.client.get(route).json
+  self.assertEqual(len(original['question_prompts']),12)
+  with patch('crm_sales_questions.COMMON',[('goals','New wording')]):
+   self.assertEqual(self.post(payload).json['revision'],1)
+   payload.update(revision=1,answers={'goals':'Updated answer'})
+   self.assertEqual(self.post(payload).json['revision'],2)
+   self.assertEqual(self.client.get(route).json['question_prompts'],original['question_prompts'])
+  with store.connect() as con:
+   row=con.execute('SELECT snapshot FROM crm_sales_call_meetings WHERE id=?',(payload['meeting_id'],)).fetchone()
+   old=json.loads(row['snapshot']);del old['question_prompts']
+   con.execute('UPDATE crm_sales_call_meetings SET snapshot=? WHERE id=?',(json.dumps(old),payload['meeting_id']))
+  self.assertEqual(self.post(payload).json['revision'],2)
+  self.assertEqual(self.client.get(route).json['answers'],{'goals':'Updated answer'})
  def test_snapshot_failure_rolls_back_latest_worksheet_update(self):
   sales.read(self.lead)
   with store.connect() as con:con.execute("CREATE TRIGGER reject_saved_meeting BEFORE INSERT ON crm_sales_call_meetings BEGIN SELECT RAISE(ABORT, 'snapshot failure'); END")

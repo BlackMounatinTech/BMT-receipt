@@ -58,32 +58,33 @@ class SalesCallTests(unittest.TestCase):
  def test_six_section_flow_keeps_offer_visible_and_payment_tools_collapsed(self):
   html=self.client.get('/').text.split('<main id="sales-call-page"',1)[1].split('</main>',1)[0]
   headings=re.findall(r'<h2(?:\s[^>]*)?>([1-6]\. [^<]+)</h2>',html)
-  self.assertEqual(headings,['1. Opening','2. Questions','3. About us','4. Presentation','5. Objections','6. The close'])
+  self.assertEqual(headings,['1. Opening','2. Discovery','3. Background &amp; presentation','4. Price &amp; numbers','5. Questions &amp; objections','6. Decision &amp; next step'])
   tools=re.search(r'<details\b[^>]*\bid="sales-close-tools"[^>]*>',html)
   self.assertIsNotNone(tools);self.assertNotRegex(tools.group(0),r'\bopen(?:\s|>|=)')
   self.assertLess(html.index('id="sales-close-cost-script"'),html.index('id="sales-close-value-script"'))
   self.assertLess(html.index('id="sales-close-value-script"'),tools.start())
-  self.assertIn('$3,000 USD every 30 days',html);self.assertIn('$1,500 funded for launch',html);self.assertIn('six qualified leads in each active, funded 30-day period',html)
+  for line in ('$3,000 U.S. for each thirty-day period','$1,500 for launch','six qualified leads in each active, funded thirty-day period','more of their bread-and-butter jobs'):
+   self.assertIn(line,html)
   section=html.split('id="sales-objections"',1)[1].split('id="sales-close-script"',1)[0]
-  self.assertEqual(section.count('<article>'),8)
-  for removed in ('sales-open-concerns','data-sales-guidance="objections"','data-sales-checkin="objections"','Ask one question and listen','Talk it through'):
-   self.assertNotIn(removed,section)
-  self.assertGreaterEqual(section.count('<strong>Say:</strong>'),8);self.assertGreaterEqual(section.count('<strong>Ask:</strong>'),8)
+  self.assertEqual(section.count('<details class="sales-objection"'),13)
+  for line in ('What’s the biggest concern for you?','What happened last time?','What part do you want to think through?'):
+   self.assertIn(line,section)
   self.assertIn('After they agree: payment and onboarding',html)
-  self.assertNotIn('id="sales-opportunity-recap"',html)
+  self.assertIn('id="sales-extra-renewal_budget"',html)
+  self.assertIn('id="sales-saved-meetings"',html)
  def test_revised_question_flow_keeps_saved_answers_and_adds_objection_notes(self):
   initial=self.client.get(self.route).json
   old_answers={'current_leads':'Referrals bring our best jobs','lead_quality':'Local stamped patio projects','decision':'Pat decides','concrete_constraints':'Pump access needed','concerns':'Wants proof first'}
   saved=self.client.post(self.route,json={'revision':initial['revision'],'data':initial['data'],'answers':old_answers},headers=self.headers)
   self.assertEqual(saved.status_code,200)
   defs=self.client.get('/api/sales-call/questions').json
-  common=dict(defs['common']);self.assertNotIn('frustrating',common['current_leads']);self.assertNotIn('when would you want to start',common['decision']);self.assertIn('service area',common['lead_quality'])
+  common=dict(defs['common']);self.assertNotIn('frustrating',common['current_leads']);self.assertNotIn('when would you want to start',common['decision']);self.assertIn('before you drive out',common['lead_quality'])
   self.assertEqual(self.client.get(self.route).json['answers'],old_answers)
   answers={**old_answers,'growth_gap':'Referrals alone will not fill second crew','job_impact':'Could handle three more patios','staying_same':'Would need to reduce crew','objections':'Asked how leads are qualified'}
   updated=self.client.post(self.route,json={'revision':saved.json['revision'],'data':saved.json['data'],'answers':answers},headers=self.headers)
   self.assertEqual(updated.status_code,200);self.assertEqual(self.client.get(self.route).json['answers'],answers)
   page=self.client.get('/').text
-  self.assertIn('5. Objections',page);self.assertIn('Brief guide to the presentation webpage',page);self.assertNotIn('Questions for this trade',page)
+  self.assertIn('5. Questions &amp; objections',page);self.assertIn('Open their presentation',page);self.assertNotIn('Questions for this trade',page)
 
  def test_one_discovery_sequence_replaces_trade_repeats_without_erasing_legacy_answers(self):
   from crm_sales_questions import validate

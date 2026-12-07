@@ -173,7 +173,7 @@ def save_meeting(lead_id,payload):
     meeting_id=payload.get('meeting_id')
     if not isinstance(meeting_id,str) or not re.fullmatch(r'[a-zA-Z0-9-]{1,80}',meeting_id):raise ValueError('Start a new meeting before saving.')
     if answers is None or coaching is None:raise ValueError('Include the meeting answers and section check-ins.')
-    snapshot=json.dumps(dict(data=clean,answers=answers,coaching=coaching),sort_keys=True,separators=(',',':'))
+    worksheet=dict(data=clean,answers=answers,coaching=coaching)
     with store.connect() as con:
         schema(con);con.execute('BEGIN IMMEDIATE')
         row=_eligible_row(con,lead_id)
@@ -183,11 +183,15 @@ def save_meeting(lead_id,payload):
         if existing and existing['lead_id']!=lead_id:raise ValueError('This meeting belongs to another prospect. Start a new meeting.')
         # A retried request after a lost HTTP reply must not create another
         # meeting, increment revisions, or restore an older snapshot.
-        if existing and existing['snapshot']==snapshot:
+        previous=json.loads(existing['snapshot']) if existing else {}
+        if existing and all(previous.get(key)==value for key,value in worksheet.items()):
             summary=_meeting_summary(existing)
         else:
             rev=row['revision'] if row else 0
             if rev!=payload['revision']:raise store.Conflict('This meeting changed elsewhere. Reload the saved meeting before saving.')
+            from crm_sales_questions import COMMON
+            prompts=previous.get('question_prompts') or [[key,prompt.splitlines()[0]] for key,prompt in COMMON]
+            snapshot=json.dumps({**worksheet,'question_prompts':prompts},sort_keys=True,separators=(',',':'))
             stamp=store.now()
             _write_facts(con,lead_id,rev+1,clean,answers,coaching,row,stamp)
             if existing:
@@ -254,7 +258,7 @@ def discard_meeting(lead_id,meeting_id,payload):
             if revision!=current_revision:raise store.Conflict('This worksheet changed elsewhere. Reload its saved details before undoing the test save.')
             snapshot=json.loads(meeting['snapshot'])
             current={key:json.loads(facts[key]) for key in ('data','answers','coaching')} if facts else None
-            clear_answers=current==snapshot
+            clear_answers=bool(current and all(snapshot.get(key)==value for key,value in current.items()))
             cleared_revision=current_revision+1 if clear_answers else None
             stamp=store.now()
             # Archive the complete row and current worksheet before removing the

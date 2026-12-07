@@ -1,0 +1,261 @@
+<main id="sales-call-page" class="sales-playbook" hidden>
+ <div class="title-row"><h1>Sales Call</h1><p>25–30 minutes</p><div><button id="sales-new-meeting" type="button">New meeting</button> <button id="sales-load-test-answers" type="button" hidden disabled>Load last test answers</button> <button id="sales-prospects-refresh" type="button">Reload prospects</button></div></div>
+ <div class="onboarding-picker"><label>Run type<select id="sales-run-mode"><option value="test">Test run · no saving or sending</option><option value="real">Real meeting</option></select></label><p id="sales-run-notice" class="booking-hint" role="status">Test run · saving and sending are disabled.</p></div>
+ <p class="booking-hint">Reloading starts a fresh worksheet. Real meetings are saved to the selected customer when you click Save.</p>
+ <div class="onboarding-picker"><label>Choose a prospect<select id="sales-prospect"><option value="">Choose a prospect from Booked</option></select></label><p id="sales-prospect-summary"></p></div>
+ <p id="sales-prospect-error" role="alert" hidden></p><details class="sales-research-details"><summary>Booking and research brief</summary><div id="sales-booked-details" class="booking-hint"></div><div id="sales-research-brief"></div></details>
+ <div id="sales-prospect-context" hidden>
+  <div id="sales-saved-meetings"></div>
+  <details class="sales-email"><summary>Company research · check or update the facts</summary>
+   <p class="booking-hint">Fill in facts you have checked. Blank fields stay marked for confirmation in the opening.</p>
+   <form id="sales-facts-form">
+    <label>Services<input name="services" maxlength="2000" placeholder="Their actual services"></label>
+    <label>Service areas<input name="service_areas" maxlength="2000" placeholder="Cities or areas they serve"></label>
+    <label>Google rating and reviews<input name="google_reviews" maxlength="2000" placeholder="For example: 4.8 stars from 45 reviews"></label>
+    <label>Project photos<select name="project_photos"><option value="">Not checked</option><option>Before-and-after photos verified</option><option>Completed-project photos verified</option><option>No project photos found</option></select></label>
+    <label>Research sources / links<textarea name="sources" rows="2" maxlength="2000"></textarea></label>
+    <button id="sales-facts-save" class="primary" type="submit">Save company facts</button><p id="sales-facts-state" role="status"></p>
+   </form>
+   <h3>Saved prospect notes</h3><p id="sales-saved-research" class="sales-research-notes"></p>
+  </details>
+ </div>
+<div class="sales-script-toolbar">
+ <label>Jump to<select id="sales-section-jump"><option value="sales-opening-section">Opening</option><option value="sales-discovery">Discovery</option><option value="sales-about-us">Background & presentation</option><option value="sales-offer">Price & numbers</option><option value="sales-objections">Questions & objections</option><option value="sales-close-script">Decision & next step</option></select></label>
+ <label>Text size<select id="sales-script-size"><option>18</option><option selected>20</option><option>22</option><option>24</option></select></label>
+ <button id="sales-extra-toggle" type="button" aria-pressed="false">Show extra notes</button>
+ <div class="sales-script-timer"><output id="sales-clock" aria-label="Elapsed worksheet time">00:00</output> <button id="sales-clock-toggle" type="button">Start timer</button> <button id="sales-clock-reset" type="button" hidden>Reset</button></div>
+</div>
+<section class="sales-script-section" id="sales-opening-section">
+<div class="sales-section-heading"><h2>1. Opening</h2><span class="sales-pacing">0–2 min</span></div>
+<p hidden="" id="sales-ryan-launch"><a class="practice-launch" href="http://127.0.0.1:4318/?call=1" rel="noopener" target="_blank">Practice this prospect</a><br/><small>Rehearse the selected prospect using saved company research and answers.</small></p><div class="sales-spoken" id="sales-opening"></div>
+<label class="sales-extra-note">Opening notes<textarea data-sales-extra="opening_notes" id="sales-extra-opening_notes" maxlength="5000" placeholder="Anything important they mention early…" rows="2"></textarea></label>
+<details class="sales-optional-coach"><summary>Opening check-in</summary><div data-sales-checkin="opening" hidden=""></div></details></section>
+<section class="sales-script-section" id="sales-discovery">
+<div class="sales-section-heading"><h2>2. Discovery</h2><span class="sales-pacing">2–13 min</span></div>
+<p class="sales-cue">Jot down their answer in their own words. If they cover another question early, record it there and skip it later.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="booking-hint" id="sales-questions-empty">Choose a prospect above to record answers.</div>
+<form hidden="" id="sales-questions-form">
+<label>Contractor type<select id="sales-trade"></select></label>
+<div id="sales-common-questions"></div><div hidden="" id="sales-trade-questions"></div>
+<div id="sales-scenario-fields">
+<div class="sales-amounts"><label>Low job value (USD)<input data-sales-extra="job_low" id="sales-extra-job_low" min="0.01" placeholder="8,000" step="any" type="number"/></label>
+<label>High job value (USD)<input data-sales-extra="job_high" id="sales-extra-job_high" min="0.01" placeholder="20,000" step="any" type="number"/></label></div>
+<details><summary>Scenario assumptions</summary><div class="sales-amounts">
+<label>Contribution per job after direct costs (USD)<input data-sales-extra="job_contribution" id="sales-extra-job_contribution" min="0" step="any" type="number"/></label>
+<label>Illustrative jobs won from six leads<input data-sales-extra="job_count" id="sales-extra-job_count" max="6" min="0" step="1" type="number" value="2"/></label>
+<label>Later Meta budget per 30 days (USD)<input data-sales-extra="renewal_budget" id="sales-extra-renewal_budget" max="1500" min="900" step="any" type="number" value="900"/></label>
+</div></details>
+</div>
+<button id="sales-answers-reload" type="button">Open saved answers</button>
+<button disabled="" hidden="" id="sales-meeting-save-inline" type="submit">Save real meeting</button>
+<p id="sales-answer-state" role="status"></p>
+</form>
+<h3 class="bridge-title">Confirm what matters</h3>
+<p class="sales-spoken">So you want more [specific projects] around [area]. You could comfortably take on [number] extra jobs a month, starting [timing]. The main thing you want to improve is [their issue], and [person] would handle the new enquiries. Have I got that right?</p>
+<label class="sales-extra-note">Their confirmed priorities<textarea data-sales-extra="confirmed_priorities" id="sales-extra-confirmed_priorities" maxlength="5000" placeholder="A short recap in their words, including any correction…" rows="3"></textarea></label>
+<details class="sales-optional-coach"><summary>Discovery check-in</summary><div data-sales-guidance="questions" hidden=""></div><div data-sales-checkin="questions" hidden=""></div></details></section>
+<section class="sales-script-section" id="sales-about-us">
+<div class="sales-section-heading"><h2 id="sales-about-us-title">3. Background &amp; presentation</h2><span class="sales-pacing">13–18 min</span></div>
+<h3>About us</h3>
+<div class="sales-spoken">
+<p>Before I share my screen, let me give you a bit of background on how I got into advertising.</p>
+<p>I started Black Mountain Dirt Works about four years ago. I went to Home Depot, bought a shovel and a rake, and ordered 2,500 door hangers from VistaPrint.</p>
+<p>Since then, about 90% of our work has come from advertising, mostly targeted ads on Facebook and Instagram.</p>
+<p>Here on Vancouver Island, we get months of rain and snow in the winter. It’s tough to pour concrete or build a retaining wall in that weather, so I started putting more of my time into the advertising side of the business.</p>
+<p>That’s how Black Mountain Technologies got started. It’s a division of Dirt Works. We use the same approach to help other contractors land more of their bread-and-butter jobs.</p>
+<p>Let me share my screen. I’ll show you one of our ads, a few jobs we landed through advertising, and what an ad could look like for your company.</p>
+</div>
+<p class="sales-cue">Open their presentation, then share that tab.</p>
+<div class="sales-presentation-actions">
+<button disabled="" id="sales-meeting-refresh" type="button">Refresh meeting</button>
+<a class="practice-launch" href="/sales-presentation" id="sales-presentation-open" rel="noopener" target="_blank">Open their presentation</a>
+</div><p class="booking-hint" id="sales-meeting-refresh-state" role="status"></p>
+
+<h3>The ad and the work it brings in</h3>
+<div class="sales-spoken">
+<p>This is one of our actual ads. It shows the work, the service area and a straightforward way to get in touch.</p>
+<p>Over thirteen days, about $190 Canadian produced twenty conversations, at roughly $9.50 per conversation, with 101 link clicks and 14,510 impressions.</p>
+<p>From January 2025 through November 5, 2026, we sent out about $1.66 million Canadian in quotes for work that came through our Meta ads.</p>
+<p>These three projects—the Institute infrastructure upgrade, the Courtenay backyard transformation, and the tiered retaining wall and patio—were all multi-five-figure jobs secured through Meta ads. They’re three examples from dozens of jobs.</p>
+</div>
+<p class="sales-cue">The twenty conversations are not twenty qualified leads or twenty closed jobs. The three projects are not attributed to that one ad.</p>
+<h3>What that looks like for them</h3>
+<div class="sales-spoken">
+<p id="sales-campaign-intro">You mentioned wanting more [specific projects] around [area]. That’s where I’d start. Here’s what that ad could look like with one of your own project photos.</p>
+<p>Before launch, we’d agree what counts as a suitable enquiry: the work, the area, their project budget, buying interest and timing that fits your availability.</p>
+<p>We handle the Meta campaign, creatives, targeting, lead capture and campaign review. Your team follows up, quotes and closes the work.</p>
+<p>Looking at this ad, is that the kind of job you want people calling you about?</p>
+<p>Let’s put the cost beside what you said a typical job is worth.</p>
+</div>
+<label class="sales-extra-note">Their reaction and questions<textarea data-sales-extra="campaign_reaction" id="sales-extra-campaign_reaction" maxlength="5000" placeholder="What did they ask, and what needs clarifying?" rows="3"></textarea></label>
+<details class="sales-photo-tools"><summary>Project photos and PDF</summary><div hidden="" id="sales-presentation-editor"></div><a href="/api/sales-presentation?download=1" id="sales-presentation-download">Download earlier PDF deck</a></details><details class="sales-optional-coach"><summary>Presentation check-in</summary><div data-sales-guidance="presentation" hidden=""></div><div data-sales-checkin="presentation" hidden=""></div></details></section>
+<section class="sales-script-section" id="sales-offer">
+<div class="sales-section-heading"><h2>4. Price &amp; numbers</h2><span class="sales-pacing">18–21 min</span></div>
+<div class="sales-spoken">
+<p id="sales-close-cost-script">Management is $3,000 U.S. for each thirty-day period. The separate Meta budget is $1,500 for launch, so the launch total is <strong>$4,500 U.S.</strong></p>
+<p>After launch, the agreed Meta budget is $900 to $1,500 per thirty-day period, plus management. Applicable taxes are disclosed at checkout.</p>
+<p>What questions do you have about the cost?</p>
+</div>
+<p class="sales-cue">Answer what they ask. If price comes up earlier, give it then.</p>
+<h3>The guarantee</h3>
+<div class="sales-spoken">
+<p>We guarantee six qualified leads in each active, funded thirty-day period. If we don’t deliver six, the management paid for that period is refunded and any unpaid management balance is waived. Meta ad spend isn’t refundable. Your team still handles quoting and closing.</p>
+<p>A qualified lead is a unique new homeowner or decision-maker with valid contact details, in your agreed service area, wanting work you offer, with confirmed buying interest, a budget that fits the project and timing that fits your availability. We agree on those criteria before launch.</p>
+</div>
+<h3>Use their numbers</h3>
+<p class="sales-cue">Show The numbers in their presentation. Check the job value and the number of wins with them. The inputs use U.S. dollars.</p>
+<p class="sales-cue" id="sales-calc-error" role="status"></p>
+<p class="sales-cue"><button class="text-button" id="sales-review-job-values" type="button">Review the figures from discovery</button></p>
+<p class="sales-spoken" id="sales-close-value-script">If you closed [number] extra jobs at the values you mentioned, that would be [gross job value]. Compared with the full $4,500 U.S. launch cost, that’s [multiple] times the marketing cost, before doing the work.</p>
+<p class="sales-spoken" id="sales-contribution-script">Using your costs, what would be left after completing those jobs and paying for the marketing? Would that be worthwhile for your company?</p>
+<p class="sales-cue">A gross job-value multiple is not profit or a guaranteed return. If their costs are unknown, leave the contribution calculation open.</p>
+<label class="sales-extra-note">Their view of the cost<textarea data-sales-extra="price_reaction" id="sales-extra-price_reaction" maxlength="5000" placeholder="What matters to them: timing, the numbers, confidence, or something else?" rows="3"></textarea></label>
+</section>
+<section class="sales-script-section" id="sales-objections">
+<div class="sales-section-heading"><h2>5. Questions &amp; objections</h2><span class="sales-pacing">21–26 min</span></div>
+<p class="sales-spoken">I’ll stop sharing here. What questions do you have about how this would work for you?</p>
+<p class="sales-cue">Use the objection they actually raise. The list is a reference, not another pitch to read through.</p>
+<div class="objection-tools"><label class="search-label"><span>Find an objection</span><input aria-label="Find an objection" autocomplete="off" id="sales-objection-search" placeholder="Find an objection…" type="search"/></label><button class="quiet" id="sales-answers-toggle" type="button">Show all answers</button></div>
+<div id="sales-objection-list">
+<details class="sales-objection" open="">
+<summary>“That’s a lot of money.”</summary>
+<p class="sales-spoken">Yeah, I hear you. What’s the biggest concern for you?</p>
+<p class="sales-cue">Cash timing: use the split below. Numbers: use their contribution after project costs and the full $4,500. Confidence: address the specific uncertainty before discussing a split.</p>
+<p class="sales-optional">If they’re unsure how to put it: Is it paying that much up front, or wondering what you’d get back?</p>
+</details>
+<details class="sales-objection">
+<summary>“I need some time to think about it.”</summary>
+<p class="sales-spoken">Of course. What part do you want to think through?</p>
+<p class="sales-cue">Answer a specific uncertainty. If they have a real review process, give them room to use it.</p>
+<p class="sales-optional">What do you need to review, and when would be a useful time for us to speak again?</p>
+</details>
+<details class="sales-objection">
+<summary>“I’m not sure this will work for us.”</summary>
+<p class="sales-spoken">What are you still unsure about?</p>
+<p class="sales-optional">If they cannot name it: Is it the advertising, the quality of the leads, or whether the numbers work for your company?</p>
+<p class="sales-cue">Answer that concern with the relevant proof, their proposed campaign or the exact terms. A payment split does not settle a lack of confidence.</p>
+</details>
+<details class="sales-objection">
+<summary>“We’ve been burned by an agency before.”</summary>
+<p class="sales-spoken">Yeah, I can understand that. What happened last time?</p>
+<p class="sales-cue">Use what they tell you: no enquiries, wrong projects, weak follow-up or poor communication. Explain the part of this plan that addresses it.</p>
+<p class="sales-optional">What would you need to see us do differently?</p>
+</details>
+<details class="sales-objection">
+<summary>“I need to speak with my partner.”</summary>
+<p class="sales-spoken">Of course. What will your partner need to understand before you can decide?</p>
+<p class="sales-optional">Would a short conversation with both of you help?</p>
+<p class="sales-cue">If they can join now and want to, recap briefly. Otherwise agree on a joint discussion; do not pretend the decision is already made.</p>
+</details>
+<details class="sales-objection">
+<summary>“I can’t pay everything upfront.”</summary>
+<p class="sales-spoken">If cash timing is the issue, we can split management: $1,500 U.S. now and the remaining $1,500 only after six qualified leads are delivered in that period. The $1,500 Meta launch budget is separate, so it’s $3,000 U.S. initially and $4,500 in total, before applicable taxes.</p>
+<p class="sales-optional">What would that payment option change for you?</p>
+<p class="sales-cue">Use the approved split only when it answers their actual concern. The selected payment option applies to each period.</p>
+</details>
+<details class="sales-objection">
+<summary>“What if you don’t get the six leads?”</summary>
+<p class="sales-spoken">If we miss six qualified leads by the end of an active, funded thirty-day period, we refund the management paid for that period within ten business days after it ends and waive any unpaid management balance. Meta ad spend isn’t refundable. If we miss the guarantee, renewal needs your written approval.</p>
+<p class="sales-optional">What would you want made clearer in the agreement?</p>
+</details>
+<details class="sales-objection">
+<summary>“What exactly counts as qualified?”</summary>
+<p class="sales-spoken">A unique new homeowner or authorised decision-maker with valid contact details. Their project must match the services and area we agree on, they must confirm interest in buying or getting a quote, they must have a suitable budget allocated, and the timing must fit your availability. Spam, duplicates, existing customers and job seekers don’t count.</p>
+<p class="sales-optional">Is there anything in those criteria you would want us to clarify before launch?</p>
+</details>
+<details class="sales-objection">
+<summary>“What if I don’t close any of them?”</summary>
+<p class="sales-spoken">We bring you the qualified enquiries; your team follows up, quotes and closes. If six leads meet the agreed criteria, management is due even if none becomes a job. The guarantee covers qualified leads, not closed jobs or profit.</p>
+<p class="sales-optional">What would normally stop a suitable enquiry from becoming a job for your team?</p>
+</details>
+<details class="sales-objection">
+<summary>“We’re too busy right now” / “Maybe later.”</summary>
+<p class="sales-spoken">When would more of those projects actually be useful for you?</p>
+<p class="sales-optional">What needs to be in place before you’d be ready?</p>
+<p class="sales-cue">Only propose preparation that can realistically happen now. If there is no capacity or reason to buy, agree a later conversation or leave it there.</p>
+</details>
+<details class="sales-objection">
+<summary>“Can you just send me the details?”</summary>
+<p class="sales-spoken">Absolutely. What would you like me to include so it answers the main thing you want to review?</p>
+<p class="sales-optional">Would it be useful to pick a time to talk once you’ve had a look?</p>
+<p class="sales-cue">Record the requested details and their preferred next step. This draft sends nothing.</p>
+</details>
+<details class="sales-objection">
+<summary>“Am I locked in?” / “How does renewal work?”</summary>
+<p class="sales-spoken">The first thirty-day period starts when the campaign launches. It renews every thirty days unless either side emails to cancel before the next period starts. Current-period service continues, and cancelling doesn’t remove an earned guarantee refund or waiver. We’ll go through those terms in the agreement.</p>
+<p class="sales-cue">Only documented client-caused access, funding or campaign-pause delays extend the affected period, and renewal moves by the same amount. Do not promise an unrestricted pause.</p>
+</details>
+<details class="sales-objection">
+<summary>“How will I know what’s happening?”</summary>
+<p class="sales-spoken">We review and optimise the campaigns weekly and provide a results summary each thirty-day period. We keep dated campaign and lead records, and you can flag a lead you think doesn’t meet the agreed criteria with the reason.</p>
+<p class="sales-optional">What information would be most useful for you to see in that summary?</p>
+</details>
+</div>
+<p class="sales-cue" hidden="" id="sales-no-objections" role="status">No matching objection. Clear the search to see the full list.</p>
+<label class="sales-extra-note">What remains unresolved?<textarea data-sales-extra="objection_notes" id="sales-extra-objection_notes" maxlength="5000" placeholder="Their real concern, your answer and anything still needed…" rows="3"></textarea></label>
+<div hidden="" id="sales-standard-followup"><div id="sales-followup-questions"></div></div></section>
+<section class="sales-script-section" id="sales-close-script">
+<div class="sales-section-heading"><h2>6. Decision &amp; next step</h2><span class="sales-pacing">26–28 min</span></div>
+<p class="sales-spoken">Would you like to get your campaign started?</p>
+<h3>If yes</h3>
+<p class="sales-spoken">I’ll send the agreement with the qualification criteria and payment option we discussed. We’ll arrange the twenty-minute onboarding call to confirm access, your project photos, the target work and what we need to prepare for launch.</p>
+<p class="sales-optional">Let’s confirm the best email and a time that works for onboarding.</p>
+<h3>If they need a genuine review</h3>
+<p class="sales-spoken">What do you need to review, and who needs to be involved?</p>
+<p class="sales-spoken">When would be a useful time for us to speak again?</p>
+<p class="sales-optional">So I’ll send [specific details], you’ll review [open point] with [person], and we’ll speak on [date and time, in their time zone]. Does that work?</p>
+<h3>If it isn’t a fit</h3>
+<p class="sales-spoken">Based on what you’ve told me, I don’t think starting this now would be the right move. [Give the actual reason.] If that changes, we can revisit it.</p>
+<label class="sales-extra-note">Agreed outcome<textarea data-sales-extra="outcome_notes" id="sales-extra-outcome_notes" maxlength="5000" placeholder="Started / follow-up / not a fit. Who does what, and by when?" rows="3"></textarea></label>
+<p class="sales-cue">A clear yes comes before the agreement, payment and onboarding handoff. Agreeing with the numbers is not an agreement to buy.</p>
+ <div class="booking-hint" id="sales-close-empty">Choose a booked prospect above to load the close.</div>
+<details id="sales-close-tools"><summary>After they agree: payment and onboarding</summary>
+<div hidden="" id="sales-close-workspace">
+<p hidden="" id="sales-close-error" role="alert"></p><p class="booking-hint" hidden="" id="sales-close-test-mode">Test mode · test emails go only to michael@blackmountaintechnologies.ca. No actual payments, customers, or meetings are recorded.</p><p id="sales-close-state" role="status"></p>
+<h3>1. Email the Stripe link</h3>
+<p>“I’ll send you the payment link now. If you want to complete that while we’re here, I’ll stay on the call so we can make sure there are no issues.”</p>
+<form id="sales-close-details"><div class="pair"><label>Send to<input name="email" required="" type="email"/></label><label>Client full name (receipt)<input maxlength="200" name="receipt_client_name" placeholder="Full name, if known"/></label></div>
+<div class="pair"><label>Client location (receipt)<input maxlength="250" name="receipt_client_location" placeholder="City, state or business address, if known"/></label><label>Payment option<select name="payment_plan" required=""><option value="">Choose payment option</option><option>50% deposit</option><option>Full upfront</option></select></label></div>
+<label>Stripe payment reference<input name="payment_reference" placeholder="Payment ID or receipt reference after you check Stripe"/></label>
+<button type="submit">Save close details</button></form>
+<div class="called-actions"><button id="sales-preview-payment" type="button">Preview payment email</button></div>
+<h3>2. Confirm payment</h3><p class="booking-hint">Check the actual received payment in Stripe, then confirm it here. The CRM creates and attaches a BMT receipt for the selected $1,500 deposit or $3,000 full payment automatically. Stripe payments are not detected automatically.</p>
+<label class="sale-check"><input id="sales-payment-checked" type="checkbox"/> I checked Stripe and the selected payment was received</label><button id="sales-confirm-payment" type="button">Confirm payment &amp; create customer</button><p id="sales-payment-status"></p>
+<h3>3. Book the 20-minute onboarding call</h3>
+<p>“Great, we just received it. We’ll send your receipt and contract, and we’ll need a quick 15–20 minute onboarding call to get access to your accounts and get the ads created and shipped. What time in the next two or three days works for you?”</p>
+<form id="sales-onboarding-details">
+<input name="date" type="hidden"/><input name="time" type="hidden"/><input name="zone" type="hidden"/>
+<p>Company time zone: <strong id="sales-company-zone"></strong></p>
+<label for="sales-onboarding-day">Onboarding date · <strong id="sales-onboarding-date-label"></strong></label>
+<input id="sales-onboarding-day" max="14" min="0" step="1" type="range" value="1"/>
+<details><summary>Choose another date</summary><label>Exact date<input id="sales-onboarding-exact-date" type="date"/></label></details>
+<label for="sales-onboarding-time">Their local time · <strong id="sales-onboarding-time-label"></strong></label>
+<div class="sales-time-slider"><button aria-label="15 minutes earlier" id="sales-time-earlier" type="button">−15 min</button><input id="sales-onboarding-time" max="1200" min="360" step="15" type="range" value="540"/><button aria-label="15 minutes later" id="sales-time-later" type="button">+15 min</button></div>
+<p aria-live="polite" class="booking-hint" id="sales-onboarding-time-preview"></p>
+<label>Host<select name="host_id"></select></label>
+<button type="submit">Save onboarding time</button></form>
+<button id="sales-book-onboarding" type="button">Create onboarding Zoom &amp; calendar event</button><p id="sales-onboarding-status"></p>
+<h3>4. Send one package email</h3><p>“We’ll send you your receipt, the contract to fill out and email back, and the date, time and Zoom link for our onboarding call, all in one email. It will also explain what to have ready.”</p>
+<p class="booking-hint">Your BMT payment receipt is included automatically after confirmation. The package includes the agreement, signing instructions and onboarding preparation details. You can send it without waiting for Stripe’s separate receipt.</p>
+<p>BMT Marketing Services Agreement · included automatically. Your typed BMT e-signature and sales meeting date are filled in. The client completes the top fields, client e-signature, and their signing date.</p>
+<form id="sales-receipt-upload"><label>Optional Stripe receipt · PDF<input accept="application/pdf" name="file" required="" type="file"/></label><button type="submit">Replace with Stripe receipt</button></form><div id="sales-close-documents"></div>
+<button class="primary" id="sales-preview-package" type="button">Preview receipt, contract &amp; onboarding email</button>
+<div class="sales-email" hidden="" id="sales-close-preview"><p id="sales-close-recipient"></p><h3 id="sales-close-subject"></h3><pre id="sales-close-body"></pre><p id="sales-close-attachments"></p><label class="sale-check"><input id="sales-email-retry" type="checkbox"/> If retrying, I checked Sent mail and confirmed this email was not delivered</label><button class="primary" id="sales-close-send" type="button">Send email</button></div>
+<p>“Great, thanks for the business. We’ll talk to you in a couple of days.”</p>
+<p class="booking-hint">The company moves to Customers after you confirm payment. The contract remains awaiting signature until you receive the signed copy and attach it to the customer profile.</p>
+</div></details></section>
+ <section class="stats-section"><h2>Save this meeting</h2><p>In Real meeting mode, save the answers and check-ins to the selected company. Test runs stay on this page. Client emails are reviewed and sent using the email buttons above.</p><button id="sales-meeting-save" type="button" class="primary" disabled>Test run — saving disabled</button><p id="sales-meeting-state" role="status"></p></section>
+</main>

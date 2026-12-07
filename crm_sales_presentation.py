@@ -49,23 +49,21 @@ def web_presentation(lead_id=None):
  services=str(facts.get('services','')).lower()
  trade='Excavation' if any(word in services for word in ('excavat','grading','site prep')) else 'Concrete' if 'concrete' in services else 'Landscaping' if 'landscap' in services else 'Carpentry' if any(word in services for word in ('deck','fence','carpentry')) else ''
  campaign_context=dict(leadId=lead_id,company=company,trade=trade,service=service,area=area,knownAreas=known_areas,job_value='',capacity='',inquiry='Project, location, budget and contact details.')
- projects=[]
- for i,p in enumerate(PROJECT_SLIDES):
-  project={**p,'anchor':('institute','courtenay','retaining-wall')[i],
-   'before_url':'/sales-presentation/assets/'+p['before'],
-   'after_url':'/sales-presentation/assets/'+p['after'],
-   'description':p.get('description','From excavation to a completed retaining wall and patio, shown side by side.')}
-  if i==0:project['gallery']=[{**p,'url':'/sales-presentation/assets/'+p['file']} for p in INSTITUTE_PHOTOS]
-  projects.append(project)
+ # Direct links can use explicit saved figures. Free-form notes and legacy
+ # illustrative settings are never embedded in the customer-facing page.
+ answers=r.get('answers') or {}
+ for target,key in (('low','job_low'),('high','job_high'),('count','job_count'),('contribution','job_contribution'),('adSpend','renewal_budget')):
+  value=str(answers.get(key,'')).strip()
+  if re.fullmatch(r'\d{1,8}(?:\.\d{1,4})?',value):campaign_context[target]=value
+ phone=r.get('phone') or ''
+ digits=re.sub(r'\D','',phone)
+ if len(digits)==11 and digits.startswith('1'):digits=digits[1:]
+ if len(digits)==10:phone=f'({digits[:3]}) {digits[3:6]}-{digits[6:]}'
  annual=[row for row in PROOF['annual'] if row['year'] in (2025,2026)]
  total=sum((Decimal(row['total']) for row in annual),Decimal(0))
- quotes=dict(total=str(total),monthly=f'{total/24:.2f}',records=sum(row['records'] for row in annual),
-  total_display=f'${total/Decimal(1000000):.2f}M',monthly_display=f'${total/24/1000:.0f}K')
- # Provenance files and internal CRM fields are deliberately not serialized.
- return dict(lead_id=lead_id,company=company,service=service,area=area,
-  photo=selected,projects=projects,quote_summary=quotes,campaign_context=campaign_context,proof=PROOF,
-  pdf_url=f'/api/leads/{lead_id}/sales-presentation?download=1' if lead_id is not None else '/api/sales-presentation?download=1',
-  practice=bool(r.get('lead',{}).get('is_test')))
+ quotes=dict(value_display=f'${total:,.0f}',records=sum(row['records'] for row in annual))
+ return dict(lead_id=lead_id,company=company,phone=phone,photo=selected,quote_summary=quotes,campaign_context=campaign_context,
+  pdf_url=f'/api/leads/{lead_id}/sales-presentation?download=1' if lead_id is not None else '/api/sales-presentation?download=1')
 class Slide:
  def __init__(self,n,practice=False):
   self.out=BytesIO();self.c=canvas.Canvas(self.out,pagesize=(W,H));self.c.setFillColor(HexColor('#FFFFFF'));self.c.rect(0,0,W,H,fill=1,stroke=0)

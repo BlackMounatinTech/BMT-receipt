@@ -1,0 +1,48 @@
+#sales-call-page {
+  --sales-reading-size:20px;
+  max-width:860px;
+  line-height:1.65;
+  color:#24352d;
+}
+#sales-call-page .title-row {align-items:flex-start;gap:1rem;flex-wrap:wrap}
+#sales-call-page .title-row > div {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+#sales-call-page .onboarding-picker {align-items:center;flex-wrap:wrap}
+#sales-call-page .onboarding-picker label {min-width:min(100%,230px)}
+#sales-call-page .sales-script-section {margin:3.2rem 0;padding:0;min-width:0;scroll-margin-top:1.5rem}
+#sales-call-page .sales-section-heading {display:flex;gap:.35rem 1rem;align-items:baseline;flex-wrap:wrap;margin-bottom:1rem}
+#sales-call-page .sales-section-heading h2 {font-size:clamp(1.5rem,4vw,2.05rem);line-height:1.15;margin:0;letter-spacing:-.025em}
+#sales-call-page .sales-pacing,#sales-call-page .sales-cue,#sales-call-page .sales-optional {color:#516657}
+#sales-call-page .sales-script-section :is(.sales-spoken,p.sales-spoken,.sales-spoken p,#sales-opening p) {font-size:var(--sales-reading-size);line-height:1.65;margin:0 0 .85rem}
+#sales-call-page .sales-script-section h3 {font-size:1.15rem;line-height:1.4;margin:1.6rem 0 .6rem}
+#sales-call-page .sales-script-section .sales-cue,#sales-call-page .sales-script-section .sales-optional {font-size:1rem;line-height:1.5;margin:.5rem 0}
+#sales-call-page details > summary {cursor:pointer}
+#sales-call-page .sales-script-toolbar,#sales-call-page .sales-presentation-actions,#sales-call-page .objection-tools {display:flex;align-items:end;gap:.55rem .85rem;flex-wrap:wrap;margin:1rem 0}
+#sales-call-page .sales-script-toolbar label {display:grid;gap:.3rem;margin:0}
+#sales-call-page .sales-script-timer {display:flex;gap:.45rem;align-items:center}
+#sales-clock {font-variant-numeric:tabular-nums;font-weight:600}
+#sales-call-page .sales-objection {padding:.8rem 0;border-bottom:1px solid #d5ded5}
+#sales-call-page .sales-objection summary {font-weight:650;font-size:1.1rem;line-height:1.5}
+#sales-call-page .sales-objection[open] summary {margin-bottom:.55rem}
+#sales-call-page label.sales-extra-note {display:none}
+#sales-call-page.sales-show-extra label.sales-extra-note {display:grid;gap:.35rem;font-size:1rem}
+#sales-call-page .sales-question-row {margin:1.6rem 0}
+#sales-call-page .sales-question-row > label {display:block;font-size:var(--sales-reading-size);font-weight:620;line-height:1.5;margin:0 0 .25rem}
+#sales-call-page .sales-question-row .sales-optional {white-space:pre-line}
+#sales-call-page #sales-questions-form textarea,#sales-call-page .sales-extra-note textarea {width:100%;min-height:44px;max-width:100%;margin:.4rem 0;font-size:1rem;line-height:1.4}
+#sales-call-page .sales-amounts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin:.75rem 0}
+#sales-call-page .sales-amounts label {display:grid;gap:.25rem;font-size:1rem;font-weight:500}
+#sales-call-page .sales-amounts input {width:100%;min-width:0}
+#sales-call-page #sales-answer-state {position:static;background:none;padding:0}
+#sales-call-page .sales-optional-coach,#sales-call-page .sales-photo-tools {margin:1.25rem 0}
+#sales-call-page .sales-research-details {margin:.6rem 0}
+#sales-call-page #sales-prospect-context .sales-email {border:0;margin:.6rem 0;padding:0}
+#sales-call-page .booking-hint,#sales-call-page .sales-script-section .sales-pacing {font-size:.95rem}
+#sales-call-page .sales-script-section input,#sales-call-page .sales-script-section select {max-width:100%}
+#sales-call-page .sales-script-section :is(.sales-spoken,.sales-optional,.booking-hint,.sales-cue) {overflow-wrap:anywhere}
+#sales-call-page [hidden] {display:none!important}
+@media(max-width:600px) {
+  #sales-call-page {padding:0 16px}
+  #sales-call-page .sales-script-section {margin:2.25rem 0}
+  #sales-call-page select {min-width:0;max-width:100%}
+  #sales-call-page .onboarding-picker label {display:block;width:100%}
+}
