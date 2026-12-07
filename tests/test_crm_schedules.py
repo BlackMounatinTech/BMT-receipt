@@ -240,7 +240,36 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(called[0]['last_call_outcome'],'No answer')
             for source in (first,second):
                 self.assertEqual(len(calling.items(source['list_id'])),1)
+                url='/api/calling/lists/'+source['list_id']
+                self.assertEqual(crm_web.app.test_client().get(url).json['leads'],[])
+                self.assertEqual(crm_web.app.test_client().get(url+'?view=source').json['leads'][0]['id'],row['id'])
             self.assertEqual(calling.call_counts()['total'],1)
+
+    def test_call_saved_elsewhere_completes_an_open_handoff(self):
+        import crm_outreach_inbox as inbox
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BMT_DATA_DIR':tmp}):
+            company=dict(company='Builder',phone='2065550100',location='Seattle, WA',email='',contact='',need='',website='',call_zone='Pacific (US)')
+            source=calling.import_list('Source sheet',[company],True)['list_id']
+            row=calling.items(source)[0]
+            with store.connect() as con:
+                inbox.schema(con)
+                con.execute('INSERT INTO crm_call_lists(id,name,created_at) VALUES(?,?,?)',('warm-leads','Warm leads',store.now()))
+                con.execute('INSERT INTO crm_call_items VALUES(?,?,0,NULL,NULL)',('warm-leads',row['id']))
+                con.execute('INSERT INTO crm_outreach_call_handoffs(lead_id,pushed_at,summary,channel,account,list_id) VALUES(?,?,?,?,?,?)',
+                            (row['id'],store.now(),'Owner requested a call','Facebook','Michael','warm-leads'))
+            self.assertEqual([r['id'] for r in calling.items('warm-leads')],[row['id']])
+            calling.outcome(source,row['id'],row['revision'],'Called')
+            self.assertEqual(calling.items('warm-leads'),[])
+            self.assertEqual(calling.items('schedule:research'),[])
+            self.assertEqual(calling.call_counts()['total'],1)
+            self.assertEqual([r['id'] for r in calling.called()],[row['id']])
+            # Older releases recorded only the source membership. Its timestamp
+            # still closes a handoff that was already open when the call was saved.
+            with store.connect() as con:
+                con.execute("UPDATE crm_call_items SET called_at=NULL,outcome=NULL WHERE list_id='warm-leads'")
+                con.execute("UPDATE crm_outreach_call_handoffs SET pushed_at='2025-01-01T00:00:00+00:00'")
+            self.assertEqual(calling.items('warm-leads'),[])
+            self.assertTrue(inbox.snapshot(lead_id=row['id'])['conversations'][0]['dm_call_handoff']['completed'])
 
     def test_called_tab_recovers_legacy_items_without_a_call_event(self):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'BMT_DATA_DIR':tmp}):

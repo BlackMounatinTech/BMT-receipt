@@ -91,14 +91,34 @@ test('failed note save keeps the draft and prevents the disposition and Next, wi
  assert.equal(outcomes,0);assert.equal(notes,1);assert.equal(h.get('#call-note').value,'cant understand');assert.equal(JSON.parse(h.storage.get('bmt-call-notes:1')).text,'cant understand');assert.match(h.get('#call-note-state').textContent,/draft kept/);assert.equal(h.timers.size,0,'render must not silently reschedule a failed note save');
  await h.get('#call-next').onclick();assert.equal(outcomes,0);assert.equal(h.get('#call-company').textContent,lead.company);assert.equal(h.get('#call-note').value,'cant understand');
 });
-test('confirmed disposition plus failed refresh keeps notes and locks the stale card until Refresh',async()=>{
+test('confirmed disposition removes the previous card even if the next list request fails',async()=>{
  const h=await callingHarness();let outcomes=0,failRefresh=false;
  h.state.callFetch=(p,o)=>{if(p.endsWith('/outcome')){outcomes++;failRefresh=true;h.state.callLeads=[];return h.response({ok:true});}if(p==='/api/calling/lists'&&failRefresh)return {ok:false,status:502,text:async()=>'<html>restarting</html>'};};
  h.get('#call-note').value='cant understand';h.get('#call-note').oninput();const start=h.state.requests.length;await h.notInterested.onclick();
- assert.equal(outcomes,1);assert.match(h.get('#call-error').textContent,/Call outcome saved.*Click Refresh/);assert.equal(h.get('#call-note').value,'cant understand');assert.equal(h.notInterested.disabled,true);await h.notInterested.onclick();assert.equal(outcomes,1);
+ assert.equal(outcomes,1);assert.match(h.get('#call-error').textContent,/Call outcome saved.*Click Refresh/);assert.equal(h.get('#call-card').hidden,true);assert.equal(h.storage.get('bmt-last-call-outcome'),lead.id+':'+lead.revision);await h.notInterested.onclick();assert.equal(outcomes,1);
  assert(!h.state.requests.slice(start).some(([p])=>['/api/leads','/api/sales-close/appointments','/api/outreach-inbox?compact=1'].includes(p)),'finishing a call must not download the entire CRM');
  failRefresh=false;await h.get('#refresh-calls').onclick();assert.equal(h.get('#call-card').hidden,true);assert.equal(outcomes,1);
  h.ctx.location.hash='#prospects';h.ctx.showPage('prospects');await tick();assert(h.state.requests.slice(start).some(([p])=>p==='/api/leads'),'the next main CRM navigation refreshes the stale cache');
+});
+test('switching lists hides the old card until the new list is available',async()=>{
+ const h=await callingHarness(),nextList=deferred();
+ h.state.callFetch=p=>{
+  if(p==='/api/calling/lists')return h.response({lists:['fixture','other'].map(id=>({id,name:id,scheduled:true,total:1}))});
+  if(p==='/api/calling/lists/other')return nextList.promise;
+ };
+ h.get('#call-list').value='other';const switching=h.get('#call-list').onchange();await tick();
+ assert.equal(h.get('#call-card').hidden,true);
+ nextList.resolve(h.response({leads:[{...lead,id:2,company:'Second list contractor'}]}));await switching;
+ assert.equal(h.get('#call-card').hidden,false);assert.equal(h.get('#call-company').textContent,'Second list contractor');
+});
+test('the generic Called action is visible and other open CRM tabs discard the confirmed card',async()=>{
+ assert.match(fs.readFileSync('crm_templates/crm.html','utf8'),/<button data-outcome="Called">Mark as called<\/button>/);
+ const h=await callingHarness();
+ const reload=deferred();h.state.callFetch=p=>p==='/api/calling/lists/fixture'?reload.promise:undefined;
+ const refreshing=h.handlers.storage[0]({key:'bmt-last-call-outcome',newValue:'1'});await tick();
+ assert.equal(h.get('#call-card').hidden,true);
+ reload.resolve(h.response({leads:[]}));await refreshing;
+ assert.equal(h.get('#call-empty').hidden,false);assert.equal(h.get('#call-progress').textContent,'');
 });
 test('uncertain disposition response never reposts automatically or on a stale-card click',async()=>{
  const h=await callingHarness();let outcomes=0;

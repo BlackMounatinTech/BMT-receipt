@@ -23,17 +23,27 @@ def instant(value):
     except (ValueError,TypeError):return 0
 
 
+def call_handoffs(con):
+    """Current callback cycles, including older calls saved through another list."""
+    rows=con.execute("""SELECT h.*,
+        (i.outcome IS NOT NULL
+         OR EXISTS(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=h.lead_id)
+         OR EXISTS(SELECT 1 FROM crm_call_events e WHERE e.lead_id=h.lead_id AND e.created_at>h.pushed_at)
+         OR EXISTS(SELECT 1 FROM crm_call_items a WHERE a.lead_id=h.lead_id AND a.called_at>h.pushed_at)
+        ) AS completed
+        FROM crm_outreach_call_handoffs h
+        LEFT JOIN crm_call_items i ON i.lead_id=h.lead_id AND i.list_id=h.list_id""")
+    return {r['lead_id']:dict(r,completed=bool(r['completed'])) for r in rows}
+
+
 def snapshot(operator=False,compact=False,lead_id=None,now=None):
     import crm_outreach_system as machine
     with store.connect() as con:
         machine.schema(con);schema(con)
         prospects=[dict(r) for r in con.execute('SELECT * FROM crm_ai_prospects WHERE sent_at IS NOT NULL AND lead_id IS NOT NULL')]
-        handoffs={r['lead_id']:dict(r) for r in con.execute('SELECT * FROM crm_outreach_call_handoffs')}
         from crm_calling import schema as calling_schema
         calling_schema(con)
-        for lid,handoff in handoffs.items():
-            item=con.execute('SELECT outcome FROM crm_call_items WHERE lead_id=? AND list_id=?',(lid,handoff['list_id'])).fetchone()
-            handoff['completed']=bool((item and item['outcome']) or con.execute('SELECT 1 FROM crm_followup_removals WHERE lead_id=?',(lid,)).fetchone())
+        handoffs=call_handoffs(con)
         by_lead={}
         for p in prospects:by_lead.setdefault(p['lead_id'],[]).append(p)
         seen={r['lead_id']:r['seen_through'] for r in con.execute('SELECT * FROM crm_outreach_read')}
@@ -125,11 +135,8 @@ def push_to_call_list(lead_id,payload):
         schema(con);calling.schema(con);con.execute('BEGIN IMMEDIATE')
         lead=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if lead['status'] in ('Won','Lost','Call booked'):raise ValueError('This company is already booked or closed.')
-        handoff=con.execute('SELECT * FROM crm_outreach_call_handoffs WHERE lead_id=?',(lead_id,)).fetchone()
-        item=con.execute('SELECT outcome FROM crm_call_items WHERE lead_id=? AND list_id=?',(lead_id,list_id)).fetchone()
-        removed=con.execute('SELECT 1 FROM crm_followup_removals WHERE lead_id=?',(lead_id,)).fetchone()
-        completed=bool((item and item['outcome']) or removed)
-        if handoff and handoff['list_id']==list_id and not completed:return dict(ok=True,duplicate=True,list_id=list_id,lead_id=lead_id)
+        handoff=call_handoffs(con).get(lead_id)
+        if handoff and handoff['list_id']==list_id and not handoff['completed']:return dict(ok=True,duplicate=True,list_id=list_id,lead_id=lead_id)
         if handoff and handoff['list_id']==list_id and payload.get('new_call_cycle') is not True:raise ValueError('This calling cycle is finished. Explicitly reopen it to add another call, keeping the history.')
         if handoff and handoff['list_id']!='warm-leads' and handoff['list_id']!=list_id:raise ValueError('This company is already in DM leads.')
         if lead['revision']!=payload['revision']:raise store.Conflict('This company changed. Refresh before pushing it to calling.')

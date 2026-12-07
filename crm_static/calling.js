@@ -5,6 +5,7 @@
   let listTicket=0;
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const outcomeNeedsReview = new Set();
+  const callChangeKey = 'bmt-last-call-outcome';
   const current = () => queue[position];
   const error = (id, message) => { $('#'+id).textContent = message || ''; $('#'+id).hidden = !message; };
   const pages = ['calling','called','booked','booking','leads','calendar','stats','system','employees','sales-call','onboarding','practice','procedures','scripts','vision'];
@@ -100,6 +101,20 @@
     await refreshCounts();
   }
   function jobFor(lead) { return jobs.find(j => j.lead_id===lead?.id); }
+  function clearQueueForLoad() {
+    queue=[];position=0;displayedLeadId=null;
+    $('#call-card').hidden=true;$('#call-empty').hidden=true;
+    $('#call-progress').textContent='Loading calling list…';
+  }
+  async function refreshVisibleCalling() {
+    if(document.hidden || location.hash!=='#calling' || callBusy || !await canLeave())return;
+    clearQueueForLoad();
+    try{await refreshLists();}catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
+  }
+  document.addEventListener('visibilitychange',refreshVisibleCalling);
+  window.addEventListener('storage',event=>{
+    if(event.key===callChangeKey)return refreshVisibleCalling();
+  });
   function updateCompanyClock(){
     const zone=current()&&BMTLeadTime.zoneFor(current());
     const clock=zone&&BMTLeadTime.clock(zone);
@@ -173,28 +188,34 @@
   $('#call-previous').onclick=()=>move(-1);
   $('#call-next').onclick=()=>move(1);
   $('#call-list').onchange=async()=>{
+    const selected=$('#call-list').value;
     if(callBusy || !await canLeave()) {$('#call-list').value=listId;return;}
-    listId=$('#call-list').value;queue=[];position=0;
-    try {await refreshLists();} catch(e){error('call-error',e.message);}
+    listId=selected;clearQueueForLoad();
+    try {await refreshLists();} catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
   };
   $('#refresh-calls').onclick=async()=>{if(!callBusy && await canLeave())try{await refreshLists({restart:true});}catch(e){error('call-error',e.message);}};
   $('#call-details').onclick=()=>{if(current())openLead(current());};
   async function record(outcome) {
-    if(callBusy || !current() || outcomeNeedsReview.has(current().id))return;
-    callBusy=true;document.querySelectorAll('.call-outcomes button').forEach(b=>b.disabled=true);$('#call-note').disabled=true;
-    const lead=current(),note=$('#call-note').value;
+    if(callBusy || $('#call-list').value!==listId || !current() || outcomeNeedsReview.has(current().id))return;
+    callBusy=true;document.querySelectorAll('.call-outcomes button').forEach(b=>b.disabled=true);$('#call-note').disabled=true;$('#call-list').disabled=true;
+    const lead=current(),sourceList=listId,note=$('#call-note').value;
     let saved=false,attempted=false;
     try {
       await flushNotes();
       attempted=true;
-      await api(`/api/calling/lists/${listId}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note})});
+      await api(`/api/calling/lists/${sourceList}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note})});
       saved=true;outcomeNeedsReview.add(lead.id);markCRMStale();
+      const nextLead=queue[position+1]||queue[position-1];
+      if(nextLead)localStorage.setItem('bmt-call-position:'+sourceList,String(nextLead.id));
+      clearQueueForLoad();
+      localStorage.setItem(callChangeKey,lead.id+':'+lead.revision);
       await refreshLists();
     } catch(e){
+      if(saved)$('#call-progress').textContent='';
       if(attempted&&e.uncertain){outcomeNeedsReview.add(lead.id);markCRMStale();}
       error('call-error',saved?'Call outcome saved. Could not load the next company. Click Refresh to continue. '+e.message:e.message+(attempted&&e.uncertain?' Click Refresh to check this company before recording another outcome.':''));
     }
-    finally{callBusy=false;$('#call-note').disabled=false; if(current()?.id===lead.id){const msg=$('#call-error').textContent;renderCard();$('#call-note').value=note;error('call-error',msg);}}
+    finally{callBusy=false;$('#call-note').disabled=false;$('#call-list').disabled=false; if(current()?.id===lead.id){const msg=$('#call-error').textContent;renderCard();$('#call-note').value=note;error('call-error',msg);}}
   }
   document.querySelectorAll('[data-outcome]').forEach(b=>b.onclick=()=>record(b.dataset.outcome));
   $('#call-followup-button').onclick=()=>record('Follow up');
