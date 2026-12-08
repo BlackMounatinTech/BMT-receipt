@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=plain-objections-20261205">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=booking-format-20261208">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -36,7 +36,7 @@
   <label>Call notes<textarea id="call-note" rows="3" maxlength="10000" placeholder="What did they say? What should the closer know?"></textarea></label><div class="note-save-row"><span id="call-note-state" role="status">Saved</span><button id="restore-call-notes" class="text-button" hidden>Restore server notes</button></div>
   <p id="call-followup-state" class="booking-hint"></p>
   <p id="call-job-state" role="status"></p><button id="resume-booking" hidden>Resume booking</button>
-  <div class="call-outcomes"><button data-outcome="Called">Mark as called</button><button data-outcome="No answer">No answer →</button><button data-outcome="Not interested">Not interested →</button><button id="call-followup-button">Follow up</button><button id="call-book" class="primary">Book phone call</button></div>
+  <div class="call-outcomes"><button data-outcome="Called">Mark as called</button><button data-outcome="No answer">No answer →</button><button data-outcome="Not interested">Not interested →</button><button id="call-followup-button">Follow up</button><button id="call-book" class="primary">Book sales call</button></div>
  </section>
  <div id="call-empty" class="empty"><h2>Load your next calling list.</h2><p>Upload CSV or XLSX with company names and phone numbers. Your existing leads and history stay together.</p></div>
  <div class="call-navigation"><button id="call-previous" aria-label="Previous lead">← Previous</button><button id="call-next" aria-label="Next lead">Next →</button></div>
@@ -51,10 +51,16 @@
  <p id="booked-count" class="booking-hint" role="status"></p><p id="booked-error" role="alert" hidden></p><div id="booked-list"></div>
 </main>
 <main id="booking-page" hidden>
- <button id="booking-back" class="text-button">← Back to calling</button><div class="title-row"><div><h1 id="booking-heading">Book phone call</h1><p id="booking-company"></p></div></div>
+ <button id="booking-back" class="text-button">← Back to calling</button><div class="title-row"><div><h1 id="booking-heading">Book sales call</h1><p id="booking-company"></p></div></div>
  <form id="booking-form" class="booking-panel">
+  <fieldset class="booking-format" id="booking-format"><legend>Meeting format</legend>
+   <div class="booking-format-options">
+    <label><input type="radio" name="booking_mode" value="phone" checked>Phone call</label>
+    <label><input type="radio" name="booking_mode" value="zoom">Zoom call</label>
+   </div>
+  </fieldset>
   <div class="pair"><label>Customer name<input name="contact" required maxlength="200"></label><label>Customer email<input name="email" type="email" required maxlength="250"></label></div>
-  <div class="pair"><label>Number to call<input name="phone" type="tel" autocomplete="tel" required maxlength="45"></label><label>Who will call<select name="host_id" required></select></label></div>
+  <div class="pair"><label id="booking-callback-field">Number to call<input name="phone" type="tel" autocomplete="tel" required maxlength="45"></label><label><span id="booking-host-label">Who will call</span><select name="host_id" required></select></label></div>
   <div class="pair"><label>Project they want <small>Optional · for their ad</small><input name="booking_project" maxlength="200" placeholder="e.g. Cedar patio covers"></label><label>Area to target <small>Optional · for their ad</small><input name="booking_area" maxlength="200" placeholder="e.g. Plano, Texas"></label></div>
   <p id="booking-zone-summary" class="booking-zone-summary"></p>
   <label id="booking-zone-fallback">Customer’s time zone<select name="zone" required><option value="">Choose a time zone</option><option>Eastern</option><option>Central</option><option>Mountain</option><option>Pacific (US)</option><option>Arizona</option><option>Vancouver</option></select></label>
@@ -63,7 +69,7 @@
    <section class="booking-slider"><label for="booking-day-slider">Call date</label><output id="booking-date-label" for="booking-day-slider"></output><input id="booking-day-slider" type="range" min="0" max="3" step="1" value="0" aria-label="Call date"><div class="booking-slider-actions"><button id="booking-day-back" type="button" aria-label="Previous day">− 1 day</button><button id="booking-day-forward" type="button" aria-label="Next day">+ 1 day</button></div><details><summary>Choose a later date</summary><label>Exact date<input id="booking-exact-date" type="date"></label></details></section>
    <section class="booking-slider"><label for="booking-time-slider">Call time · their time</label><output id="booking-time-label" for="booking-time-slider"></output><input id="booking-time-slider" type="range" min="0" max="1425" step="15" value="600" aria-label="Meeting time"><div class="booking-slider-actions"><button id="booking-time-back" type="button" aria-label="15 minutes earlier">− 15 min</button><button id="booking-time-forward" type="button" aria-label="15 minutes later">+ 15 min</button></div></section>
   </div>
-  <p id="booking-time-preview" role="status"></p><p class="booking-hint">A 30-minute phone call. The customer gets a calendar invite and a confirmation with the ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.</p>
+  <p id="booking-time-preview" role="status"></p><p id="booking-instructions" class="booking-hint">A 30-minute phone call. The customer gets a calendar invite and a confirmation with the ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.</p>
   <label>Notes for your team<textarea name="note" rows="3" maxlength="10000"></textarea></label>
   <p id="booking-connections" role="status"></p><p id="booking-error" role="alert" hidden></p>
   <button id="create-booking" class="primary" type="submit">Book &amp; send confirmation</button>
@@ -71,7 +77,7 @@
  <section id="booking-result" class="booking-panel" hidden><h2 id="booking-result-title"></h2><p id="booking-result-state"></p><a id="booking-call" hidden></a><a id="booking-zoom" hidden target="_blank" rel="noopener noreferrer">Open Zoom meeting ↗</a><p><a id="booking-calendar" target="_blank" rel="noopener noreferrer">Open Google Calendar event ↗</a></p><button id="booking-edit-email" hidden>Edit email / resend</button><button id="booking-review-delivered" hidden>Confirmation is already in Sent mail</button><button id="booking-review-not-delivered" hidden>Not delivered: review &amp; retry</button><button id="booking-retry">Resume unfinished steps</button><button id="booking-abandon" hidden>Choose another time</button><button id="booking-next" class="primary">Next lead →</button></section>
 </main>
 <dialog id="import-dialog" aria-labelledby="import-title"><div class="dialog-heading"><h2 id="import-title">Upload lead sheet</h2><button id="close-import" class="close" aria-label="Close import">×</button></div><form id="import-form"><label>List name<input name="name" required maxlength="200" placeholder="Monday calling list"></label><label>Lead sheet<input name="file" type="file" accept=".csv,.xlsx" required></label><p class="booking-hint">Company and Phone number are required. Optional: Contact, Email, Location, Notes, Website, Time zone. XLSX uses the first tab. Existing contacts are reused; won, lost and booked leads are excluded.</p><p id="import-preview" role="status"></p><p id="import-error" role="alert" hidden></p><button id="import-submit" class="primary" type="submit">Preview import</button></form></dialog>
-<dialog id="connections-dialog" aria-labelledby="connections-title"><div class="dialog-heading"><h2 id="connections-title">Meeting connections</h2><button id="close-connections" class="close" aria-label="Close connections">×</button></div><div id="connections-status"></div><p class="booking-hint">Phone bookings use the selected caller’s Google Calendar and the BMT sending email.</p></dialog>
+<dialog id="connections-dialog" aria-labelledby="connections-title"><div class="dialog-heading"><h2 id="connections-title">Meeting connections</h2><button id="close-connections" class="close" aria-label="Close connections">×</button></div><div id="connections-status"></div><p class="booking-hint">Both formats use Google Calendar and the BMT sending email. Zoom calls also use the host’s Zoom connection.</p></dialog>
 <main id="leads-page">
  <div class="title-row"><div><h1 id="pipeline-title">Active prospects</h1><p id="prospects-purpose" class="booking-hint">Companies that expressed interest, plus strong fits you deliberately chose with a reason saved in their notes. Follow-up actions and next steps stay here. Tier 1 is close to booking; Tier 2 needs nurturing.</p><p id="summary">Loading your leads…</p><p id="outreach-total" class="booking-hint" hidden><strong id="outreach-total-count">—</strong> total outreach leads contacted · all platforms, including old outreach</p></div><button id="add" class="primary">+ Add lead</button></div>
  <details id="outreach-playbook" class="outreach-playbook" hidden>
@@ -384,7 +390,7 @@ Black Mountain Technologies
   <p id="outreach-research-guide" class="booking-hint" hidden>Record verified owner name and source (or use company name), Google review count and rating, research date, advertising observations and evidence links. Add the company’s email and phone above. Only mark contacted after verifying the email was sent.</p>
   <label>Notes<textarea name="need" maxlength="10000" rows="3" placeholder="What did you discuss? What do they need?"></textarea></label>
   <div class="pair"><label id="status-field">Status<select name="status"><option>New</option><option>Contacted</option><option>Call booked</option><option>Follow-up</option><option>Won</option><option>Lost</option></select></label></div>
-  <button type="button" id="book-appointment" class="book-button" hidden>Book phone call</button>
+  <button type="button" id="book-appointment" class="book-button" hidden>Book sales call</button>
   <div id="call-fields" hidden><div class="pair"><label>Call date<input name="call_date" type="date"></label><label>Call time (their time)<input name="call_time" type="time"></label></div><label>Customer’s time zone<select name="call_zone"><option value="">Choose time zone</option><option>Eastern</option><option>Central</option><option>Mountain</option><option>Pacific (US)</option><option>Arizona</option><option>Vancouver</option></select></label><label id="appointment-zoom-field">Zoom link<input name="zoom_url" type="url" placeholder="https://…" maxlength="2000"></label><label id="appointment-callback" hidden>Scheduled callback number<input name="booking_phone" type="tel" maxlength="45" disabled></label><p class="booking-hint">Save the updated appointment time, then review and resend its confirmation.</p><button id="show-email" type="button" class="text-button">Edit email / resend confirmation</button></div>
   <div id="update-fields" hidden><label>Add an update<textarea name="note" rows="2" placeholder="Next step or closer’s update" maxlength="10000"></textarea></label><button id="seen" type="button" class="text-button">Mark as seen by closer</button><div id="history"></div></div>
   <p id="form-error" role="alert" hidden></p>
@@ -399,7 +405,7 @@ Black Mountain Technologies
 <dialog id="hours-editor" aria-labelledby="hours-title"><div class="dialog-heading"><h2 id="hours-title">Company hours</h2><button id="hours-close" type="button" class="close" aria-label="Close company hours">×</button></div><p id="hours-company"></p><form id="hours-form"><label>Company time zone<select id="hours-zone" required></select></label><p class="booking-hint">Use the company’s local hours. Enter 7 AM–5 PM or 07:00–17:00. Separate split opening periods with a comma. Leave days unverified when the source does not publish them.</p><div id="hours-days"></div><label>Source description<input id="hours-source" maxlength="130" required placeholder="Official company contact page"></label><label>Source link<input id="hours-source-url" type="url" maxlength="2000" required placeholder="https://company.com/contact"></label><label class="sale-check"><input id="hours-checked" type="checkbox" required> I checked this source and these hours.</label><p id="hours-state" class="booking-hint" role="status"></p><p id="hours-error" role="alert"></p><button type="submit" class="primary">Save hours</button></form></dialog>
 <script src="/crm-assets/outreach_list.js?v=simple-followup-20261203"></script>
 <script src="/crm-assets/outreach_table.js?v=reliability-1"></script>
-<script src="/crm-assets/crm.js?v=phone-booking-20261207"></script>
+<script src="/crm-assets/crm.js?v=booking-format-20261208"></script>
 <script src="/crm-assets/employees.js?v=setter-workflow-20261203"></script>
 <script src="/crm-assets/followups.js?v=phone-booking-20261207"></script>
 <script src="/crm-assets/lead_time.js?v=1"></script>
@@ -410,7 +416,7 @@ Black Mountain Technologies
 <script src="/crm-assets/campaign_plan.js?v=plain-objections-20261205"></script>
 <script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
-<script src="/crm-assets/calling.js?v=phone-booking-20261207"></script>
+<script src="/crm-assets/calling.js?v=booking-format-20261208"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>

@@ -266,7 +266,7 @@
         if(lead.booking_mode==='phone'){
           const number=lead.booking_phone||lead.phone;
           if(number){const call=el('a','', 'Call '+number);call.href=callbackHref(number);actions.prepend(call);}
-        }else if(lead.zoom_url){const zoom=el('a','','Open Zoom ↗');zoom.href=lead.zoom_url;zoom.target='_blank';zoom.rel='noopener noreferrer';actions.append(zoom);}
+        }else if(lead.zoom_url){const zoom=el('a','','Open Zoom ↗');zoom.href=lead.zoom_url;zoom.target='_blank';zoom.rel='noopener noreferrer';actions.prepend(zoom);}
         card.append(actions);window.BMTBookedResearch?.attach(lead,card);root.append(card);
       }
       await refreshCounts();
@@ -335,7 +335,7 @@
   $('#connection-button').onclick=async()=>{
     try {
       const c=await connectionInfo(),root=$('#connections-status');root.replaceChildren();
-      for(const [label,ready] of [['Google Calendar',c.google],['Email sender: '+c.sender,c.email],['Callers',c.hosts.length]])root.append(el('p','',label+' — '+(ready?'Configured':'Needs setup')));
+      for(const [label,ready] of [['Zoom',c.zoom],['Google Calendar',c.google],['Email sender: '+c.sender,c.email],['Callers',c.hosts.length]])root.append(el('p','',label+' — '+(ready?'Configured':'Needs setup')));
       root.append(el('p','booking-hint','Configured means credentials are present. A successful booking verifies the live connections.'));
       $('#connections-dialog').showModal();
     }catch(e){error('call-error',e.message);}
@@ -344,6 +344,21 @@
 
   const bookingForm=$('#booking-form'),bf=n=>bookingForm.elements.namedItem(n);
   let bookingBaseDate='';
+  function updateBookingFormat(){
+    const phone=bf('booking_mode').value==='phone';
+    const method=phone?'phone':'Zoom';
+    const ready=phone?connections?.ready:connections?.zoom_ready;
+    $('#booking-callback-field').hidden=!phone;
+    bf('phone').disabled=!phone;bf('phone').required=phone;
+    $('#booking-host-label').textContent=phone?'Who will call':'Zoom host';
+    const invite=phone?'The host calls the customer’s callback number.':'The calendar invite and confirmation include the Zoom link.';
+    $('#booking-instructions').textContent='30 minutes. '+invite+' The confirmation includes both ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.';
+    $('#booking-connections').textContent=ready?'Confirmation from '+connections.sender:
+      (!phone&&connections?.ready?'Connect Zoom to book a Zoom call.':'Connect Google Calendar and the sending email, and configure a host'+(phone?'.':' and Zoom.'));
+    $('#create-booking').disabled=!ready||callBusy;
+    $('#create-booking').textContent='Book '+method+' call & send confirmation';
+  }
+  $('#booking-format').onchange=updateBookingFormat;
   const daySlider=$('#booking-day-slider'),timeSlider=$('#booking-time-slider');
   function calendarDate(date,days=0){
     const value=new Date(date+'T12:00:00Z');value.setUTCDate(value.getUTCDate()+days);
@@ -390,17 +405,16 @@
     bookingReturn=returnTo;bookingLead=lead;currentJob=null;bookingForm.reset();
     bf('contact').value=lead.contact||'';bf('email').value=lead.email||'';bf('phone').value=lead.booking_phone||lead.phone||'';bf('note').value=note;
     bf('booking_project').value=lead.booking_project||'';bf('booking_area').value=lead.booking_area||'';
-    $('#booking-heading').textContent='Book phone call';
+    $('#booking-heading').textContent='Book sales call';
     bf('zone').value=Object.keys(BMTLeadTime.labels).find(k=>BMTLeadTime.labels[k]===BMTLeadTime.zoneFor(bookingLead))||'';
     $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · confirm this with the customer.':'';
     initializeBookingSliders();
     $('#booking-company').textContent=bookingLead.company;$('#booking-result').hidden=true;bookingForm.hidden=false;error('booking-error','');
     try {
-      const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose who will call',''));
+      const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose a host',''));
       c.hosts.forEach(h=>bf('host_id').add(new Option(h.name+' · '+h.email,h.id)));
       if(c.hosts.length===1)bf('host_id').value=c.hosts[0].id;
-      $('#booking-connections').textContent=c.ready?'Confirmation from '+c.sender:'Connect Google Calendar and the sending email, then select a caller to book.';
-      $('#create-booking').disabled=!c.ready;location.hash='booking';page('booking');previewTime();
+      updateBookingFormat();location.hash='booking';page('booking');previewTime();
     }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
   async function pendingBooking(leadId){jobs=(await api('/api/booking/jobs')).jobs;return jobs.find(j=>j.lead_id===leadId)||null;}
@@ -425,12 +439,13 @@
   function showResult(job){
     currentJob=job;bookingForm.hidden=true;$('#booking-result').hidden=false;
     const phoneBooking=job.booking_mode==='phone',number=job.phone||bookingLead?.booking_phone||bookingLead?.phone;
-    $('#booking-heading').textContent=phoneBooking?'Phone booking':'Meeting booking';
-    $('#booking-result-title').textContent=job.state==='complete'?(phoneBooking?'Phone call booked':'Meeting booked'):'Booking needs attention';
+    $('#booking-heading').textContent=phoneBooking?'Phone booking':'Zoom booking';
+    $('#booking-result-title').textContent=job.state==='complete'?(phoneBooking?'Phone call booked':'Zoom call booked'):'Booking needs attention';
     let details='Google Calendar invitation and BMT confirmation sent.';
-    if(phoneBooking&&job.start&&BMTLeadTime.labels[job.zone]){
+    if(job.start&&BMTLeadTime.labels[job.zone]){
       const time=new Intl.DateTimeFormat('en-US',{timeZone:BMTLeadTime.labels[job.zone],dateStyle:'medium',timeStyle:'short'}).format(new Date(job.start));
-      details=job.host+' will call '+number+' on '+time+' '+job.zone+'. '+details;
+      const appointment=phoneBooking?job.host+' will call '+number:job.host+' will meet the customer on Zoom';
+      details=appointment+' · '+time+' '+job.zone+'. '+details;
     }
     $('#booking-result-state').textContent=job.state==='complete'?details:job.error||'Booking in progress. Check the provider before retrying.';
     const call=$('#booking-call');call.hidden=!phoneBooking||!number;
@@ -444,13 +459,13 @@
     $('#booking-next').textContent=bookingReturn!=='calling'?'Back to '+bookingReturn.replace('prospects','active prospects'):job.state==='complete'?'Next lead →':'Back to calling';
   }
   bookingForm.onsubmit=async e=>{
-    e.preventDefault();if(callBusy)return;callBusy=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
+    e.preventDefault();if(callBusy||$('#create-booking').disabled)return;callBusy=true;bookingForm.inert=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
     try{
       const data=Object.fromEntries(new FormData(bookingForm));Object.assign(data,{revision:bookingLead.revision,list_id:bookingReturn==='calling'?listId:null});
       const job=await api(`/api/leads/${bookingLead.id}/book`,{method:'POST',body:JSON.stringify(data)});
       $('#call-note').value='';showResult(job);await load();await refreshLists();
     }catch(e){error('booking-error',e.message+' If the connection was interrupted, return to Calling and review the booking before trying again.');}
-    finally{callBusy=false;$('#create-booking').disabled=!connections?.ready;$('#create-booking').textContent='Book & send confirmation';}
+    finally{callBusy=false;bookingForm.inert=false;updateBookingFormat();}
   };
   $('#resume-booking').onclick=()=>{bookingReturn='calling';bookingLead=current();$('#booking-company').textContent=bookingLead.company;showResult(jobFor(bookingLead));location.hash='booking';page('booking');};
   $('#booking-retry').onclick=async()=>{

@@ -375,8 +375,8 @@ async function openEmail(lead) {
     $('#booking-correct-email').value=data.to;
     $('#email-subject').textContent = data.subject; $('#email-body').textContent = data.body;
     const htmlPreview=$('#email-html');htmlPreview.hidden=!data.html;htmlPreview.srcdoc=data.html||'';$('#email-body').hidden=!!data.html;
-    $('#email-reminder-hint').textContent=lead.booking_mode==='phone'
-      ? 'A phone reminder goes out about 75 minutes before the call for bookings made far enough ahead.'
+    $('#email-reminder-hint').textContent=lead.booking_mode==='phone'||lead.booking_ad_preview
+      ? 'An email reminder goes out about 75 minutes before the call for bookings made far enough ahead.'
       : 'Zoom reminder · 24 hours before the call for bookings made far enough ahead.';
     $('#send-email').disabled = !!data.sent_at; $('#send-email').textContent = data.sent_at ? 'Confirmation sent' : 'Send confirmation';
     $('#confirm-reply').disabled = !data.sent_at || !!data.confirmed_at;

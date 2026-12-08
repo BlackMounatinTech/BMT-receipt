@@ -1,4 +1,4 @@
-"""Customer-facing email for a booked sales phone call and its reminder."""
+"""Customer-facing sales appointment confirmations and reminders."""
 from datetime import date
 from functools import lru_cache
 from html import escape
@@ -155,7 +155,7 @@ def paragraph(text):
     return f'<p style="margin:0 0 16px">{escape(text)}</p>'
 
 
-def phone_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=False):
+def booking_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=False):
     """Return a JSON-safe preview, or a MIME-ready email with its related images.
 
     Pass the current DB connection when called under a booking transaction.
@@ -164,20 +164,36 @@ def phone_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=Fa
     if kind not in ('confirmation', 'reminder'):
         raise ValueError('Choose a booking confirmation or a reminder.')
     lead = dict(lead)
-    callback = display_phone(lead.get('booking_phone') or lead.get('phone'))
-    if not callback:
-        raise ValueError('Add a callback number before sending the phone appointment.')
     contact = (str(lead.get('contact') or '').strip() or 'there').split()[0]
     host = public_phrase(lead.get('booking_host_name')) or 'Michael'
     signature = 'Michael MacKrell' if host == 'Michael' else host
     company = public_phrase(lead.get('company'), 180) or 'Your company'
     reminder = kind == 'reminder'
-    subject = ('Reminder · ' if reminder else '') + f'{host} will call you · {stamp}'
+    if lead.get('booking_mode') == 'zoom':
+        from crm_appointments import valid_zoom
+        url = lead.get('zoom_url')
+        if not url:
+            raise ValueError('Add the Zoom link before sending.')
+        valid_zoom(url)
+        title = f'Zoom call with {host}'
+        booking = f'Our Zoom call is booked for {stamp}.'
+        join_text = f'Join the Zoom call: {url}'
+        join_html = f'<p><a href="{escape(url, quote=True)}">Join the Zoom call</a></p>'
+    else:
+        callback = display_phone(lead.get('booking_phone') or lead.get('phone'))
+        if not callback:
+            raise ValueError('Add a callback number before sending the phone appointment.')
+        title = f'{host} will call you'
+        booking = f'I’ll call you at {callback} on {stamp}.'
+        join_text = join_html = ''
+    subject = ('Reminder · ' if reminder else '') + f'{title} · {stamp}'
     greeting = f'Hey {contact},'
-    booking = f'I’ll call you at {callback} on {stamp}.'
     signoff = f'{signature}\nBlack Mountain Technologies\n{SITE}'
     text = [greeting, booking]
     html = [paragraph(greeting), paragraph(booking)]
+    if join_text:
+        text.append(join_text)
+        html.append(join_html)
     images = []
     if reminder:
         agenda = 'We’ll talk through the ad idea in my earlier email and the kinds of projects you’d like more of.'
@@ -186,7 +202,7 @@ def phone_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=Fa
     else:
         if con is None:
             with store.connect() as connection:
-                return phone_message(lead, stamp, kind, con=connection, for_delivery=for_delivery)
+                return booking_message(lead, stamp, kind, con=connection, for_delivery=for_delivery)
         service, area, photo = customer_material(con, lead)
         base = public_phrase(lead.get('location'))
         description = f'We run Facebook and Instagram ads for contractors. Here’s one idea for {company}.'
@@ -235,3 +251,6 @@ def phone_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=Fa
     if for_delivery:
         result['inline_images'] = images
     return result
+
+
+phone_message = booking_message  # Existing phone preview callers.

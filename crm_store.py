@@ -51,6 +51,7 @@ def connect():
     columns = {r['name'] for r in con.execute('PRAGMA table_info(crm_leads)')}
     for name, definition in {
         'booking_mode': "TEXT NOT NULL DEFAULT 'zoom'", 'booking_phone': "TEXT NOT NULL DEFAULT ''",
+        'booking_ad_preview': 'INTEGER NOT NULL DEFAULT 0',
         'booking_host_name': "TEXT NOT NULL DEFAULT 'Michael'", 'booking_project': "TEXT NOT NULL DEFAULT ''",
         'booking_area': "TEXT NOT NULL DEFAULT ''",
         'zoom_url': "TEXT NOT NULL DEFAULT ''", 'booking_version': 'INTEGER NOT NULL DEFAULT 0',

@@ -70,7 +70,8 @@ async function callingHarness(){
  h.ctx.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  h.ctx.setTimeout=fn=>{timers.set(++timerId,fn);return timerId;};h.ctx.clearTimeout=id=>timers.delete(id);
  h.ctx.BMTBusinessHours={describe:()=>({text:'Hours fixture',week:[],sourceUrl:''})};
- h.makeForm('#booking-form',Object.fromEntries(['date','time','zone','contact','email','phone','booking_project','booking_area','note','host_id'].map(k=>[k,null])));
+ h.makeForm('#booking-form',{...Object.fromEntries(['date','time','zone','contact','email','phone','booking_project','booking_area','note'].map(k=>[k,null])),host_id:[],booking_mode:['phone','zoom']});
+ new h.Element('details').append(h.get('#booking-exact-date'));
  const outcomes=['Called','No answer','Not interested','Follow up'].map(outcome=>{const b=new h.Element('button');b.dataset.outcome=outcome;return b;});
  h.state.callLeads=[{...lead,call_notes:'',note_version:0,website:'https://example.test/'}];
  h.state.fetch=(p,o)=>{
@@ -149,6 +150,25 @@ test('new Active Prospect bookings use the connected phone form',async()=>{
  await h.get('#book-appointment').onclick();
  assert.deepEqual(booking,{id:lead.id,from:'prospects'});assert.equal(h.get('#editor').open,false);
  assert(!h.state.requests.some(([,o])=>o.method==='PATCH'));
+});
+test('meeting format controls availability, callback validation, posted mode and the result action',async()=>{
+ const h=await callingHarness(),form=h.get('#booking-form'),field=n=>form.elements.namedItem(n);
+ let connectivity={ready:true,zoom_ready:false,hosts:[{id:'michael',name:'Michael',email:'host@example.test'}],sender:'host@example.test'},posted;
+ h.state.callFetch=(p,o)=>{
+  if(p==='/api/booking/connections')return h.response(connectivity);
+  if(p==='/api/leads/1/book'){posted=JSON.parse(o.body);return h.response({id:'new',lead_id:1,booking_mode:posted.booking_mode,state:'complete',host:'Michael',start:'2026-12-09T17:00:00Z',zone:'Central',zoom_url:'https://zoom.us/j/123',event_url:'https://calendar.google.com/event'});}
+ };
+ await h.ctx.BMTBooking.open(lead,'','prospects');
+ assert.equal(field('booking_mode').value,'phone');assert.equal(field('phone').required,true);assert.equal(h.get('#create-booking').disabled,false);
+ field('booking_mode').value='zoom';h.get('#booking-format').onchange();
+ assert.equal(field('phone').disabled,true);assert.equal(h.get('#create-booking').disabled,true);
+ await form.onsubmit({preventDefault(){}});assert.equal(posted,undefined);
+ connectivity.zoom_ready=true;await h.ctx.BMTBooking.open(lead,'','prospects');assert.equal(field('booking_mode').value,'phone');
+ field('booking_project').value='Patio covers';field('booking_mode').value='zoom';h.get('#booking-format').onchange();
+ assert.equal(h.get('#create-booking').disabled,false);assert.equal(field('phone').required,false);
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(posted.booking_mode,'zoom');assert.equal(posted.booking_project,'Patio covers');assert.equal(posted.phone,undefined);
+ assert.equal(h.get('#booking-call').hidden,true);assert.equal(h.get('#booking-zoom').href,'https://zoom.us/j/123');assert.equal(h.get('#booking-result-title').textContent,'Zoom call booked');
 });
 test('Booked dials the scheduled callback with its extension while legacy meetings retain Zoom',async()=>{
  const h=await callingHarness();

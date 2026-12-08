@@ -44,9 +44,9 @@ def preview(lead, kind='confirmation', *, con=None, for_delivery=False):
     tz = timezone(timedelta(hours=-7)) if zone == 'Vancouver' else ZoneInfo(ZONES[zone])
     when = datetime.fromisoformat(lead['call_start_utc']).astimezone(tz)
     stamp = when.strftime('%A, %B %-d, %Y at %-I:%M %p') + ' (' + zone + ' time)'
-    if lead.get('booking_mode') == 'phone':
-        from crm_phone_email import phone_message
-        return phone_message(lead, stamp, kind, con=con, for_delivery=for_delivery)
+    if lead.get('booking_mode') == 'phone' or lead.get('booking_ad_preview'):
+        from crm_phone_email import booking_message
+        return booking_message(lead, stamp, kind, con=con, for_delivery=for_delivery)
     if not lead['zoom_url']:
         raise ValueError('Add the Zoom link before sending.')
     valid_zoom(lead['zoom_url'])
@@ -155,7 +155,7 @@ def run_reminders(sender=None, now=None):
     now = now or datetime.now(timezone.utc)
     with store.connect() as con:
         messages_table(con)
-        bookings = con.execute("""SELECT id, booking_mode, booking_version, call_start_utc, confirmation_sent_at
+        bookings = con.execute("""SELECT id, booking_mode, booking_ad_preview, booking_version, call_start_utc, confirmation_sent_at
             FROM crm_leads l WHERE status='Call booked' AND stage!='Archived' AND call_start_utc>?
             AND confirmation_sent_at IS NOT NULL AND reminder_sent_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM crm_appointment_messages m WHERE m.lead_id=l.id
@@ -163,7 +163,7 @@ def run_reminders(sender=None, now=None):
     for lead in bookings:
         start = datetime.fromisoformat(lead['call_start_utc'])
         confirmed = datetime.fromisoformat(lead['confirmation_sent_at'])
-        if lead['booking_mode'] == 'phone':
+        if lead['booking_mode'] == 'phone' or lead['booking_ad_preview']:
             # A short-notice confirmation can itself fall inside the reminder window.
             # Space the two emails and never send a reminder inside the final hour.
             due = max(start-timedelta(minutes=75), confirmed+timedelta(minutes=10))
