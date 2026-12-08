@@ -141,7 +141,7 @@ class AppointmentTests(unittest.TestCase):
             self.assertIn('9:30 AM', message['body'])
             self.assertNotIn('I’ll call you at', message['body'])
             self.assertEqual(message['inline_images'], parent['inline_images'])
-            self.assertEqual(message['body'].split(link+'\n\n',1)[1],
+            self.assertEqual(message['body'].split('take you straight to Zoom.\n\n',1)[1],
                              parent['body'].split('\n\n',2)[2])
         with self.assertRaisesRegex(ValueError,'Zoom link'):
             appointments.preview({**zoom, 'zoom_url':''})

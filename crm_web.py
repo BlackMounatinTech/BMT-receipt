@@ -260,6 +260,23 @@ def booked_company_research(n):
     except LookupError as e:return jsonify(error=str(e)),404
     except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
 
+@app.route('/api/leads/<int:n>/booking-research',methods=['GET','POST'])
+def booking_company_research(n):
+    import crm_booked_research as research
+    try:
+        booking=research.booking_inputs(request.args.get('project',''),request.args.get('area',''))
+        fn=research.status if request.method=='GET' else research.request
+        return jsonify(fn(n,booking=booking))
+    except LookupError as e:return jsonify(error=str(e)),404
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+@app.get('/api/leads/<int:n>/booking-research/photos/<photo_id>')
+def booking_research_photo(n,photo_id):
+    from crm_presentation_data import photo
+    try:return send_file(photo(n,photo_id,for_booking=True),mimetype='image/jpeg')
+    except LookupError as e:return jsonify(error=str(e)),404
+    except ValueError as e:return jsonify(error=str(e)),400
+
 def booked_research_operator():
     import hashlib
     from pathlib import Path

@@ -344,6 +344,7 @@
 
   const bookingForm=$('#booking-form'),bf=n=>bookingForm.elements.namedItem(n);
   let bookingBaseDate='';
+  const research = bookingResearch(bookingForm, updateBookingFormat);
   function updateBookingFormat(){
     const phone=bf('booking_mode').value==='phone';
     const method=phone?'phone':'Zoom';
@@ -355,8 +356,8 @@
     $('#booking-instructions').textContent='30 minutes. '+invite+' The confirmation includes both ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.';
     $('#booking-connections').textContent=ready?'Confirmation from '+connections.sender:
       (!phone&&connections?.ready?'Connect Zoom to book a Zoom call.':'Connect Google Calendar and the sending email, and configure a host'+(phone?'.':' and Zoom.'));
-    $('#create-booking').disabled=!ready||callBusy;
-    $('#create-booking').textContent='Book '+method+' call & send confirmation';
+    $('#create-booking').disabled=!ready||callBusy||research.blocked();
+    $('#create-booking').textContent='Book '+method+' call & send '+(research.sendWithoutPhoto()?'without a project photo':'confirmation');
   }
   $('#booking-format').onchange=updateBookingFormat;
   const daySlider=$('#booking-day-slider'),timeSlider=$('#booking-time-slider');
@@ -405,7 +406,7 @@
     bookingReturn=returnTo;bookingLead=lead;currentJob=null;bookingForm.reset();
     bf('contact').value=lead.contact||'';bf('email').value=lead.email||'';bf('phone').value=lead.booking_phone||lead.phone||'';bf('note').value=note;
     bf('booking_project').value=lead.booking_project||'';bf('booking_area').value=lead.booking_area||'';
-    $('#booking-heading').textContent='Book sales call';
+    $('#booking-heading').textContent='Book meeting';
     bf('zone').value=Object.keys(BMTLeadTime.labels).find(k=>BMTLeadTime.labels[k]===BMTLeadTime.zoneFor(bookingLead))||'';
     $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · confirm this with the customer.':'';
     initializeBookingSliders();
@@ -414,7 +415,7 @@
       const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose a host',''));
       c.hosts.forEach(h=>bf('host_id').add(new Option(h.name+' · '+h.email,h.id)));
       if(c.hosts.length===1)bf('host_id').value=c.hosts[0].id;
-      updateBookingFormat();location.hash='booking';page('booking');previewTime();
+      research.open(lead.id);updateBookingFormat();location.hash='booking';page('booking');previewTime();
     }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
   async function pendingBooking(leadId){jobs=(await api('/api/booking/jobs')).jobs;return jobs.find(j=>j.lead_id===leadId)||null;}
@@ -431,13 +432,15 @@
     try{const utc=BMTSalesTime.instant(d,t,z);$('#booking-time-preview').textContent=`Their time: ${d} ${t} ${z} · Your time: `+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'medium',timeStyle:'short'}).format(utc)+' Vancouver';}
     catch(e){$('#booking-time-preview').textContent=e.message;}
   }
-  bookingForm.oninput=e=>{previewTime();if(e.target.name==='note'&&bookingLead){$('#call-note').value=bf('note').value;rememberDraft(bookingLead,bf('note').value);}};
+  bookingForm.oninput=e=>{previewTime();
+    if(['booking_project','booking_area'].includes(e.target.name))research.fieldsChanged();
+    if(e.target.name==='note'&&bookingLead){$('#call-note').value=bf('note').value;rememberDraft(bookingLead,bf('note').value);}};
   $('#booking-edit-email').onclick=async()=>{
     try{const data=await api('/api/leads');await openEmail(data.leads.find(l=>l.id===currentJob.lead_id));}
     catch(e){$('#booking-result-state').textContent=e.message;}
   };
   function showResult(job){
-    currentJob=job;bookingForm.hidden=true;$('#booking-result').hidden=false;
+    research.close();currentJob=job;bookingForm.hidden=true;$('#booking-result').hidden=false;
     const phoneBooking=job.booking_mode==='phone',number=job.phone||bookingLead?.booking_phone||bookingLead?.phone;
     $('#booking-heading').textContent=phoneBooking?'Phone booking':'Zoom booking';
     $('#booking-result-title').textContent=job.state==='complete'?(phoneBooking?'Phone call booked':'Zoom call booked'):'Booking needs attention';
@@ -459,13 +462,13 @@
     $('#booking-next').textContent=bookingReturn!=='calling'?'Back to '+bookingReturn.replace('prospects','active prospects'):job.state==='complete'?'Next lead →':'Back to calling';
   }
   bookingForm.onsubmit=async e=>{
-    e.preventDefault();if(callBusy||$('#create-booking').disabled)return;callBusy=true;bookingForm.inert=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
+    e.preventDefault();if(callBusy||$('#create-booking').disabled)return;callBusy=true;bookingForm.inert=true;$('#booking-research-controls').inert=true;$('#create-booking').disabled=true;$('#create-booking').textContent='Booking…';
     try{
-      const data=Object.fromEntries(new FormData(bookingForm));Object.assign(data,{revision:bookingLead.revision,list_id:bookingReturn==='calling'?listId:null});
+      const data=Object.fromEntries(new FormData(bookingForm));Object.assign(data,{booking_photo_id:research.photoId(),revision:bookingLead.revision,list_id:bookingReturn==='calling'?listId:null});
       const job=await api(`/api/leads/${bookingLead.id}/book`,{method:'POST',body:JSON.stringify(data)});
       $('#call-note').value='';showResult(job);await load();await refreshLists();
     }catch(e){error('booking-error',e.message+' If the connection was interrupted, return to Calling and review the booking before trying again.');}
-    finally{callBusy=false;bookingForm.inert=false;updateBookingFormat();}
+    finally{callBusy=false;bookingForm.inert=false;$('#booking-research-controls').inert=false;updateBookingFormat();}
   };
   $('#resume-booking').onclick=()=>{bookingReturn='calling';bookingLead=current();$('#booking-company').textContent=bookingLead.company;showResult(jobFor(bookingLead));location.hash='booking';page('booking');};
   $('#booking-retry').onclick=async()=>{

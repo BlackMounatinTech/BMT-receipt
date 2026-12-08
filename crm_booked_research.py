@@ -12,35 +12,59 @@ def schema(con):
   requested_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,heartbeat TEXT,phase TEXT NOT NULL DEFAULT '',
   report TEXT,baseline TEXT NOT NULL,error TEXT)''')
  con.execute('CREATE TABLE IF NOT EXISTS crm_booked_research_worker(id INTEGER PRIMARY KEY,last_seen TEXT NOT NULL)')
+ con.execute('''CREATE TABLE IF NOT EXISTS crm_booking_research_context (
+  job_id TEXT PRIMARY KEY REFERENCES crm_booked_research(id),project TEXT NOT NULL,area TEXT NOT NULL)''')
 
-def company(con,lid,booked_only=False):
+def company(con,lid,*,for_booking=False,allow_won=True):
  r=con.execute('SELECT * FROM crm_leads WHERE id=?',(lid,)).fetchone()
  if not r:raise LookupError('Company not found.')
- if r['is_test'] or (booked_only and r['status']!='Call booked') or r['status'] not in ('Call booked','Won') or not r['call_start_utc']:raise ValueError('Choose a company from Booked.')
+ booked=r['call_start_utc'] and (r['status']=='Call booked' or (allow_won and r['status']=='Won'))
+ bookable=for_booking and r['stage']!='Archived' and r['status'] in ('New','Contacted','Follow-up')
+ if r['is_test'] or not (booked or bookable):
+  raise ValueError('Choose a company available for a sales call.' if for_booking else 'Choose a company from Booked.')
  return dict(r)
 
 def public(job):
  return {**{k:job[k] for k in ('id','lead_id','state','requested_at','started_at','finished_at','phase','error')},'report':json.loads(job['report']) if job['report'] else None}
 
-def status(lid):
+def status(lid,*,booking=None):
  with store.connect() as con:
-  schema(con);company(con,lid)
+  schema(con);lead=company(con,lid,for_booking=booking is not None)
   row=con.execute('SELECT * FROM crm_booked_research WHERE lead_id=? ORDER BY requested_at DESC,rowid DESC LIMIT 1',(lid,)).fetchone()
   done=con.execute("SELECT * FROM crm_booked_research WHERE lead_id=? AND report IS NOT NULL ORDER BY finished_at DESC,rowid DESC LIMIT 1",(lid,)).fetchone()
   worker=con.execute('SELECT last_seen FROM crm_booked_research_worker WHERE id=1').fetchone()
   online=bool(worker and datetime.now(timezone.utc)-datetime.fromisoformat(worker['last_seen'])<timedelta(minutes=3))
-  return dict(job=public(row) if row else None,report=json.loads(done['report']) if done else None,
+  result=dict(job=public(row) if row else None,report=json.loads(done['report']) if done else None,
    checked_at=done['finished_at'] if done else None,worker_online=online)
+  if booking is not None:
+   from crm_phone_email import customer_material
+   service,area,photo=customer_material(con,{**lead,**booking,'booking_photo_id':None})
+   preview=None
+   if photo:
+    preview={key:photo[key] for key in ('id','service','caption','source_url')}
+    preview['url']=f'/api/leads/{lid}/booking-research/photos/{photo["id"]}'
+   result['material']=dict(service=service,area=area,photo=preview)
+  return result
 
-def request(lid):
- from crm_sales_call import read
- facts=read(lid)['data']
+def booking_inputs(project,area):
+ values={'booking_project':project,'booking_area':area}
+ for value in values.values():
+  if not isinstance(value,str) or len(value)>200 or any(ord(c)<32 for c in value.strip()):
+   raise ValueError('Keep the project and service area to one short line each (200 characters).')
+ return {key:value.strip() for key,value in values.items()}
+
+def request(lid,*,booking=None):
+ from crm_sales_call import schema as facts_schema
  with store.connect() as con:
-  schema(con);con.execute('BEGIN IMMEDIATE');company(con,lid,booked_only=True)
+  schema(con);facts_schema(con);con.execute('BEGIN IMMEDIATE');company(con,lid,for_booking=booking is not None,allow_won=False)
   active=con.execute("SELECT * FROM crm_booked_research WHERE lead_id=? AND state IN ('queued','running') ORDER BY requested_at DESC LIMIT 1",(lid,)).fetchone()
   if not active:
-   con.execute("INSERT INTO crm_booked_research(id,lead_id,state,requested_at,phase,baseline) VALUES(?,?,'queued',?,'Waiting for Mac worker',?)",(uuid.uuid4().hex,lid,store.now(),json.dumps(facts)))
- return status(lid)
+   facts=con.execute('SELECT data FROM crm_sales_call_facts WHERE lead_id=?',(lid,)).fetchone()
+   job_id=uuid.uuid4().hex
+   con.execute("INSERT INTO crm_booked_research(id,lead_id,state,requested_at,phase,baseline) VALUES(?,?,'queued',?,'Waiting for Mac worker',?)",(job_id,lid,store.now(),facts['data'] if facts else '{}'))
+   if booking is not None:
+    con.execute('INSERT INTO crm_booking_research_context(job_id,project,area) VALUES(?,?,?)',(job_id,booking['booking_project'],booking['booking_area']))
+ return status(lid,booking=booking)
 
 def text(value,limit=2000):
  if not isinstance(value,str) or len(value)>limit:raise ValueError('Check the research text.')
@@ -126,19 +150,22 @@ def worker(p):
    if con.execute("SELECT 1 FROM crm_booked_research WHERE state='running'").fetchone():return dict(job=None)
    row=con.execute("SELECT * FROM crm_booked_research WHERE state='queued' ORDER BY requested_at,rowid LIMIT 1").fetchone()
    if not row:return dict(job=None)
-   try:lead=company(con,row['lead_id'],booked_only=True)
+   booking=con.execute('SELECT project,area FROM crm_booking_research_context WHERE job_id=?',(row['id'],)).fetchone()
+   try:lead=company(con,row['lead_id'],for_booking=booking is not None,allow_won=False)
    except (ValueError,LookupError):
-    con.execute("UPDATE crm_booked_research SET state='cancelled',finished_at=?,phase='Company is no longer booked' WHERE id=?",(stamp,row['id']));return dict(job=None)
+    con.execute("UPDATE crm_booked_research SET state='cancelled',finished_at=?,phase='Company is no longer available for research' WHERE id=?",(stamp,row['id']));return dict(job=None)
    con.execute("UPDATE crm_booked_research SET state='running',started_at=?,heartbeat=?,phase='Checking company identity' WHERE id=?",(stamp,stamp,row['id']))
-   return dict(job=dict(id=row['id'],lead_id=row['lead_id'],company=lead['company'],contact=lead['contact'],location=lead['location'],phone=lead['phone'],website=lead['website'],research=lead['need'],started_at=stamp,work_minutes=15))
+   return dict(job=dict(id=row['id'],lead_id=row['lead_id'],company=lead['company'],contact=lead['contact'],location=lead['location'],phone=lead['phone'],website=lead['website'],research=lead['need'],started_at=stamp,work_minutes=15,purpose='booking' if booking else 'booked',booking_project=booking['project'] if booking else '',booking_area=booking['area'] if booking else ''))
   row=con.execute('SELECT * FROM crm_booked_research WHERE id=?',(p.get('job_id'),)).fetchone()
   if not row or row['state']!='running':raise ValueError('This research job is not running.')
   if op=='progress':
    con.execute('UPDATE crm_booked_research SET phase=?,heartbeat=? WHERE id=?',(text(p.get('phase',''),200),stamp,row['id']));return dict(ok=True)
   if op=='fail':
    con.execute("UPDATE crm_booked_research SET state='blocked',error=?,finished_at=?,phase='Research needs attention' WHERE id=?",(text(p.get('reason','Could not inspect sources.')),stamp,row['id']));return dict(ok=True)
+  if op in ('photo','finish'):
+   booking=con.execute('SELECT project,area FROM crm_booking_research_context WHERE job_id=?',(row['id'],)).fetchone()
+   if booking or op=='photo':lead=company(con,row['lead_id'],for_booking=booking is not None,allow_won=False)
   if op=='photo':
-   company(con,row['lead_id'],booked_only=True)
    from crm_presentation_data import insert_photo
    return dict(ok=True,photo_id=insert_photo(con,row['lead_id'],prepared,replace=True))
   if op!='finish':raise ValueError('Choose a valid research action.')
@@ -160,5 +187,11 @@ def worker(p):
   current['sources']=('Research checked '+stamp+'\n'+'\n'.join(x['url'] for x in report['company']['sources'])+'\n'+current.get('sources',''))[:2000]
   if facts:con.execute('UPDATE crm_sales_call_facts SET data=?,revision=revision+1,updated_at=? WHERE lead_id=?',(json.dumps(current),stamp,row['lead_id']))
   else:con.execute("INSERT INTO crm_sales_call_facts(lead_id,data,revision,updated_at,answers) VALUES(?,?,1,?,'{}')",(row['lead_id'],json.dumps(current),stamp))
+  if booking:
+   # For a booking the useful result is a matched ad photo, service and area.
+   # The longer post-booking research run can check the other channels later.
+   from crm_phone_email import customer_material
+   service,area,photo=customer_material(con,{**lead,**booking_inputs(booking['project'],booking['area']),'booking_photo_id':None})
+   partial=not (photo and service and area)
   con.execute('UPDATE crm_booked_research SET state=?,phase=?,report=?,finished_at=?,heartbeat=? WHERE id=?',('partial' if partial else 'complete','Research saved',json.dumps(report),stamp,stamp,row['id']))
  return dict(ok=True)

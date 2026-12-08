@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=booking-format-20261208">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=booking-research-20261208">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -36,7 +36,7 @@
   <label>Call notes<textarea id="call-note" rows="3" maxlength="10000" placeholder="What did they say? What should the closer know?"></textarea></label><div class="note-save-row"><span id="call-note-state" role="status">Saved</span><button id="restore-call-notes" class="text-button" hidden>Restore server notes</button></div>
   <p id="call-followup-state" class="booking-hint"></p>
   <p id="call-job-state" role="status"></p><button id="resume-booking" hidden>Resume booking</button>
-  <div class="call-outcomes"><button data-outcome="Called">Mark as called</button><button data-outcome="No answer">No answer →</button><button data-outcome="Not interested">Not interested →</button><button id="call-followup-button">Follow up</button><button id="call-book" class="primary">Book sales call</button></div>
+  <div class="call-outcomes"><button data-outcome="Called">Mark as called</button><button data-outcome="No answer">No answer →</button><button data-outcome="Not interested">Not interested →</button><button id="call-followup-button">Follow up</button><button id="call-book" class="primary">Book meeting</button></div>
  </section>
  <div id="call-empty" class="empty"><h2>Load your next calling list.</h2><p>Upload CSV or XLSX with company names and phone numbers. Your existing leads and history stay together.</p></div>
  <div class="call-navigation"><button id="call-previous" aria-label="Previous lead">← Previous</button><button id="call-next" aria-label="Next lead">Next →</button></div>
@@ -51,7 +51,7 @@
  <p id="booked-count" class="booking-hint" role="status"></p><p id="booked-error" role="alert" hidden></p><div id="booked-list"></div>
 </main>
 <main id="booking-page" hidden>
- <button id="booking-back" class="text-button">← Back to calling</button><div class="title-row"><div><h1 id="booking-heading">Book sales call</h1><p id="booking-company"></p></div></div>
+ <button id="booking-back" class="text-button">← Back to calling</button><div class="title-row booking-title"><div><h1 id="booking-heading">Book meeting</h1><p id="booking-company"></p></div><div id="booking-research-controls"><button type="button" id="gather-booking-information">Gather Information</button><p id="booking-research-status" role="status"></p></div></div>
  <form id="booking-form" class="booking-panel">
   <fieldset class="booking-format" id="booking-format"><legend>Meeting format</legend>
    <div class="booking-format-options">
@@ -70,7 +70,14 @@
    <section class="booking-slider"><label for="booking-time-slider">Call time · their time</label><output id="booking-time-label" for="booking-time-slider"></output><input id="booking-time-slider" type="range" min="0" max="1425" step="15" value="600" aria-label="Meeting time"><div class="booking-slider-actions"><button id="booking-time-back" type="button" aria-label="15 minutes earlier">− 15 min</button><button id="booking-time-forward" type="button" aria-label="15 minutes later">+ 15 min</button></div></section>
   </div>
   <p id="booking-time-preview" role="status"></p><p id="booking-instructions" class="booking-hint">A 30-minute phone call. The customer gets a calendar invite and a confirmation with the ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.</p>
-  <label>Notes for your team<textarea name="note" rows="3" maxlength="10000"></textarea></label>
+  <div class="pair"><label>Notes for your team<textarea name="note" rows="3" maxlength="10000"></textarea></label><label>Meeting notes <small>Internal</small><textarea name="meeting_notes" rows="3" maxlength="10000"></textarea></label></div>
+  <section id="booking-ad-material" aria-labelledby="booking-ad-title" hidden>
+   <h2 id="booking-ad-title">Their ad example</h2>
+   <p id="booking-ad-details"></p>
+   <figure id="booking-ad-photo" hidden><div id="booking-photo-image"></div><figcaption id="booking-photo-ready" hidden><span aria-hidden="true">✓</span> Photo ready for the confirmation email</figcaption></figure>
+   <p id="booking-photo-status" role="status"></p>
+   <button id="skip-booking-photo" type="button" class="text-button" hidden>Continue without a project photo</button>
+  </section>
   <p id="booking-connections" role="status"></p><p id="booking-error" role="alert" hidden></p>
   <button id="create-booking" class="primary" type="submit">Book &amp; send confirmation</button>
  </form>
@@ -416,7 +423,8 @@ Black Mountain Technologies
 <script src="/crm-assets/campaign_plan.js?v=plain-objections-20261205"></script>
 <script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
-<script src="/crm-assets/calling.js?v=booking-format-20261208"></script>
+<script src="/crm-assets/booking_research.js?v=booking-research-20261208"></script>
+<script src="/crm-assets/calling.js?v=booking-research-20261208"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>

@@ -53,12 +53,19 @@ class PhoneBookingEmailTests(unittest.TestCase):
         self.assertNotIn('inline_images', preview)
         self.assertIn(photo_id, preview['html'])
         self.assertNotIn(other_photo, preview['html'])
-        self.assertIn('Patio cover · Serving Plano', delivery['body'])
+        self.assertIn('patio cover in Plano', delivery['body'])
         self.assertIn('Thinking about covering your patio?', delivery['body'])
         self.assertIn('(469) 555-0100', delivery['body'])
         self.assertIn(self.stamp, delivery['body'])
-        self.assertIn('CA$189.54', delivery['body'])
-        self.assertIn('https://blackmountaintech.ca/#results', delivery['body'])
+        for element in ('CA$1,520.11', '27 quotes totaling CA$388,917.18', 'March 22 through May 20, 2026',
+                        '2,500 door hangers', 'Winters on Vancouver Island', 'Black Mountain Technologies'):
+            self.assertIn(element, delivery['body'])
+            self.assertIn(element, delivery['html'])
+        for removed in ('CA$189.54', '#results', 'Messenger conversations', 'nearly a million', '<strong>', '<b>'):
+            self.assertNotIn(removed, delivery['body'] + delivery['html'])
+        for link in (phone_email.DIRT_WORKS_SITE, phone_email.SITE):
+            self.assertIn(link, delivery['html'])
+            self.assertIn(link, delivery['body'])
         self.assertNotIn('private', delivery['body'])
         self.assertNotIn('/api/', delivery['html'])
         self.assertNotIn('src="/', delivery['html'])
@@ -71,7 +78,20 @@ class PhoneBookingEmailTests(unittest.TestCase):
         self.assertEqual(len(inline), 2)
         self.assertEqual({p['Content-ID'][1:-1] for p in inline}, set(re.findall(r'src="cid:([^"]+)"', html)))
         self.assertTrue(all(p.get_content_disposition() == 'inline' for p in inline))
-        self.assertIn('20 Messenger conversations', parsed.get_body(preferencelist=('plain',)).get_content())
+        self.assertIn(phone_email.PROOF, parsed.get_body(preferencelist=('plain',)).get_content())
+
+    def test_booking_uses_the_checked_image_even_after_more_research(self):
+        with store.connect() as con:
+            chosen = self.photo(con, self.lid, 'Concrete walkways')
+            con.execute('UPDATE crm_presentation_photos SET active=0 WHERE id=?', (chosen,))
+            newer = self.photo(con, self.lid, 'Walkways')
+            self.lead.update(booking_photo_id=chosen, booking_project='Concrete walkways')
+            message = phone_email.booking_message(self.lead, self.stamp, con=con, for_delivery=True)
+            self.assertIn('project-'+chosen, message['html'])
+            self.assertNotIn('project-'+newer, message['html'])
+            self.lead['booking_photo_id'] = ''
+            without = phone_email.booking_message(self.lead, self.stamp, con=con, for_delivery=True)
+            self.assertEqual([item[1] for item in without['inline_images']], ['dirt-works-ad.jpg'])
 
     def test_missing_or_unrelated_photos_still_deliver_concept(self):
         with store.connect() as con:
@@ -79,7 +99,7 @@ class PhoneBookingEmailTests(unittest.TestCase):
             self.photo(con, self.lid, 'Excavation')
             self.lead['booking_project'] = 'patios'
             result = phone_email.phone_message(self.lead, self.stamp, con=con, for_delivery=True)
-        self.assertIn('Patios · Based in Dallas, TX', result['body'])
+        self.assertIn('patios. We’re based in Dallas, TX', result['body'])
         self.assertNotIn(foreign_id, result['html'])
         self.assertEqual(len(result['inline_images']), 1)
         self.assertNotIn('project.jpg', str([i[1] for i in result['inline_images']]))
@@ -94,7 +114,7 @@ class PhoneBookingEmailTests(unittest.TestCase):
                 'and surrounding communities in the North Dallas area')
         self.lead.update(booking_project=project, booking_area=area)
         message = phone_email.phone_message(self.lead, self.stamp)
-        self.assertIn(project, message['body'])
+        self.assertIn(project.lower(), message['body'])
         self.assertIn(area, message['body'])
 
     def test_reminder_is_standalone_and_light(self):

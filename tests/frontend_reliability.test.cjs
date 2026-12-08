@@ -70,19 +70,20 @@ async function callingHarness(){
  h.ctx.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  h.ctx.setTimeout=fn=>{timers.set(++timerId,fn);return timerId;};h.ctx.clearTimeout=id=>timers.delete(id);
  h.ctx.BMTBusinessHours={describe:()=>({text:'Hours fixture',week:[],sourceUrl:''})};
- h.makeForm('#booking-form',{...Object.fromEntries(['date','time','zone','contact','email','phone','booking_project','booking_area','note'].map(k=>[k,null])),host_id:[],booking_mode:['phone','zoom']});
+ h.makeForm('#booking-form',{...Object.fromEntries(['date','time','zone','contact','email','phone','booking_project','booking_area','note','meeting_notes'].map(k=>[k,null])),host_id:[],booking_mode:['phone','zoom']});
  new h.Element('details').append(h.get('#booking-exact-date'));
  const outcomes=['Called','No answer','Not interested','Follow up'].map(outcome=>{const b=new h.Element('button');b.dataset.outcome=outcome;return b;});
  h.state.callLeads=[{...lead,call_notes:'',note_version:0,website:'https://example.test/'}];
  h.state.fetch=(p,o)=>{
   if(h.state.callFetch){const result=h.state.callFetch(p,o);if(result!==undefined)return result;}
+  if(p.includes('/booking-research?'))return h.response({job:null,report:null,material:{service:'',area:'',photo:null}});
   if(p==='/api/calling/counts')return h.response({today:1,total:10,booked:0,closes:0});
   if(p==='/api/calling/lists')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true,total:h.state.callLeads.length}]});
   if(p==='/api/booking/jobs')return h.response({jobs:[]});
   if(p==='/api/calling/lists/fixture')return h.response({leads:structuredClone(h.state.callLeads)});
   if(p==='/api/calling/leads/1/notes')return h.response({version:1});
  };
- vm.runInContext(fs.readFileSync('crm_static/calling.js','utf8'),h.ctx);await tick();await tick();
+ for(const file of ['booking_research.js','calling.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),h.ctx);await tick();await tick();
  return {...h,storage,timers,outcomes,notInterested:outcomes.find(b=>b.dataset.outcome==='Not interested')};
 }
 test('failed note save keeps the draft and prevents the disposition and Next, without render retries',async()=>{
@@ -169,6 +170,51 @@ test('meeting format controls availability, callback validation, posted mode and
  await form.onsubmit({preventDefault(){}});
  assert.equal(posted.booking_mode,'zoom');assert.equal(posted.booking_project,'Patio covers');assert.equal(posted.phone,undefined);
  assert.equal(h.get('#booking-call').hidden,true);assert.equal(h.get('#booking-zoom').href,'https://zoom.us/j/123');assert.equal(h.get('#booking-result-title').textContent,'Zoom call booked');
+});
+test('booking research preserves the form and sends the displayed company photo as soon as it loads',async()=>{
+ const h=await callingHarness(),form=h.get('#booking-form'),field=n=>form.elements.namedItem(n);
+ const pending=deferred(),photo={id:'walkway',caption:'A finished concrete walkway',url:'/api/fixture/walkway.jpg'};
+ const running={job:{state:'running',phase:'Checking company sources'},worker_online:true};
+ let queried=false,posted;
+ h.state.callFetch=(path,options)=>{
+  if(path==='/api/booking/connections')return h.response({ready:true,hosts:[],sender:'host@example.test'});
+  if(path.includes('/booking-research?')){
+   if(options.method==='POST'){queried=true;return pending.promise;}
+   if(queried)return h.response({...running,material:{service:'Walkways',area:'Miami',photo}});
+  }
+  if(path==='/api/leads/1/book'){posted=JSON.parse(options.body);return h.response({state:'complete',booking_mode:'phone'});}
+ };
+ await h.ctx.BMTBooking.open(lead,'initial notes','prospects');await tick();
+ assert.equal(queried,false);
+ const gathering=h.get('#gather-booking-information').onclick();
+ field('contact').value='Beth';field('meeting_notes').value='Discuss driveway capacity';field('note').value='Ask for Beth';
+ assert.equal(h.get('#create-booking').disabled,true);
+ await form.onsubmit({preventDefault(){}});assert.equal(posted,undefined);
+ pending.resolve(h.response({...running,material:{service:'',area:'',photo:null}}));await gathering;
+ assert.equal(h.get('#gather-booking-information').disabled,true);
+ await [...h.timers.values()].at(-1)();await tick();
+ const img=h.get('#booking-photo-image').children[0];assert.equal(img.src,photo.url);
+ assert.equal(h.get('#booking-photo-ready').hidden,true);assert.equal(h.get('#create-booking').disabled,true);
+ img.onload();assert.equal(h.get('#booking-photo-ready').hidden,false);
+ assert.equal(h.get('#create-booking').disabled,false);assert.equal(h.get('#booking-ad-details').textContent,'Walkways · Miami');
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(posted.booking_photo_id,'walkway');assert.equal(posted.contact,'Beth');
+ assert.equal(posted.meeting_notes,'Discuss driveway capacity');assert.equal(posted.note,'Ask for Beth');
+});
+test('changed project discards the old photo and a completed search without a match allows a text-only booking',async()=>{
+ const h=await callingHarness(),form=h.get('#booking-form'),project=form.elements.namedItem('booking_project');
+ const oldPhoto={id:'floor',caption:'Warehouse floor',url:'/api/fixture/floor.jpg'};
+ const saved={job:{state:'complete'},report:{},worker_online:true};
+ h.state.callFetch=(path)=>{
+  if(path==='/api/booking/connections')return h.response({ready:true,hosts:[],sender:'host@example.test'});
+  if(path.includes('/booking-research?'))return h.response({...saved,material:{service:project.value,area:'Miami',photo:project.value?null:oldPhoto}});
+ };
+ await h.ctx.BMTBooking.open(lead,'','prospects');await tick();
+ const oldImg=h.get('#booking-photo-image').children[0];oldImg.onload();assert.equal(h.get('#booking-photo-ready').hidden,false);
+ project.value='Patio';form.oninput({target:project});oldImg.onload();assert.equal(h.get('#booking-photo-ready').hidden,true);
+ assert.equal(h.get('#create-booking').disabled,true);await [...h.timers.values()].at(-1)();await tick();
+ assert.equal(h.get('#create-booking').disabled,false);assert.match(h.get('#create-booking').textContent,/without a project photo/);
+ assert.equal(h.get('#booking-ad-photo').hidden,true);assert.match(h.get('#booking-photo-status').textContent,/No matching project photo/);
 });
 test('Booked dials the scheduled callback with its extension while legacy meetings retain Zoom',async()=>{
  const h=await callingHarness();
