@@ -23,7 +23,7 @@ class BookedResearchTests(unittest.TestCase):
   research.worker({'op':'finish','job_id':job['id'],'report':self.report(job)})
   s=research.status(self.id);self.assertEqual(s['job']['state'],'complete');self.assertTrue(s['worker_online']);self.assertEqual(s['report']['facebook']['photo_bucket'],'10+');self.assertNotIn('instagram',s['report'])
   f=facts.read(self.id);self.assertEqual(f['data']['google_reviews'],'4.9 stars from 42 reviews');self.assertEqual(f['company_research']['ads']['status'],'running')
-  self.assertEqual(store.list_leads(),original)
+  self.assertEqual(store.list_leads(),[{**original[0],'timezone_research_location':'Phoenix, AZ'}])
  def test_new_research_preserves_answers_and_manually_updated_facts(self):
   f=facts.read(self.id);facts.save(self.id,{'revision':f['revision'],'data':dict(f['data'],services='Original service'),'answers':{'trade':'Concrete','goals':'More large projects'}})
   job=self.claim();f=facts.read(self.id);facts.save(self.id,{'revision':f['revision'],'data':dict(f['data'],services='Corrected by Michael'),'answers':f['answers']})
@@ -75,7 +75,8 @@ class BookedResearchTests(unittest.TestCase):
   research.worker({'op':'finish','job_id':job['id'],'report':report})
   self.assertEqual(self.client.get(route).get_json()['job']['state'],'complete')
   self.assertEqual(self.client.get(route).get_json()['material']['area'],'Phoenix')
-  self.assertEqual(store.get_lead(cold),before)
+  self.assertEqual(store.get_lead(cold),{**before,'timezone_research_location':'Phoenix, AZ','company_timezone':'America/Phoenix'})
+  self.assertEqual(self.client.get(route).get_json()['company_timezone_label'],'Arizona')
   with store.connect() as c:
    self.assertFalse(c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('crm_booking_jobs','crm_appointment_messages')").fetchall())
    c.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00',booking_photo_id=? WHERE id=?",(photo['photo_id'],cold))

@@ -1,5 +1,5 @@
 // One research session per open booking form. Only Gather Information starts a job.
-function bookingResearch(form, updateSendButton) {
+function bookingResearch(form, updateSendButton, updateZone) {
   const controls = $('#booking-research-controls');
   const gather = $('#gather-booking-information');
   const status = $('#booking-research-status');
@@ -90,6 +90,7 @@ function bookingResearch(form, updateSendButton) {
       if (s !== current || ticket !== s.ticket) return;
       s.starting = s.checking = false;
       if (fields !== query()) return refresh(s);
+      if (Object.hasOwn(data, 'company_timezone')) updateZone(data);
       const job = data.job;
       s.running = !!job && ['queued','running'].includes(job.state);
       s.started = s.started || !!job || !!data.report;

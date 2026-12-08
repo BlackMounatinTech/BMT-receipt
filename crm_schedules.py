@@ -3,11 +3,10 @@ import json
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import crm_store as store
+from crm_company_timezone import resolve
 
 HOME=ZoneInfo('Etc/GMT+7')  # Vancouver's permanent UTC-7, matching the calling clock.
 NAMES={'early-morning':'Early Morning','morning':'Morning','daytime':'Daytime','evening':'Evening','saturday':'Saturday','sunday':'Sunday'}
-ZONES={'Eastern':'America/New_York','Central':'America/Chicago','Mountain':'America/Denver',
-       'Pacific (US)':'America/Los_Angeles','Arizona':'America/Phoenix','Vancouver':'Etc/GMT+7'}
 DESCRIPTIONS={
  'early-morning':'Published regular business hours overlapping 5–7 AM Campbell River time (UTC−7). Priority batch first, then earliest opening.',
  'morning':'Open at 6 AM your time, and 1 or 2 hours ahead. Sorted by opening time.',
@@ -43,6 +42,7 @@ def history(con,rows):
         if event['created_at'] >= latest.get(event['lead_id'],{}).get('created_at',''):
             latest[event['lead_id']]=dict(event)
     for row in rows:
+        row['company_timezone']=resolve(row)
         event=latest.get(row['id'])
         row['last_called_at']=event['created_at'] if event else None
         row['last_call_outcome']=event['outcome'] if event else None
@@ -74,7 +74,7 @@ def research_items():
     for lead in imported(include_unassigned=True):
         if lead.get('last_called_at'):continue
         try:
-            zone=lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),'')
+            zone=resolve(lead)
             ZoneInfo(zone)
             known=researched_hours(json.loads(lead.get('business_hours') or '{}'),require_weekly=True)
         except (ValueError,TypeError,KeyError):known=False
@@ -87,7 +87,7 @@ def research_items():
 def windows(lead,target):
     try:
         weekly=json.loads(lead.get('business_hours') or '{}').get('weekly',{})
-        zone=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
+        zone=ZoneInfo(resolve(lead))
     except (ValueError,TypeError,KeyError):return []
     if not isinstance(weekly,dict):return []
     result=[]
@@ -109,7 +109,7 @@ def windows(lead,target):
 def saturday_hours_priority(lead,target):
     """Deprioritize ambiguous source hours without changing the published facts."""
     hours=json.loads(lead.get('business_hours') or '{}')
-    zone=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
+    zone=ZoneInfo(resolve(lead))
     suspect=False
     for delta in (-1,0,1):
         day=target+timedelta(days=delta)
@@ -130,7 +130,7 @@ def early_morning_periods(lead,target):
     try:
         hours=json.loads(lead.get('business_hours') or '{}')
         if not researched_hours(hours,require_weekly=True):return []
-        zone=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
+        zone=ZoneInfo(resolve(lead))
         window_start=datetime.combine(target,datetime.min.time(),HOME)+timedelta(minutes=300)
         window_end=window_start+timedelta(minutes=120)
         for delta in (-1,0,1):
@@ -158,7 +158,7 @@ def select(kind,rows,instant=None):
             continue
         periods=early_morning_periods(lead,target) if kind=='early-morning' else windows(lead,target)
         try:
-            z=ZoneInfo(lead.get('lead_timezone') or ZONES.get(lead.get('call_zone'),''))
+            z=ZoneInfo(resolve(lead))
             offset=(datetime.combine(target,datetime.min.time(),z).utcoffset()-datetime.combine(target,datetime.min.time(),HOME).utcoffset()).total_seconds()/3600
         except (ValueError,TypeError,KeyError):continue
         if kind=='early-morning':matches=[p for p in periods if p[0]<420 and p[1]>300]

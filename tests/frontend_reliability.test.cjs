@@ -45,7 +45,7 @@ function dom(){
 }
 function crmHarness({hash='#prospects',leads=[]}={}){
  const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','call_date','call_time','booking_phone','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
- Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],prospect_tier:['1','2'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
+ Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],prospect_tier:['1','2'],call_zone:null,contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
  const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
  const response=(data,ok=true)=>({ok,status:ok?200:400,text:async()=>JSON.stringify(data),json:async()=>data});
  const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[],intervals:[]};
@@ -58,7 +58,7 @@ function crmHarness({hash='#prospects',leads=[]}={}){
  throw Error('Unexpected request '+path);
  }};ctx.window=ctx;d.document.dispatchEvent=event=>events.push(event.type);vm.createContext(ctx);for(const file of ['lead_time.js','outreach_table.js','crm.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),ctx);return {...d,ctx,fields,form,state,events,handlers,response,viewButtons};
 }
-const lead={id:1,revision:1,company:'California fixture',location:'Sacramento, CA',phone:'916-555-0100',email:'owner@example.test',status:'New',stage:'Prospect',need:'Initial notes',lead_timezone:'',call_zone:null};
+const lead={id:1,revision:1,company:'California fixture',location:'Sacramento, CA',phone:'916-555-0100',email:'owner@example.test',status:'New',stage:'Prospect',need:'Initial notes',company_timezone:'America/Los_Angeles',lead_timezone:'',call_zone:null};
 test('API errors handle HTML 502, invalid JSON and lost write responses without retrying',async()=>{
  const h=crmHarness();await tick();
  const cases=[{response:{ok:false,status:502,text:async()=>'<!doctype html>upstream failed'},method:'GET',pattern:/temporarily unavailable.*502.*refresh/i,uncertain:false},{response:{ok:false,status:502,text:async()=>'<!doctype html>upstream failed'},method:'POST',pattern:/may already be saved.*Refresh to check/,uncertain:true},{response:{ok:true,status:200,text:async()=>'{broken'},method:'POST',pattern:/unreadable response.*may already be saved/,uncertain:true},{error:Error('fetch failed'),method:'POST',pattern:/Could not reach.*may already be saved/,uncertain:true}];
@@ -200,6 +200,24 @@ test('booking research preserves the form and sends the displayed company photo 
  await form.onsubmit({preventDefault(){}});
  assert.equal(posted.booking_photo_id,'walkway');assert.equal(posted.contact,'Beth');
  assert.equal(posted.meeting_notes,'Discuss driveway capacity');assert.equal(posted.note,'Ask for Beth');
+});
+test('unverified company zone waits for research and preserves the entered appointment when the zone resolves',async()=>{
+ const h=await callingHarness(),form=h.get('#booking-form'),field=name=>form.elements.namedItem(name);
+ let companyZone='';
+ h.state.callFetch=path=>{
+  if(path==='/api/booking/connections')return h.response({ready:true,hosts:[],sender:'host@example.test'});
+  if(path.includes('/booking-research?'))return h.response({company_timezone:companyZone,material:{},report:null,job:null});
+ };
+ await h.ctx.BMTBooking.open({...lead,company_timezone:'',call_zone:'Eastern'},'','prospects');await tick();
+ assert.equal(field('zone').value,'');assert.equal(h.get('#booking-sliders').hidden,true);
+ assert.equal(h.get('#create-booking').disabled,true);assert.match(h.get('#booking-zone-summary').textContent,/unverified/i);
+ companyZone='America/Chicago';await h.get('#gather-booking-information').onclick();
+ assert.equal(field('zone').value,'Central');assert.equal(h.get('#booking-sliders').hidden,false);
+ h.get('#booking-day-slider').value='2';h.get('#booking-day-slider').oninput();h.get('#booking-time-slider').value='780';h.get('#booking-time-slider').oninput();
+ const intendedDate=field('date').value;
+ companyZone='America/New_York';await h.get('#gather-booking-information').onclick();
+ assert.equal(field('zone').value,'Eastern');assert.equal(field('time').value,'13:00');assert.equal(field('date').value,intendedDate);
+ assert.equal(h.get('#create-booking').disabled,false);
 });
 test('changed project discards the old photo and a completed search without a match allows a text-only booking',async()=>{
  const h=await callingHarness(),form=h.get('#booking-form'),project=form.elements.namedItem('booking_project');

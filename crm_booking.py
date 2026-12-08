@@ -445,9 +445,6 @@ def create(lead_id, data):
     contact, email = data.get('contact','').strip(),data.get('email','').strip()
     if not contact or len(contact)>200 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(email)>250:
         raise ValueError('Add the customer’s name and valid email.')
-    start = start_time(data.get('date'),data.get('time'),data.get('zone'))
-    instant = datetime.fromisoformat(start)
-    if instant <= datetime.now(timezone.utc): raise ValueError('Choose a future appointment time.')
     note = data.get('note','')
     if not isinstance(note,str) or len(note)>10000: raise ValueError('Check the call notes.')
     meeting_notes = data.get('meeting_notes', '')
@@ -460,6 +457,16 @@ def create(lead_id, data):
         lead = con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead or lead['revision'] != data.get('revision'):
             raise store.Conflict('This lead changed. Refresh before booking.')
+        from crm_company_timezone import resolve, label_for
+        company_timezone = resolve(dict(lead))
+        zone = label_for(company_timezone)
+        if not zone:
+            raise ValueError('The company’s time zone is unknown. Use Gather Information to check its business location.')
+        if data.get('zone') and data['zone'] != zone:
+            raise store.Conflict('The company’s time zone has changed. Reopen the booking and check the local time.')
+        start = start_time(data.get('date'), data.get('time'), zone)
+        instant = datetime.fromisoformat(start)
+        if instant <= datetime.now(timezone.utc): raise ValueError('Choose a future appointment time.')
         phone = callback_number(data.get('phone', lead['phone'])) if mode == 'phone' else ''
         strategy = {}
         for key in ('booking_project', 'booking_area'):
@@ -500,8 +507,8 @@ def create(lead_id, data):
             if abs((datetime.fromisoformat(row['call_start_utc'])-instant).total_seconds())<1800:
                 raise ValueError('An existing CRM appointment occupies that slot. Choose a different time.')
         details = dict(company=lead['company'],contact=contact,email=email,host=host,start=start,
-            booking_mode=mode,phone=phone,**strategy,
-            end=(instant+timedelta(minutes=30)).isoformat(timespec='seconds'),zone=data['zone'],
+            booking_mode=mode,phone=phone,company_timezone=company_timezone,**strategy,
+            end=(instant+timedelta(minutes=30)).isoformat(timespec='seconds'),zone=zone,
             date=data['date'],time=data['time'],note=note,meeting_notes=meeting_notes.strip(),list_id=data.get('list_id'),
             description='A 30-minute call with Black Mountain Technologies to discuss advertising for your company.')
         check_reserved_slots(con,details,lead_id)
@@ -564,12 +571,13 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
                 con.execute('''UPDATE crm_leads SET contact=?,email=?,status='Call booked',stage='Prospect',
                     call_date=?,call_time=?,call_zone=?,call_start_utc=?,zoom_url=?,booking_mode=?,booking_phone=?,booking_host_name=?,
                     booking_project=?,booking_area=?,booking_photo_id=?,booking_ad_preview=?,meeting_followup_reason='',
+                    lead_timezone=CASE WHEN lead_timezone='' THEN ? ELSE lead_timezone END,
                     booking_version=booking_version+1,confirmation_sent_at=NULL,confirmed_at=NULL,
                     reminder_sent_at=NULL,booked_at=?,updated_at=?,revision=revision+1 WHERE id=?''',
                     (details['contact'],details['email'],details['date'],details['time'],details['zone'],details['start'],
                      zoom_url,details.get('booking_mode','zoom'),details.get('phone',''),details['host']['name'],
                      details.get('booking_project',''),details.get('booking_area',''),details.get('booking_photo_id'),
-                     int('booking_mode' in details),
+                     int('booking_mode' in details),details.get('company_timezone',''),
                      store.now(),store.now(),job['lead_id']))
                 con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
                     (job['lead_id'],'Michael',(f"Phone call booked. {details['host']['name']} will call {details['contact']} at {details['phone']}." if phone_call else 'Meeting booked with '+details['host']['name'])+

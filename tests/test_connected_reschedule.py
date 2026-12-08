@@ -132,7 +132,7 @@ class PhoneBookingTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.host = dict(id='michael',name='Michael',email='m@example.com',calendar_id='m@example.com')
-        self.lead_id = store.add_lead('Example Patios','John','8005550100','john@example.com')
+        self.lead_id = store.add_lead('Example Patios','John','8005550100','john@example.com',location='Plano, TX')
         self.request = dict(revision=0,contact='John',email='john@example.com',date='2030-12-05',
                             time='09:00',zone='Central',host_id='michael',phone='4695550100',
                             booking_project='Cedar patio covers',booking_area='Plano')
@@ -175,6 +175,24 @@ class PhoneBookingTests(unittest.TestCase):
         self.provider.calendar.assert_not_called()
         self.sender.assert_not_called()
         self.assertEqual(store.get_lead(self.lead_id)['status'], 'New')
+
+    def test_company_location_controls_the_invitation_time(self):
+        self.request['zone'] = 'Eastern'
+        with self.assertRaisesRegex(store.Conflict, 'time zone'):
+            self.book()
+        self.provider.calendar.assert_not_called()
+        self.sender.assert_not_called()
+        del self.request['zone']
+        self.assertEqual(self.book()['start'], '2030-12-05T15:00:00+00:00')
+        self.assertEqual(store.get_lead(self.lead_id)['call_zone'], 'Central')
+
+    def test_unknown_company_zone_prevents_an_invitation_even_with_a_submitted_zone(self):
+        with store.connect() as con:
+            con.execute("UPDATE crm_leads SET location='' WHERE id=?", (self.lead_id,))
+        with self.assertRaisesRegex(ValueError, 'Gather Information'):
+            self.book()
+        self.provider.calendar.assert_not_called()
+        self.sender.assert_not_called()
 
     def test_booking_keeps_meeting_and_team_notes_internal(self):
         self.request.update(booking_photo_id='', note='Internal team detail',

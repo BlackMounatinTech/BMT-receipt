@@ -88,7 +88,7 @@ class SimpleCRMTests(unittest.TestCase):
             self.assertEqual(response.status_code,200)
 
     def test_booking_email_and_manual_reply_confirmation(self):
-        n=self.client.post('/api/leads',json={'company':'Appointment test','email':'alex@example.com'},headers=self.headers).json['id']
+        n=self.client.post('/api/leads',json={'company':'Appointment test','email':'alex@example.com','location':'Miami, FL'},headers=self.headers).json['id']
         lead=self.client.get('/api/leads').json['leads'][0]
         lead.update(status='Call booked',call_date='2030-01-02',call_time='09:30',call_zone='Eastern',zoom_url='https://example.zoom.us/j/123')
         self.assertEqual(self.client.patch(f'/api/leads/{n}',json=lead,headers=self.headers).status_code,200)

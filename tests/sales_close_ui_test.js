@@ -19,6 +19,7 @@ const context={Option,Intl,Date,FormData:class{},document:{querySelector:$,creat
  if(path.endsWith('/abandon-booking')){assert.equal(p.revision,server.revision);assert.equal(p.job_id,'unused');server.meeting={...server.meeting,state:'abandoned',can_abandon:false};}
  return structuredClone(server);
  }};
+vm.runInNewContext(fs.readFileSync('crm_static/lead_time.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('crm_static/sales_time.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('crm_static/sales_close.js','utf8'),context);
 (async()=>{

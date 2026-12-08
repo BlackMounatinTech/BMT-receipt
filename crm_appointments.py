@@ -4,9 +4,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 import crm_store as store
-
-ZONES = {'Eastern':'America/New_York','Central':'America/Chicago','Mountain':'America/Denver',
-         'Pacific (US)':'America/Los_Angeles','Arizona':'America/Phoenix'}
+from crm_company_timezone import LEGACY_LABELS as ZONES
 
 def start_time(day, clock, zone):
     if not day or not clock:
@@ -21,7 +19,7 @@ def start_time(day, clock, zone):
     if local is None:
         raise ValueError('Enter a valid appointment time.')
     if zone != 'Vancouver' and zone not in ZONES:
-        raise ValueError('Choose the customer’s time zone.')
+        raise ValueError('The customer’s time zone could not be verified from the business location.')
     tz = timezone(timedelta(hours=-7)) if zone == 'Vancouver' else ZoneInfo(ZONES[zone])
     aware = local.replace(tzinfo=tz)
     utc = aware.astimezone(timezone.utc)

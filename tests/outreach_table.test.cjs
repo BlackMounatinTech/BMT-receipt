@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 function setup(){
  class Node{constructor(){this.children=[];this.value='';this.checked=false;this.hidden=false;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}setAttribute(k,v){this[k]=v;}showModal(){this.open=true;}close(){this.open=false;}}
  const ids={},$=s=>ids[s]??=new Node(),requests=[];
- const ctx={BMTLeadTime:{labels:{Central:'America/Chicago'},zoneFor:()=> 'America/Chicago'},BMTBusinessHours:{intervals:()=> '7 AM–10 PM'},window:{},document:{querySelector:$,createElement:()=>new Node()},activityLabel:x=>x||'Unknown',OutreachList:require('../crm_static/outreach_list.js'),api:async(url,opts)=>{const payload=JSON.parse(opts.body);requests.push([url,payload]);return {ok:true,list_id:payload.list_id};}};
+ const ctx={BMTLeadTime:{labelFor:()=> 'Central'},BMTBusinessHours:{intervals:()=> '7 AM–10 PM'},window:{},document:{querySelector:$,createElement:()=>new Node()},activityLabel:x=>x||'Unknown',OutreachList:require('../crm_static/outreach_list.js'),api:async(url,opts)=>{const payload=JSON.parse(opts.body);requests.push([url,payload]);return {ok:true,list_id:payload.list_id};}};
  vm.runInNewContext(fs.readFileSync('crm_static/outreach_table.js','utf8'),ctx);
  const root=$('#lead-list');return {$,requests,render:ctx.window.OutreachInboxTable.render,root,body:()=>root.children[1].children[0].children[1]};
 }
@@ -20,7 +20,7 @@ test('compact table paginates and agreed DM handoff carries chosen lead details'
  assert.equal($('#dm-handoff-agreement').hidden,false);assert.equal($('#dm-handoff-agreed').required,true);
  await $('#dm-handoff-form').onsubmit({preventDefault(){}});assert.equal(requests.length,0);assert.match($('#dm-handoff-error').textContent,/agreed/);
  $('#dm-handoff-agreed').checked=true;$('#dm-handoff-summary').value='Friday call agreed';await $('#dm-handoff-form').onsubmit({preventDefault(){}});
- assert.equal(requests[0][0],'/api/outreach-inbox/51/call-list');assert.equal(requests[0][1].agreed,true);assert.equal(requests[0][1].zone,'America/Chicago');assert.equal(requests[0][1].summary,'Friday call agreed');assert.equal(pushed,1);assert.equal($('#dm-handoff').open,false);
+ assert.equal(requests[0][0],'/api/outreach-inbox/51/call-list');assert.equal(requests[0][1].agreed,true);assert.equal(requests[0][1].zone,undefined);assert.equal(requests[0][1].summary,'Friday call agreed');assert.equal(pushed,1);assert.equal($('#dm-handoff').open,false);
  assert.equal(requests[0][1].list_id,'dm-leads');assert.equal(requests[0][1].manually_selected,false);assert.equal(destination,'dm-leads');
  render(rows,{key:'replies',open(){},pushed(){}});assert.equal(body().children[0].children[0].children[0].textContent,'Company 1');
  rows[0].last_message={direction:'outbound',text:'A very long sales pitch'};

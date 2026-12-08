@@ -7,14 +7,10 @@ import io
 import os
 import time
 from datetime import date, datetime, timezone, timedelta
-from zoneinfo import ZoneInfo
 
 import streamlit as st
 import crm_store as store
-
-ZONES = {'Eastern': 'America/New_York', 'Central': 'America/Chicago',
-         'Mountain': 'America/Denver', 'Pacific (US)': 'America/Los_Angeles',
-         'Arizona': 'America/Phoenix', 'Vancouver': 'America/Vancouver'}
+from crm_company_timezone import resolve, label_for
 
 
 def require_login():
@@ -151,9 +147,8 @@ def render():
                     follow_up = st.date_input('Next follow-up', value=day_value(lead['follow_up']))
                     call_date = st.date_input('Booked call date (optional)', value=day_value(lead['call_date']))
                     call_time = st.text_input('Booked call time (optional)', value=lead['call_time'] or '', placeholder='10:30 AM')
-                    zone_names = list(ZONES)
-                    current_zone = lead['call_zone'] if lead['call_zone'] in zone_names else 'Eastern'
-                    call_zone = st.selectbox('Call time zone',zone_names,index=zone_names.index(current_zone))
+                    call_zone = lead['call_zone'] if lead.get('call_start_utc') else label_for(resolve(lead))
+                    st.caption('Call time zone · '+(call_zone or 'Business location needs verification'))
                     note = st.text_area('Add closer note / next step', key=f'new_note_{n}')
                     save = st.form_submit_button('Save update',use_container_width=True, type='primary')
                 if save:

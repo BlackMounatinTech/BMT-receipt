@@ -1,19 +1,19 @@
 /* Pure clock helpers. Vancouver stays at UTC-7; US zones retain seasonal changes. */
 globalThis.BMTLeadTime = (() => {
-  const labels={Eastern:'America/New_York',Central:'America/Chicago',Mountain:'America/Denver','Pacific (US)':'America/Los_Angeles',Arizona:'America/Phoenix',Vancouver:'Etc/GMT+7'};
-  const states={};
-  for(const [zone,codes] of Object.entries({
-    'America/New_York':'CT DE DC GA MA MD ME NC NH NJ NY OH PA RI SC VA VT WV',
-    'America/Chicago':'AL AR IA IL LA MN MO MS OK WI',
-    'America/Denver':'CO MT NM UT WY',
-    'America/Los_Angeles':'CA NV WA',
-    'Etc/GMT+7':'BC'
-  }))codes.split(' ').forEach(code=>states[code]=zone);
+  const labels={
+    Eastern:'America/New_York', Central:'America/Chicago', Mountain:'America/Denver',
+    'Pacific (US)':'America/Los_Angeles', Arizona:'America/Phoenix', Vancouver:'Etc/GMT+7',
+    Alaska:'America/Anchorage', Aleutian:'America/Adak', Hawaii:'Pacific/Honolulu',
+    Atlantic:'America/Halifax', Newfoundland:'America/St_Johns', Saskatchewan:'America/Regina',
+    Yukon:'America/Whitehorse', 'Eastern Standard':'America/Atikokan', 'Atlantic Standard':'America/Blanc-Sablon'
+  };
+  const names=Object.fromEntries(Object.entries(labels).map(([name,zone])=>[zone,name]));
   function zoneFor(lead){
-    if(Object.values(labels).includes(lead.lead_timezone))return lead.lead_timezone;
-    if(labels[lead.call_zone])return labels[lead.call_zone];
-    const state=(lead.location||'').trim().match(/,\s*([A-Za-z]{2})\s*$/)?.[1]?.toUpperCase();
-    return states[state]||''; // Split-zone states need a verified company zone.
+    const value=lead?.company_timezone ?? lead?.lead_timezone;
+    return Object.hasOwn(names,value) ? value : '';
+  }
+  function labelFor(lead){
+    return names[zoneFor(lead)] || '';
   }
   function clock(zone,instant=new Date()){
     const time=new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',minute:'2-digit'}).format(instant);
@@ -24,5 +24,5 @@ globalThis.BMTLeadTime = (() => {
     const difference=offset+7;
     return {time,difference,label:difference===0?'Same time':`${difference>0?'+':''}${difference} ${Math.abs(difference)===1?'hour':'hours'}`};
   }
-  return {labels,zoneFor,clock};
+  return {labels,zoneFor,labelFor,clock};
 })();

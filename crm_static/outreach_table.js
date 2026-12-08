@@ -44,7 +44,7 @@ window.OutreachInboxTable=(()=>{
   $('#dm-handoff-company').textContent=lead.company;$('#dm-handoff-phone').value=lead.phone||'';
   const promoting=!manual&&OutreachList.handoffListId(lead)==='warm-leads'||!!lead.dm_call_handoff?.completed;
   const summary=$('#dm-handoff-summary');summary.value=promoting?'':lead.dm_call_handoff?.summary||(lead.last_message?.direction==='inbound'&&lead.last_message.classification!=='Auto-reply'?lead.last_message.text.slice(0,800):'');summary.placeholder=manual?'Why are you selecting this company, and when should you call?':'What did you discuss, what did they agree to, and when should you call?';
-  const zone=$('#dm-handoff-zone');zone.replaceChildren();for(const [name,value] of [['Choose company time zone',''],...Object.entries(BMTLeadTime.labels).filter(([name])=>name!=='Vancouver')]){const option=el('option','',name);option.value=value;zone.append(option);}zone.value=BMTLeadTime.zoneFor(lead);
+  $('#dm-handoff-zone').textContent='Company time zone: '+(BMTLeadTime.labelFor(lead)||'Unverified');
   let hours;try{hours=typeof lead.business_hours==='string'?JSON.parse(lead.business_hours):lead.business_hours;}catch{}
   const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];$('#dm-handoff-hours').textContent=hours?.source?days.map((day,i)=>day+': '+BMTBusinessHours.intervals(hours.weekly?.[String(i)])).join('\n')+'\n'+hours.source:'Hours not checked yet. Research and save them before moving this lead.';
   const source=$('#dm-handoff-hours-source');source.hidden=!hours?.source_url;source.href=hours?.source_url||'';
@@ -60,7 +60,7 @@ window.OutreachInboxTable=(()=>{
   e.preventDefault();if(!handoff)return;const current=handoff,manual=current.listId==='warm-leads';$('#dm-handoff-error').textContent='';
   if(!manual&&!$('#dm-handoff-agreed').checked){$('#dm-handoff-error').textContent='Confirm that they agreed to a phone call.';return;}
   $('#dm-handoff-submit').disabled=true;
-  try{const result=await api('/api/outreach-inbox/'+current.lead.id+'/call-list',{method:'POST',body:JSON.stringify({revision:current.lead.revision,phone:$('#dm-handoff-phone').value,summary:$('#dm-handoff-summary').value,zone:$('#dm-handoff-zone').value,list_id:current.listId,new_call_cycle:!!current.lead.dm_call_handoff?.completed,manually_selected:manual,agreed:!manual&&$('#dm-handoff-agreed').checked})});$('#dm-handoff').close();await current.done(result.list_id||current.listId);}
+  try{const result=await api('/api/outreach-inbox/'+current.lead.id+'/call-list',{method:'POST',body:JSON.stringify({revision:current.lead.revision,phone:$('#dm-handoff-phone').value,summary:$('#dm-handoff-summary').value,list_id:current.listId,new_call_cycle:!!current.lead.dm_call_handoff?.completed,manually_selected:manual,agreed:!manual&&$('#dm-handoff-agreed').checked})});$('#dm-handoff').close();await current.done(result.list_id||current.listId);}
   catch(err){$('#dm-handoff-error').textContent=err.message;}
   finally{$('#dm-handoff-submit').disabled=false;}
  };

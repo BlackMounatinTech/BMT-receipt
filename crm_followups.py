@@ -3,6 +3,7 @@ import json
 from datetime import date
 import crm_store as store
 import crm_calling as calling
+from crm_company_timezone import resolve
 
 
 def schema(con):
@@ -29,6 +30,7 @@ def rows():
             # Interested prospects keep their next steps in Active prospects.
             if lead['stage']=='Prospect' or not eligible(lead):continue
             events=[dict(e) for e in con.execute('SELECT outcome,created_at FROM crm_call_events WHERE lead_id=? ORDER BY created_at DESC,id DESC',(lead['id'],))]
+            lead['company_timezone']=resolve(lead)
             lead.update(call_count=len(events),last_called_at=events[0]['created_at'] if events else None,last_call_outcome=events[0]['outcome'] if events else None,call_history=events[:10])
             lead['booking_job']=pending.get(lead['id'])
             if not lead['call_notes']:
