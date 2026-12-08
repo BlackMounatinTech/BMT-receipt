@@ -74,12 +74,19 @@ def configured_method() -> str:
 # ---- Shared message builder --------------------------------------------
 
 def _build_email_message(sender: str, to: str, subject: str, body_text: str,
-                         attachments: Optional[List[Path]] = None) -> EmailMessage:
+                         attachments: Optional[List[Path]] = None, *,
+                         body_html=None, inline_images=None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body_text)
+    if body_html:
+        msg.add_alternative(body_html, subtype="html")
+        html_part = msg.get_payload()[-1]
+        for cid, filename, subtype, data in inline_images or ():
+            html_part.add_related(data, maintype="image", subtype=subtype,
+                                  cid=f"<{cid}>", disposition="inline", filename=filename)
 
     for path in (attachments or []):
         path = Path(path)
@@ -101,7 +108,7 @@ def _build_email_message(sender: str, to: str, subject: str, body_text: str,
 # ---- Path 1: SMTP (App Password) ---------------------------------------
 
 def _send_via_smtp(to: str, subject: str, body_text: str,
-                   attachments: Optional[List[Path]]) -> dict:
+                   attachments: Optional[List[Path]], **rich_content) -> dict:
     sender = _smtp_user()
     password = _smtp_password()
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
@@ -110,7 +117,7 @@ def _send_via_smtp(to: str, subject: str, body_text: str,
     if not sender or not password:
         return {"ok": False, "reason": "SMTP_USER / SMTP_PASSWORD not set."}
 
-    msg = _build_email_message(sender, to, subject, body_text, attachments)
+    msg = _build_email_message(sender, to, subject, body_text, attachments, **rich_content)
 
     try:
         with smtplib.SMTP_SSL(host, port, timeout=30) as smtp:
@@ -157,12 +164,12 @@ def _get_oauth_credentials():
 
 
 def _send_via_oauth(to: str, subject: str, body_text: str,
-                    attachments: Optional[List[Path]]) -> dict:
+                    attachments: Optional[List[Path]], **rich_content) -> dict:
     try:
         from googleapiclient.discovery import build
         creds = _get_oauth_credentials()
         service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        msg = _build_email_message("me", to, subject, body_text, attachments)
+        msg = _build_email_message("me", to, subject, body_text, attachments, **rich_content)
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
         result = service.users().messages().send(
             userId="me", body={"raw": raw}
@@ -179,6 +186,9 @@ def send_email(
     subject: str,
     body_text: str,
     attachments: Optional[List[Path]] = None,
+    *,
+    body_html=None,
+    inline_images=None,
 ) -> dict:
     """Send an email via the first configured method.
 
@@ -189,10 +199,12 @@ def send_email(
         return {"ok": False, "reason": "No recipient email address."}
 
     if _smtp_configured():
-        return _send_via_smtp(to, subject, body_text, attachments)
+        return _send_via_smtp(to, subject, body_text, attachments,
+                              body_html=body_html, inline_images=inline_images)
 
     if _oauth_configured():
-        return _send_via_oauth(to, subject, body_text, attachments)
+        return _send_via_oauth(to, subject, body_text, attachments,
+                               body_html=body_html, inline_images=inline_images)
 
     return {
         "ok": False,

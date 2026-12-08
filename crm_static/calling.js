@@ -236,6 +236,11 @@
       if(!saved&&!e.uncertain){returningMeetings.delete(attemptKey);actions.querySelectorAll('button').forEach(button=>button.disabled=false);}
     }
   }
+  function callbackHref(number){
+    const extension=number.match(/[ ,]*(?:ext\.?|x|#) *(\d{1,8})$/i);
+    const line=extension?number.slice(0,extension.index):number;
+    return 'tel:'+line.replace(/[^+0-9]/g,'')+(extension?';ext='+extension[1]:'');
+  }
   async function refreshBooked(){
     $('#refresh-booked').disabled=true;error('booked-error','');
     try{
@@ -246,7 +251,7 @@
       if(!rows.length)root.append(el('p','empty','No booked meetings yet.'));
       for(const lead of rows){
         const card=el('section','called-card'),heading=el('div','called-card-heading');
-        const info=el('div','');info.append(el('h2','',lead.company),el('p','booking-hint',[lead.contact,lead.phone,lead.email].filter(Boolean).join(' · ')));
+        const info=el('div','');info.append(el('h2','',lead.company),el('p','booking-hint',[lead.contact,lead.booking_mode==='phone'?'':lead.phone,lead.email].filter(Boolean).join(' · ')));
         heading.append(info,el('span','badge',lead.confirmed_at?'Confirmed':lead.confirmation_sent_at?'Confirmation sent':'Confirmation not sent'));card.append(heading);
         card.append(el('p','booked-time','Your time: '+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'full',timeStyle:'short'}).format(new Date(lead.call_start_utc))));
         const zone=BMTLeadTime.labels[lead.call_zone]||BMTLeadTime.zoneFor(lead);
@@ -256,9 +261,12 @@
         for(const [reason,label] of [['reschedule_pending','Needs reschedule'],['no_show','No-show']]){const followup=el('button','meeting-return',label);followup.type='button';followup.onclick=()=>returnMeeting(lead,reason,actions);actions.append(followup);}
         const sales=el('button','','Open sales call');sales.type='button';sales.onclick=()=>window.BMTSalesCall.open(lead.id);actions.append(sales);
         const job=jobFor(lead);
-        if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
+        if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingReturn=location.hash.slice(1)||'booked';bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
         const email=el('button','','Edit email / resend');email.type='button';email.onclick=()=>openEmail(lead);actions.append(email);
-        if(lead.zoom_url){const zoom=el('a','','Open Zoom ↗');zoom.href=lead.zoom_url;zoom.target='_blank';zoom.rel='noopener noreferrer';actions.append(zoom);}
+        if(lead.booking_mode==='phone'){
+          const number=lead.booking_phone||lead.phone;
+          if(number){const call=el('a','', 'Call '+number);call.href=callbackHref(number);actions.prepend(call);}
+        }else if(lead.zoom_url){const zoom=el('a','','Open Zoom ↗');zoom.href=lead.zoom_url;zoom.target='_blank';zoom.rel='noopener noreferrer';actions.append(zoom);}
         card.append(actions);window.BMTBookedResearch?.attach(lead,card);root.append(card);
       }
       await refreshCounts();
@@ -283,7 +291,7 @@
       if(lead.call_notes)card.append(el('p','called-notes',lead.call_notes));
       const actions=el('div','called-actions'),details=el('button','','View lead & history');details.type='button';details.onclick=()=>openLead(lead);actions.append(details);
       const job=jobFor(lead);
-      if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
+      if(job){const booking=el('button','','View booking');booking.type='button';booking.onclick=()=>{bookingReturn=location.hash.slice(1)||'booked';bookingLead=lead;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');};actions.append(booking);}
       card.append(actions);root.append(card);
     }
   }
@@ -327,7 +335,7 @@
   $('#connection-button').onclick=async()=>{
     try {
       const c=await connectionInfo(),root=$('#connections-status');root.replaceChildren();
-      for(const [label,ready] of [['Zoom',c.zoom],['Google Calendar',c.google],['Email sender: '+c.sender,c.email],['Meeting hosts',c.hosts.length]])root.append(el('p','',label+' — '+(ready?'Configured':'Needs setup')));
+      for(const [label,ready] of [['Google Calendar',c.google],['Email sender: '+c.sender,c.email],['Callers',c.hosts.length]])root.append(el('p','',label+' — '+(ready?'Configured':'Needs setup')));
       root.append(el('p','booking-hint','Configured means credentials are present. A successful booking verifies the live connections.'));
       $('#connections-dialog').showModal();
     }catch(e){error('call-error',e.message);}
@@ -360,7 +368,7 @@
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     bookingBaseDate=`${parts.year}-${parts.month}-${parts.day}`;
     const next=Math.ceil((Number(parts.hour)*60+Number(parts.minute)+30)/15)*15;
-    daySlider.max='60';daySlider.value=next>1425?'1':'0';timeSlider.value=String(next>1425?600:next);
+    daySlider.max='3';daySlider.value=next>1425?'1':'0';timeSlider.value=String(next>1425?600:next);
     $('#booking-exact-date').min=bookingBaseDate;$('#booking-exact-date').closest('details').open=false;renderBookingSliders();
   }
   daySlider.oninput=renderBookingSliders;timeSlider.oninput=renderBookingSliders;
@@ -371,7 +379,7 @@
     const date=$('#booking-exact-date').value;
     if(!date||date<bookingBaseDate){$('#booking-exact-date').value=bf('date').value;return;}
     const days=Math.round((new Date(date+'T12:00:00Z')-new Date(bookingBaseDate+'T12:00:00Z'))/86400000);
-    daySlider.max=String(Math.max(60,days));daySlider.value=String(days);renderBookingSliders();
+    daySlider.max=String(Math.max(3,days));daySlider.value=String(days);renderBookingSliders();
   };
   bf('zone').onchange=()=>{
     $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time.':'';
@@ -380,17 +388,18 @@
   async function openBooking(lead,note='',returnTo='calling'){
     if(callBusy)return;
     bookingReturn=returnTo;bookingLead=lead;currentJob=null;bookingForm.reset();
-    bf('contact').value=bookingLead.contact;bf('email').value=bookingLead.email;bf('note').value=note;
+    bf('contact').value=lead.contact||'';bf('email').value=lead.email||'';bf('phone').value=lead.booking_phone||lead.phone||'';bf('note').value=note;
+    bf('booking_project').value=lead.booking_project||'';bf('booking_area').value=lead.booking_area||'';
+    $('#booking-heading').textContent='Book phone call';
     bf('zone').value=Object.keys(BMTLeadTime.labels).find(k=>BMTLeadTime.labels[k]===BMTLeadTime.zoneFor(bookingLead))||'';
-    $('#booking-zone-fallback').hidden=!!bf('zone').value;
-    $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · carried over from this lead.':'';
+    $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · confirm this with the customer.':'';
     initializeBookingSliders();
     $('#booking-company').textContent=bookingLead.company;$('#booking-result').hidden=true;bookingForm.hidden=false;error('booking-error','');
     try {
-      const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose the meeting host',''));
+      const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose who will call',''));
       c.hosts.forEach(h=>bf('host_id').add(new Option(h.name+' · '+h.email,h.id)));
       if(c.hosts.length===1)bf('host_id').value=c.hosts[0].id;
-      $('#booking-connections').textContent=c.ready?'Confirmation from '+c.sender:'Booking needs Zoom, Google Calendar, email and a meeting host connected. You can keep calling while these are set up.';
+      $('#booking-connections').textContent=c.ready?'Confirmation from '+c.sender:'Connect Google Calendar and the sending email, then select a caller to book.';
       $('#create-booking').disabled=!c.ready;location.hash='booking';page('booking');previewTime();
     }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
@@ -415,14 +424,23 @@
   };
   function showResult(job){
     currentJob=job;bookingForm.hidden=true;$('#booking-result').hidden=false;
-    $('#booking-result-title').textContent=job.state==='complete'?'Meeting booked':'Booking needs attention';
-    $('#booking-result-state').textContent=job.state==='complete'?'Zoom created · Google Calendar invitation sent · BMT confirmation sent.':job.error||'Booking in progress. Check the provider before retrying.';
-    for(const [id,url]of[['booking-zoom',job.zoom_url],['booking-calendar',job.event_url]]){$('#'+id).hidden=!url;if(url)$('#'+id).href=url;}
+    const phoneBooking=job.booking_mode==='phone',number=job.phone||bookingLead?.booking_phone||bookingLead?.phone;
+    $('#booking-heading').textContent=phoneBooking?'Phone booking':'Meeting booking';
+    $('#booking-result-title').textContent=job.state==='complete'?(phoneBooking?'Phone call booked':'Meeting booked'):'Booking needs attention';
+    let details='Google Calendar invitation and BMT confirmation sent.';
+    if(phoneBooking&&job.start&&BMTLeadTime.labels[job.zone]){
+      const time=new Intl.DateTimeFormat('en-US',{timeZone:BMTLeadTime.labels[job.zone],dateStyle:'medium',timeStyle:'short'}).format(new Date(job.start));
+      details=job.host+' will call '+number+' on '+time+' '+job.zone+'. '+details;
+    }
+    $('#booking-result-state').textContent=job.state==='complete'?details:job.error||'Booking in progress. Check the provider before retrying.';
+    const call=$('#booking-call');call.hidden=!phoneBooking||!number;
+    if(!call.hidden){call.textContent='Call '+number;call.href=callbackHref(number);}else call.removeAttribute('href');
+    for(const [id,url]of[['booking-zoom',phoneBooking?'':job.zoom_url],['booking-calendar',job.event_url]]){const link=$('#'+id);link.hidden=!url;if(url)link.href=url;else link.removeAttribute('href');}
     $('#booking-edit-email').hidden=job.state!=='complete';
     $('#booking-review-delivered').hidden=!job.can_review_confirmation;
     $('#booking-review-not-delivered').hidden=!job.can_review_confirmation;
-    $('#booking-retry').hidden=job.state==='complete'||job.state==='review'||!!job.busy;
-    $('#booking-abandon').hidden=job.state!=='failed'||!!job.zoom_url||!!job.busy;
+    $('#booking-retry').hidden=job.state==='complete'||job.state==='review'||(job.busy&&!job.can_resume_calendar);
+    $('#booking-abandon').hidden=job.state!=='failed'||!!job.zoom_url||!!job.event_id||!!job.event_url||!!job.busy;
     $('#booking-next').textContent=bookingReturn!=='calling'?'Back to '+bookingReturn.replace('prospects','active prospects'):job.state==='complete'?'Next lead →':'Back to calling';
   }
   bookingForm.onsubmit=async e=>{
@@ -434,7 +452,7 @@
     }catch(e){error('booking-error',e.message+' If the connection was interrupted, return to Calling and review the booking before trying again.');}
     finally{callBusy=false;$('#create-booking').disabled=!connections?.ready;$('#create-booking').textContent='Book & send confirmation';}
   };
-  $('#resume-booking').onclick=()=>{bookingLead=current();$('#booking-company').textContent=bookingLead.company;showResult(jobFor(bookingLead));location.hash='booking';page('booking');};
+  $('#resume-booking').onclick=()=>{bookingReturn='calling';bookingLead=current();$('#booking-company').textContent=bookingLead.company;showResult(jobFor(bookingLead));location.hash='booking';page('booking');};
   $('#booking-retry').onclick=async()=>{
     if(callBusy)return;
     const reviewed=currentJob.confirmation_review_required?confirm('Check Sent mail for this exact confirmation first. Continue only if you confirmed it was not delivered. If it is already there, cancel and choose “Confirmation is already in Sent mail”.'):false;

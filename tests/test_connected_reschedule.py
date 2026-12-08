@@ -124,4 +124,109 @@ class ConnectedRescheduleTests(unittest.TestCase):
         self.assertEqual(self.lead()['booking_version'],self.original['booking_version']+1)
 
 
+class PhoneBookingTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        env = patch.dict(os.environ, {'BMT_DATA_DIR':directory.name})
+        env.start()
+        self.addCleanup(env.stop)
+        self.host = dict(id='michael',name='Michael',email='m@example.com',calendar_id='m@example.com')
+        self.lead_id = store.add_lead('Example Patios','John','8005550100','john@example.com')
+        self.request = dict(revision=0,contact='John',email='john@example.com',date='2030-12-05',
+                            time='09:00',zone='Central',host_id='michael',phone='4695550100',
+                            booking_project='Cedar patio covers',booking_area='Plano')
+        self.provider = Mock()
+        self.provider.calendar.return_value = ('event1','https://calendar.google.com/event1')
+        self.sender = Mock(return_value={'ok':True})
+
+    def book(self):
+        with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[self.host]),patch.object(booking,'Providers',return_value=self.provider),patch('tools.email_sender.send_email',self.sender):
+            return booking.create(self.lead_id,self.request)
+
+    def fields(self):
+        lead = store.get_lead(self.lead_id)
+        return {name:lead[name] for name in ('company','contact','phone','email','need','status','call_date','call_time','call_zone')}
+
+    def test_phone_call_uses_direct_number_and_records_new_time_on_original_invite(self):
+        job = self.book()
+        self.assertEqual(job['state'],'complete')
+        self.provider.zoom.assert_not_called()
+        lead = store.get_lead(self.lead_id)
+        self.assertEqual((lead['phone'],lead['booking_phone'],lead['booking_project'],lead['booking_area']),
+                         ('8005550100','4695550100','Cedar patio covers','Plano'))
+        self.assertEqual(job['start'],'2030-12-05T15:00:00+00:00')
+        fields=dict(self.fields(),call_time='10:15',booking_phone='9725550199')
+        with patch.object(booking,'Providers',return_value=self.provider):
+            self.assertTrue(booking.reschedule_connected(self.lead_id,lead['revision'],fields))
+        details,event_id=self.provider.move_phone_event.call_args.args
+        self.assertEqual((details['start'],details['phone'],event_id),('2030-12-05T16:15:00+00:00','9725550199','event1'))
+        new=store.get_lead(self.lead_id)
+        self.assertEqual((new['booking_mode'],new['booking_phone'],new['booking_version']),('phone','9725550199',2))
+        self.assertIsNone(new['confirmation_sent_at'])
+        self.assertIsNone(new['reminder_sent_at'])
+        self.sender.assert_called_once()
+
+    def test_interrupted_calendar_patch_blocks_stale_delivery_and_recovers_same_invitation(self):
+        self.book()
+        lead = store.get_lead(self.lead_id)
+        fields = dict(self.fields(),booking_phone='9725550199')
+        self.provider.move_phone_event.side_effect=[booking.ProviderError('Connection interrupted',uncertain=True),None]
+        with patch.object(booking,'Providers',return_value=self.provider):
+            with self.assertRaisesRegex(ValueError,'interrupted'):
+                booking.reschedule_connected(self.lead_id,lead['revision'],fields)
+            with self.assertRaisesRegex(ValueError,'pending'):
+                appointments.send(self.lead_id,lead['booking_version'],'reminder',self.sender)
+            with self.assertRaisesRegex(ValueError,'pending'):
+                booking.reschedule_connected(self.lead_id,lead['revision'],dict(fields,call_time='11:00'))
+            self.assertTrue(booking.reschedule_connected(self.lead_id,lead['revision'],fields))
+        self.assertEqual(store.get_lead(self.lead_id)['booking_phone'],'9725550199')
+        self.assertEqual(self.provider.calendar.call_count,1)
+        self.sender.assert_called_once()
+
+    def test_calendar_creation_contains_phone_details_and_no_video(self):
+        job=self.book()
+        details=json.loads(booking.get_job(job['id'])['payload'])
+        provider=booking.Providers()
+        provider.google_token='test'
+        with patch.object(booking.requests,'get',return_value=Mock(status_code=404)),patch.object(provider,'free'),patch.object(booking,'request_json',return_value={'htmlLink':'url'}) as request:
+            provider.calendar(details,job['id'],None)
+        body=request.call_args.kwargs['json']
+        self.assertIn('4695550100',body['location'])
+        self.assertIn('Michael will call John',body['description'])
+        self.assertNotIn('Zoom',str(body))
+        self.assertIsNone(body['conferenceData'])
+
+    def test_reschedule_checks_remote_calendar_and_is_idempotent_after_lost_response(self):
+        job=self.book()
+        details=json.loads(booking.get_job(job['id'])['payload'])
+        provider=booking.Providers()
+        provider.google_token='test'
+        wanted=dict(details,start='2030-12-05T16:00:00+00:00',end='2030-12-05T16:30:00+00:00')
+        original={key:{'dateTime':details[key]} for key in ('start','end')}
+        with patch.object(booking,'request_json',side_effect=[original,{'items':[{'id':'different'}]}]) as request:
+            with self.assertRaisesRegex(ValueError,'busy'):
+                provider.move_phone_event(wanted,'event1')
+            self.assertEqual([c.args[0] for c in request.call_args_list],['GET','GET'])
+        with patch.object(booking,'request_json',side_effect=[original,{'items':[{'id':'event1'}]},{}]) as request:
+            provider.move_phone_event(wanted,'event1')
+            self.assertEqual(request.call_args.args[0],'PATCH')
+            self.assertEqual(request.call_args.kwargs['params'],{'sendUpdates':'all'})
+            updated=request.call_args.kwargs['json']
+        with patch.object(booking,'request_json',return_value=updated) as request:
+            provider.move_phone_event(wanted,'event1')
+            request.assert_called_once()
+
+    def test_phone_requires_valid_callback_and_works_without_zoom_credentials(self):
+        self.request['phone']='please call'
+        with self.assertRaisesRegex(ValueError,'callback'):
+            self.book()
+        self.provider.calendar.assert_not_called()
+        with patch.dict(os.environ,{'BMT_BOOKING_HOSTS':json.dumps([self.host]),'GOOGLE_CALENDAR_CLIENT_ID':'test',
+            'GOOGLE_CALENDAR_CLIENT_SECRET':'test','GOOGLE_CALENDAR_REFRESH_TOKEN':'test'},clear=True),patch('tools.email_sender.is_configured',return_value=True):
+            status=booking.connection_status()
+            self.assertTrue(status['ready'])
+            self.assertFalse(status['zoom_ready'])
+
+
 if __name__=='__main__':unittest.main()

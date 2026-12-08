@@ -7,11 +7,12 @@ Website and Time zone columns are imported. A preview shows new, reused, duplica
 and excluded rows before committing. Imports do not send messages. Existing lead
 details/history are preserved. Imported cold contacts stay outside Active prospects.
 
-Call outcomes save history and advance one lead. Follow up requires a date. Book
-meeting opens a separate page and only marks Call booked after Zoom and Google
-Calendar succeed. Booking checks Google free/busy and CRM reservations. Calendar
-sends its invitation and the existing email service sends a BMT confirmation.
-Booking does not scrape or auto-call numbers. The role selector is not authentication.
+Book phone call opens the 30-minute sales booking form. Offer the earliest convenient
+time in the next few days and confirm the customer's time zone, callback number and
+email. The optional project and target area fields personalize the ad example.
+Booking checks Google Calendar and CRM reservations, creates a phone invitation,
+and emails the prospect their appointment, campaign idea, Dirt Works ad and BMT website.
+The caller opens Booked to dial the saved callback number.
 
 The top-right counter is shared across lists and users. It counts saved call
 attempts, including no answer and booking attempts, rather than unique companies.
@@ -41,7 +42,7 @@ Keep the existing service, disk and credentials. No new paid services are needed
 this code. Existing account/provider plan restrictions still apply. Configure these
 environment variables through Render; never commit real secrets:
 
-- ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET: an activated internal
+- ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET: for workflows that use video, an activated internal
   Server-to-Server OAuth app with permission to create meetings for configured hosts.
   Each zoom_user must belong to that authorized Zoom account.
 - GOOGLE_CALENDAR_CLIENT_ID, GOOGLE_CALENDAR_CLIENT_SECRET,
@@ -62,22 +63,26 @@ environment variables through Render; never commit real secrets:
 Use a business-owned calendar for the organizer identity in invitations. A closer
 may be the Zoom host and attendee while BMT's business calendar organizes the event;
 ensure that calendar includes their availability or uses their delegated calendar.
-The closer must be able to host the selected Zoom user without Michael joining.
+For video appointments, the closer must be able to host the selected Zoom user without Michael joining.
 Connections shows credential presence only; validate with an explicitly authorized
 test booking before sending to real prospects. Google invitations and the branded
-SMTP confirmation are separate emails. Reminders use the existing worker.
+SMTP confirmation are separate emails. The existing worker targets 75 minutes before
+a phone appointment, with catch-up through 60 minutes before the call. It spaces a
+short-notice confirmation and reminder by at least ten minutes. A call booked too
+late for that window receives the confirmation.
 
 ## Recovery and limits
 
 Each booking persists its successful steps. Resume retries unfinished steps and reuses
-the Zoom meeting and deterministic Google event ID. A lost Zoom-create response or
+the deterministic Google event ID. For older video bookings, a lost Zoom-create response or
 interrupted in-flight process needs provider review, preventing accidental duplicates.
 Check Zoom, Calendar and Sent mail before retrying an ambiguous send. In-flight jobs
 are not automatically retried on startup. Inspect crm_booking_jobs on the persistent
 disk and reconcile provider artifacts before clearing busy/review state manually.
 
-Managed bookings cannot be rescheduled/cancelled from the legacy lead editor. This
-version does not sync provider edits back to CRM; reconcile those manually. Complete
+Use the Booked editor to change a phone call's time or callback number. Saving updates
+the existing Google event. Use the updated confirmation action to send the prospect
+the new details. Edits made directly in Google Calendar require reconciliation. Complete
 bookings reserve their CRM slot. No OAuth credentials are collected by the public UI.
 The existing password-free access policy remains unchanged.
 

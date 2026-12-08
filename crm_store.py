@@ -50,6 +50,9 @@ def connect():
     ''')
     columns = {r['name'] for r in con.execute('PRAGMA table_info(crm_leads)')}
     for name, definition in {
+        'booking_mode': "TEXT NOT NULL DEFAULT 'zoom'", 'booking_phone': "TEXT NOT NULL DEFAULT ''",
+        'booking_host_name': "TEXT NOT NULL DEFAULT 'Michael'", 'booking_project': "TEXT NOT NULL DEFAULT ''",
+        'booking_area': "TEXT NOT NULL DEFAULT ''",
         'zoom_url': "TEXT NOT NULL DEFAULT ''", 'booking_version': 'INTEGER NOT NULL DEFAULT 0',
         'call_start_utc': 'TEXT', 'confirmation_sent_at': 'TEXT', 'confirmed_at': 'TEXT',
         'reminder_sent_at': 'TEXT', 'booked_at': 'TEXT',
@@ -201,7 +204,7 @@ def appointment_start(lead):
 
 
 def update_lead(lead_id, revision, *, company, contact, phone, email, need, status,
-                follow_up=None, call_date=None, call_time=None, call_zone=None, note='', author='Closer', zoom_url=None,
+                follow_up=None, call_date=None, call_time=None, call_zone=None, note='', author='Closer', zoom_url=None, booking_phone=None,
                 instagram=None, location=None, stage=None, contact_method=None, contact_account=None, last_contacted_at=None,
                 prospect_tier=None, _con=None, _connected_reschedule=None, _meeting_followup=False, _followup_complete=False):
     if not company.strip():
@@ -213,7 +216,7 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
             con.execute('BEGIN IMMEDIATE')
             return update_lead(lead_id, revision, company=company, contact=contact, phone=phone,
                 email=email, need=need, status=status, follow_up=follow_up, call_date=call_date,
-                call_time=call_time, call_zone=call_zone, note=note, author=author, zoom_url=zoom_url,
+                call_time=call_time, call_zone=call_zone, note=note, author=author, zoom_url=zoom_url, booking_phone=booking_phone,
                 instagram=instagram, location=location, stage=stage, contact_method=contact_method,
                 contact_account=contact_account, last_contacted_at=last_contacted_at,
                 prospect_tier=prospect_tier, _con=con, _connected_reschedule=_connected_reschedule,
@@ -248,7 +251,7 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     if booking:
         if booking['state'] != 'complete' or (booking['busy'] and _connected_reschedule != booking['id']):
             raise ValueError('Finish or review the booking in Calling before editing this lead.')
-        schedule_changed = any(previous[k] != v for k,v in [('call_date',call_date),('call_time',call_time),('call_zone',call_zone)])
+        schedule_changed = any(previous[k] != v for k,v in [('call_date',call_date),('call_time',call_time),('call_zone',call_zone)]) or (booking_phone is not None and booking_phone != previous['booking_phone'])
         returning = _meeting_followup and previous['status']=='Call booked' and status=='Follow-up'
         rebooking = (_connected_reschedule==booking['id'] and previous['status'] in ('Follow-up','Contacted')
                      and previous['meeting_followup_reason'] in ('reschedule_pending','no_show') and status=='Call booked')
@@ -257,7 +260,7 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
         if (status != previous['status'] and status not in ('Won','Lost') and not returning and not rebooking and not completing) or email.strip()!=previous['email'] or (zoom_url is not None and zoom_url.strip()!=previous['zoom_url']):
             raise ValueError('Use Edit email / resend confirmation to correct the recipient. Keep the connected meeting link and booking status unchanged.')
         if schedule_changed and _connected_reschedule != booking['id']:
-            raise ValueError('Save appointment in the CRM Calendar to update its date and time while keeping the same Zoom link.')
+            raise ValueError('Save the appointment in the CRM Calendar to update its date and time.')
     instagram = previous['instagram'] if instagram is None else instagram_url(instagram)
     stage = previous['stage'] if stage is None else stage
     if status in ('Call booked', 'Won'):
@@ -269,16 +272,27 @@ def update_lead(lead_id, revision, *, company, contact, phone, email, need, stat
     zoom_url = previous['zoom_url'] if zoom_url is None else zoom_url.strip()
     from crm_appointments import start_time, valid_zoom
     valid_zoom(zoom_url)
+    booking_mode = previous['booking_mode']
+    callback = previous['booking_phone']
+    if status == 'Call booked' and previous['status'] != 'Call booked' and not booking and not zoom_url:
+        booking_mode = 'phone'
+    if status == 'Call booked' and booking_mode == 'phone':
+        from crm_booking import callback_number
+        callback = callback_number(booking_phone if booking_phone is not None else callback or phone, allow_local=not bool(booking))
+    con.execute('UPDATE crm_leads SET booking_mode=?,booking_phone=? WHERE id=?',(booking_mode,callback,lead_id))
     start = start_time(call_date, call_time, call_zone) if status == 'Call booked' and call_time else previous['call_start_utc']
     if start and status == 'Call booked':
         instant = datetime.fromisoformat(start)
+        from datetime import timedelta
+        from crm_booking import check_reserved_slots
+        check_reserved_slots(con, {'start':start,'end':(instant+timedelta(minutes=30)).isoformat(timespec='seconds')}, lead_id)
         if previous['status']!='Call booked' and previous['meeting_followup_reason'] and instant<=datetime.now(timezone.utc):
             raise ValueError('Choose a future date and time to rebook this prospect.')
         for other in con.execute("SELECT call_start_utc FROM crm_leads WHERE id != ? AND status='Call booked' AND call_start_utc IS NOT NULL",(lead_id,)):
             if abs((datetime.fromisoformat(other['call_start_utc'])-instant).total_seconds()) < 1800:
                 raise ValueError('Another appointment already occupies that 30-minute slot. Choose a different time.')
     booking_changed = status == 'Call booked' and (any(previous[k] != v for k, v in [
-        ('call_date',call_date),('call_time',call_time),('call_zone',call_zone),('zoom_url',zoom_url),('email',email.strip())
+        ('call_date',call_date),('call_time',call_time),('call_zone',call_zone),('zoom_url',zoom_url),('email',email.strip()),('booking_phone',callback)
     ]) or previous['status'] != 'Call booked')
     result = con.execute('''UPDATE crm_leads SET company=?,contact=?,phone=?,email=?,need=?,status=?,
         follow_up=?,call_date=?,call_time=?,call_zone=?,updated_at=?,revision=revision+1
@@ -358,7 +372,7 @@ def meeting_followup(lead_id, revision, reason, prospect_tier, follow_up=None):
         if con.execute("SELECT 1 FROM crm_appointment_messages WHERE lead_id=? AND state='sending'",(lead_id,)).fetchone():
             raise ValueError('A meeting email is still sending. Wait for it to finish before moving this lead.')
         label='Reschedule requested; awaiting a new time' if reason=='reschedule_pending' else 'No-show; follow-up needed'
-        note=f'Moved from Booked to Active prospects — Tier {prospect_tier}. {label}. Previous meeting: {lead["call_date"]} {lead["call_time"]} {lead["call_zone"]}. Existing meeting details and Zoom link retained.'
+        note=f'Moved from Booked to Active prospects — Tier {prospect_tier}. {label}. Previous meeting: {lead["call_date"]} {lead["call_time"]} {lead["call_zone"]}. Previous appointment details retained.'
         if follow_up:note+=' Follow up on '+follow_up+'.'
         update_lead(lead_id,revision,company=lead['company'],contact=lead['contact'],phone=lead['phone'],
             email=lead['email'],need=lead['need'],status='Follow-up',stage='Prospect',

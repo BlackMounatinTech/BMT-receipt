@@ -251,10 +251,10 @@ def send(lid,kind,p,sender=None):
  return read(lid)
 
 def book(lid,p,provider=None):
- from crm_booking import Providers,ProviderError,connection_status,hosts
+ from crm_booking import Providers,ProviderError,connection_status,hosts,check_reserved_slots
  from crm_appointments import start_time,ZONES
  if not isinstance(p,dict):raise ValueError('Save the onboarding details first.')
- if provider is None and not connection_status()['ready']:raise ValueError('Connect Zoom, Google Calendar and Michael’s email first.')
+ if provider is None and not connection_status()['zoom_ready']:raise ValueError('Connect Zoom, Google Calendar and Michael’s email first.')
  current=read(lid)
  if current['is_test']:raise ValueError('Test mode does not create actual Zoom or calendar meetings.')
  if type(p.get('revision')) is not int or p['revision']!=current['revision']:raise store.Conflict('The onboarding details changed. Save and review them before booking.')
@@ -282,6 +282,7 @@ def book(lid,p,provider=None):
    if json.loads(job['payload'])!=details:raise ValueError('A booking attempt exists for the saved time. Restore those details to resume it.')
    con.execute('UPDATE crm_sales_onboarding_jobs SET busy=1 WHERE lead_id=?',(lid,));job=dict(job)
   else:
+   check_reserved_slots(con,details)
    reserved=[json.loads(x['payload']) for x in con.execute("SELECT payload FROM crm_sales_onboarding_jobs WHERE state!='abandoned'")]
    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crm_booking_jobs'").fetchone():
     reserved += [json.loads(x['payload']) for x in con.execute("SELECT payload FROM crm_booking_jobs WHERE state!='abandoned'")]

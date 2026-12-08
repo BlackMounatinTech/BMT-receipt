@@ -44,7 +44,7 @@ function dom(){
  return {Element,Option,FormData,document,get,walk,makeForm};
 }
 function crmHarness({hash='#prospects',leads=[]}={}){
- const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','call_date','call_time','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
+ const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','call_date','call_time','booking_phone','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
  Object.assign(definitions,{status:['New','Contacted','Call booked','Follow-up','Won','Lost'],stage:['Cold','Outreach','Prospect'],prospect_tier:['1','2'],call_zone:['Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'],contact_method:['','Instagram DM','Facebook DM','Email','Website form']});
  const {form,fields}=d.makeForm('#lead-form',definitions),viewButtons=['open','new','due','closed'].map(view=>{const button=new d.Element('button');button.dataset.view=view;return button;});let currentHash=hash;const location={get hash(){return currentHash;},set hash(v){currentHash=v.startsWith('#')?v:'#'+v;}};
  const response=(data,ok=true)=>({ok,status:ok?200:400,text:async()=>JSON.stringify(data),json:async()=>data});
@@ -70,7 +70,7 @@ async function callingHarness(){
  h.ctx.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  h.ctx.setTimeout=fn=>{timers.set(++timerId,fn);return timerId;};h.ctx.clearTimeout=id=>timers.delete(id);
  h.ctx.BMTBusinessHours={describe:()=>({text:'Hours fixture',week:[],sourceUrl:''})};
- h.makeForm('#booking-form',Object.fromEntries(['date','time','zone','contact','email','note','host_id'].map(k=>[k,null])));
+ h.makeForm('#booking-form',Object.fromEntries(['date','time','zone','contact','email','phone','booking_project','booking_area','note','host_id'].map(k=>[k,null])));
  const outcomes=['Called','No answer','Not interested','Follow up'].map(outcome=>{const b=new h.Element('button');b.dataset.outcome=outcome;return b;});
  h.state.callLeads=[{...lead,call_notes:'',note_version:0,website:'https://example.test/'}];
  h.state.fetch=(p,o)=>{
@@ -140,6 +140,24 @@ test('Outreach polling and an older response do not render the hidden workspace 
 test('Booked provides a direct Edit meeting action for the current appointment',async()=>{
  const h=await callingHarness(),opened=[];const booked={...lead,revision:4,status:'Call booked',call_date:'2026-12-05',call_time:'11:00',call_zone:'Eastern',call_start_utc:'2026-12-05T16:00:00Z',zoom_url:'https://zoom.us/j/123'};
  h.state.leads=[booked];h.ctx.openLead=row=>opened.push(structuredClone(row));await h.get('#refresh-booked').onclick();const edit=h.walk(h.get('#booked-list')).find(n=>n.textContent==='Edit meeting');assert(edit);edit.onclick();assert.equal(opened[0].id,booked.id);assert.equal(opened[0].revision,4);assert.equal(opened[0].call_time,'11:00');
+});
+test('new Active Prospect bookings use the connected phone form',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();let booking=null;
+ h.ctx.BMTBooking={open:async(row,note,from)=>{booking={id:row.id,from};}};
+ await h.ctx.openLead(lead);
+ assert.equal(h.fields.status.options.find(option=>option.value==='Call booked').disabled,true);
+ await h.get('#book-appointment').onclick();
+ assert.deepEqual(booking,{id:lead.id,from:'prospects'});assert.equal(h.get('#editor').open,false);
+ assert(!h.state.requests.some(([,o])=>o.method==='PATCH'));
+});
+test('Booked dials the scheduled callback with its extension while legacy meetings retain Zoom',async()=>{
+ const h=await callingHarness();
+ const common={...lead,status:'Call booked',call_date:'2026-12-15',call_time:'10:00',call_zone:'Central',call_start_utc:'2026-12-15T16:00:00Z'};
+ const phone={...common,booking_mode:'phone',booking_phone:'+1 (512) 555-0102 ext. 91'};
+ h.state.leads=[phone,{...common,id:2,zoom_url:'https://zoom.us/j/123'}];await h.get('#refresh-booked').onclick();
+ const links=h.walk(h.get('#booked-list')).filter(n=>n.tag==='a').map(n=>n.href);
+ assert(links.includes('tel:+15125550102;ext=91'));assert(links.includes('https://zoom.us/j/123'));
+ await h.ctx.openLead(phone);assert.equal(h.fields.booking_phone.value,phone.booking_phone);assert.equal(h.fields.booking_phone.disabled,false);assert.equal(h.fields.zoom_url.disabled,true);
 });
 test('Active prospects keep both tiers, filter independently, and leave scheduled meetings in Booked',async()=>{
  const h=crmHarness({leads:[{...lead,id:1,company:'Nurture company',prospect_tier:2},{...lead,id:2,company:'Ready company',prospect_tier:1,meeting_followup_reason:'reschedule_pending'},{...lead,id:3,company:'Scheduled company',status:'Call booked'},{...lead,id:4,company:'Won company',status:'Won'}]});await tick();

@@ -3,7 +3,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import crm_store as store
 import crm_appointments as appointments
@@ -107,5 +108,48 @@ class AppointmentTests(unittest.TestCase):
         with store.connect() as con:con.execute("UPDATE crm_leads SET status='Lost' WHERE id=?",(self.n,))
         appointments.run_reminders(sender=self.sender,now=datetime(2030,1,2,13,30,tzinfo=timezone.utc))
         self.assertEqual(self.sent,[])
+
+    def phone_booking(self, minutes_notice):
+        start = datetime.fromisoformat(self.row()['call_start_utc'])
+        with store.connect() as con:
+            con.execute("""UPDATE crm_leads SET booking_mode='phone',booking_phone='(214) 555-0135',
+                zoom_url='',confirmation_sent_at=? WHERE id=?""",
+                ((start - timedelta(minutes=minutes_notice)).isoformat(), self.n))
+        return start
+
+    def test_phone_reminder_uses_the_call_window_and_sends_once(self):
+        start = self.phone_booking(24 * 60)
+        for minutes in (91, 89, 76):
+            appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=minutes))
+        self.assertEqual(self.sent, [])
+        for minutes in (75, 74, 60, 30):
+            appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=minutes))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn('9:30 AM', self.sent[0][2])
+        self.assertNotIn('Zoom', self.sent[0][2])
+
+    def test_phone_short_notice_and_worker_recovery(self):
+        start = self.phone_booking(45)
+        appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=44))
+        self.assertEqual(self.sent, [])
+        self.phone_booking(2 * 24 * 60)
+        appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=58))
+        self.assertEqual(self.sent, [])
+        self.phone_booking(78)
+        appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=75))
+        self.assertEqual(self.sent, [])
+        appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=65))
+        self.assertEqual(len(self.sent), 1)
+
+    def test_phone_confirmation_dispatches_the_rich_email(self):
+        self.phone_booking(24 * 60)
+        with patch('tools.email_sender.send_email', return_value={'ok':True}) as mail:
+            appointments.send(self.n,self.row()['booking_version'])
+        args, options = mail.call_args
+        self.assertEqual(args[0], 'alex@example.com')
+        self.assertIn('9:30 AM', args[2])
+        self.assertNotIn('Zoom', args[2])
+        self.assertIn('blackmountaintech.ca', options['body_html'])
+        self.assertTrue(options['inline_images'])
 
 if __name__=='__main__':unittest.main()
