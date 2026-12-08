@@ -610,6 +610,22 @@ def update(n):
                           **{k:p.get(k) for k in ['instagram','location','stage','contact_method','contact_account','last_contacted_at','prospect_tier']})
         if 'booking_phone' in p:
             fields['booking_phone'] = p['booking_phone']
+        if fields['status']=='Call booked' and (fields['call_date'] or fields['call_time'] or fields['call_zone']):
+            from crm_company_timezone import resolve, label_for
+            previous = store.get_lead(n)
+            if previous is None:
+                return jsonify(error='Lead not found.'),404
+            existing_meeting = previous['status']=='Call booked' or previous['meeting_followup_reason'] in ('no_show','reschedule_pending')
+            if existing_meeting and previous['call_zone']:
+                zone = previous['call_zone']
+            else:
+                company = {**previous, 'location':fields['location'] or previous['location']}
+                zone = label_for(resolve(company))
+            if not zone:
+                raise ValueError('Use Gather Information to verify the business location before booking.')
+            if fields['call_zone'] and fields['call_zone'] != zone:
+                raise store.Conflict('The appointment time zone has changed. Reopen the meeting and check the local time.')
+            fields['call_zone'] = zone
         from crm_booking import reschedule_connected
         rescheduled = reschedule_connected(n,p['revision'],fields)
         if not rescheduled:
@@ -791,19 +807,6 @@ def save_call_notes(lead_id):
         return jsonify(error=str(e)),409
     except (ValueError,TypeError) as e:
         return jsonify(error=str(e)),400
-
-
-@app.post('/api/calling/leads/<int:lead_id>/timezone')
-def save_lead_timezone(lead_id):
-    from crm_appointments import ZONES
-    data=request.get_json(silent=True) or {}
-    zone=data.get('zone') if isinstance(data,dict) else None
-    if zone not in [*ZONES.values(),'Etc/GMT+7']:
-        return jsonify(error='Choose a valid company time zone.'),400
-    with store.connect() as con:
-        result=con.execute('UPDATE crm_leads SET lead_timezone=? WHERE id=?',(zone,lead_id))
-        if result.rowcount!=1:return jsonify(error='Lead not found.'),404
-    return jsonify(zone=zone)
 
 
 @app.post('/api/calling/leads/<int:lead_id>/research')

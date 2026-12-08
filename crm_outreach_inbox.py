@@ -1,6 +1,7 @@
 """Conversation view over confirmed outreach; viewing never marks a reply answered."""
 from datetime import datetime, timezone
 import crm_store as store
+from crm_company_timezone import resolve
 
 
 def schema(con):
@@ -60,6 +61,7 @@ def snapshot(operator=False,compact=False,lead_id=None,now=None):
             if lead_id is not None and lead['id']!=lead_id:continue
             linked=by_lead.get(lead['id'],[])
             if lead['stage']!='Outreach' and not linked and lead['id'] not in handoffs:continue
+            lead['company_timezone']=resolve(lead)
             timeline=[];last_check='';newest_inbound=0;needs_reply=False;uncertain=False;stopped=False
             for p in linked:
                 last_check=max(last_check,p['last_thread_check'] or '')
@@ -112,7 +114,6 @@ def push_to_call_list(lead_id,payload):
     """Explicit human handoff; retain the same lead and never create a call event."""
     import re,json
     import crm_calling as calling
-    from crm_appointments import ZONES
     from crm_research import validate_hours,researched_hours
     if not isinstance(payload,dict) or not (payload.get('agreed') is True or payload.get('manually_selected') is True):raise ValueError('Confirm they agreed to a phone call or explicitly select a manual handoff.')
     manual=payload.get('agreed') is not True
@@ -140,8 +141,8 @@ def push_to_call_list(lead_id,payload):
         if handoff and handoff['list_id']==list_id and payload.get('new_call_cycle') is not True:raise ValueError('This calling cycle is finished. Explicitly reopen it to add another call, keeping the history.')
         if handoff and handoff['list_id']!='warm-leads' and handoff['list_id']!=list_id:raise ValueError('This company is already in DM leads.')
         if lead['revision']!=payload['revision']:raise store.Conflict('This company changed. Refresh before pushing it to calling.')
-        zone=payload.get('zone') or lead['lead_timezone']
-        if zone not in set(ZONES.values()):raise ValueError('Verify and save the company time zone before moving it to '+list_name+'.')
+        if not resolve(dict(lead)):
+            raise ValueError('The business location is needed to determine the company time zone before moving it to '+list_name+'.')
         try:
             hours=validate_hours(json.loads(lead['business_hours'] or '{}'))
             if not researched_hours(hours):raise ValueError()
@@ -166,7 +167,7 @@ def push_to_call_list(lead_id,payload):
             (lead_id,stamp,context,row['contact_method'] or '',row['contact_account'] or '',row['last_dm_contacted_at'],list_id))
         # Permission to call is not interest in working with us. Keep existing
         # prospects active, but make other outreach contacts eligible for Calling.
-        con.execute("UPDATE crm_leads SET phone=?,lead_timezone=?,stage=CASE WHEN stage='Outreach' THEN 'Cold' ELSE stage END,updated_at=?,revision=revision+1 WHERE id=?",(formatted,zone,stamp,lead_id))
+        con.execute("UPDATE crm_leads SET phone=?,stage=CASE WHEN stage='Outreach' THEN 'Cold' ELSE stage END,updated_at=?,revision=revision+1 WHERE id=?",(formatted,stamp,lead_id))
         con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',(lead_id,'Michael',note,stamp))
     return dict(ok=True,list_id=list_id,lead_id=lead_id)
 

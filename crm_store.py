@@ -61,6 +61,7 @@ def connect():
         'location': "TEXT NOT NULL DEFAULT ''", 'contact_method': "TEXT NOT NULL DEFAULT ''",
         'contact_account': "TEXT NOT NULL DEFAULT ''", 'last_contacted_at': 'TEXT',
         'lead_timezone': "TEXT NOT NULL DEFAULT ''",
+        'timezone_research_location': "TEXT NOT NULL DEFAULT ''",
         'business_hours': "TEXT NOT NULL DEFAULT '{}'",
         'website': "TEXT NOT NULL DEFAULT ''",
         'is_test': 'INTEGER NOT NULL DEFAULT 0',
@@ -92,7 +93,9 @@ def connect():
 
 
 def _lead_details(row):
+    from crm_company_timezone import resolve
     lead=dict(row)
+    lead['company_timezone']=resolve(lead)
     note={key:lead.pop('latest_note_'+key) for key in ('id','text','author','created_at')}
     lead['latest_note']=note if note['id'] is not None else None
     if lead['status']=='Won' and not lead['call_start_utc']:

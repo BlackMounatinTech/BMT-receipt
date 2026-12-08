@@ -21,7 +21,7 @@ class Provider:
 class CustomerDeliveryTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'BMT_DATA_DIR':self.tmp.name});self.env.start()
-        self.lid=store.add_lead('Delivery fixture',contact='Pat',phone='6025550100',email='pat@example.com')
+        self.lid=store.add_lead('Delivery fixture',contact='Pat',phone='6025550100',email='pat@example.com',location='Phoenix, AZ')
         with store.connect() as con:con.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00',call_date='2030-01-01',call_time='08:00',call_zone='Arizona' WHERE id=?",(self.lid,))
     def tearDown(self):self.env.stop();self.tmp.cleanup()
     def pay(self):

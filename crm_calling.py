@@ -96,6 +96,7 @@ def phone_key(value):
 
 
 def rows_from_file(file):
+    from crm_company_timezone import canonical_zone, label_for
     if file.filename.lower().endswith('.xlsx'):
         from openpyxl import load_workbook
         # XLSX is a ZIP container. Bound expanded size before loading it.
@@ -143,8 +144,11 @@ def rows_from_file(file):
             raise ValueError(f'Row {number}: add a company and valid phone number.')
         if any(len(v) > 10000 for v in item.values()):
             raise ValueError(f'Row {number}: one of the fields is too long.')
-        if item['call_zone'] and item['call_zone'] not in ('Eastern','Central','Mountain','Pacific (US)','Arizona','Vancouver'):
-            raise ValueError(f'Row {number}: use Eastern, Central, Mountain, Pacific (US), Arizona or Vancouver for the time zone.')
+        if item['call_zone']:
+            zone = canonical_zone(item['call_zone'])
+            if not zone:
+                raise ValueError(f'Row {number}: use a supported North American time zone for this company.')
+            item['call_zone'] = label_for(zone)
         clean.append(item)
     if not 1 <= len(clean) <= 5000:
         raise ValueError('Import between 1 and 5,000 leads.')
@@ -152,6 +156,7 @@ def rows_from_file(file):
 
 
 def import_list(name, rows, commit=False, priority_schedule=''):
+    from crm_company_timezone import canonical_zone
     if priority_schedule not in ('','saturday','early-morning'):
         raise ValueError('Choose a supported priority schedule.')
     name = (name or 'Imported leads').strip()[:200]
@@ -195,10 +200,10 @@ def import_list(name, rows, commit=False, priority_schedule=''):
             else:
                 notes = item['need'] + ('\nWebsite: '+item['website'] if item['website'] else '')
                 lead_id = con.execute('''INSERT INTO crm_leads
-                  (company,phone,email,contact,location,need,stage,call_zone,created_at,updated_at)
-                  VALUES(?,?,?,?,?,?,'Cold',?,?,?)''',
+                  (company,phone,email,contact,location,need,stage,call_zone,lead_timezone,created_at,updated_at)
+                  VALUES(?,?,?,?,?,?,'Cold',?,?,?,?)''',
                   (item['company'],item['phone'],item['email'],item['contact'],item['location'],notes.strip(),
-                   item['call_zone'] or None,store.now(),store.now())).lastrowid
+                   item['call_zone'] or None,canonical_zone(item['call_zone']),store.now(),store.now())).lastrowid
                 record = dict(id=lead_id,status='New')
                 phones[key] = record
                 names[name_key] = record

@@ -38,6 +38,9 @@ def status(lid,*,booking=None):
    checked_at=done['finished_at'] if done else None,worker_online=online)
   if booking is not None:
    from crm_phone_email import customer_material
+   from crm_company_timezone import resolve, label_for
+   result['company_timezone']=resolve(lead)
+   result['company_timezone_label']=label_for(result['company_timezone'])
    service,area,photo=customer_material(con,{**lead,**booking,'booking_photo_id':None})
    preview=None
    if photo:
@@ -170,6 +173,9 @@ def worker(p):
    return dict(ok=True,photo_id=insert_photo(con,row['lead_id'],prepared,replace=True))
   if op!='finish':raise ValueError('Choose a valid research action.')
   report=validate(p.get('report'),row['started_at'])
+  if report['company']['location'] and any(s['url'] for s in report['company']['sources']):
+   con.execute('UPDATE crm_leads SET timezone_research_location=? WHERE id=?',
+               (report['company']['location'],row['lead_id']))
   partial=any(report[k]['status'] in ('unavailable','unverified') for k in ('facebook','ads','google'))
   from crm_sales_call import schema as facts_schema
   facts_schema(con)

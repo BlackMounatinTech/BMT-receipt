@@ -34,7 +34,7 @@
   catch(e){$('#sales-onboarding-time-preview').textContent=e.message;}
  }
  function initializeTime(){
-  const z=input('zone').value;$('#sales-company-zone').textContent=z?z+' · carried over from this prospect':'Not saved — set the company time zone on its lead record.';
+  const z=input('zone').value;$('#sales-company-zone').textContent=z?z+' · carried over from this prospect':'Company time zone unverified.';
   if(!BMTSalesTime.zones[z]){daySlider.disabled=timeSlider.disabled=$('#sales-time-earlier').disabled=$('#sales-time-later').disabled=true;return;}
   baseDate=BMTSalesTime.today(z);const saved=input('date').value||BMTSalesTime.add(baseDate,1);
   const days=Math.round((new Date(saved+'T12:00:00Z')-new Date(baseDate+'T12:00:00Z'))/86400000);daySlider.min=String(Math.min(0,days));daySlider.max=String(Math.max(14,days));daySlider.value=String(days);

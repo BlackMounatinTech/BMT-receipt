@@ -215,8 +215,8 @@ function callFields() {
   field('booking_phone').disabled=callback.hidden;field('booking_phone').required=!callback.hidden;
   $('#call-fields').hidden = !booked;
   field('call_date').required = booked; field('call_time').required = booked;
-  field('call_zone').required = booked;
-  if(booked&&!field('call_zone').value&&globalThis.BMTLeadTime){const zone=BMTLeadTime.zoneFor(editing);field('call_zone').value=Object.keys(BMTLeadTime.labels).find(name=>BMTLeadTime.labels[name]===zone)||'';}
+  if(booked && !field('call_zone').value)field('call_zone').value=BMTLeadTime.labelFor(editing);
+  $('#appointment-zone').textContent=field('call_zone').value?'Appointment time zone: '+field('call_zone').value:'Appointment time zone unverified.';
   $('#save').textContent = booked ? 'Save appointment' : 'Save lead';
   $('#book-appointment').hidden = !editing || booked || closed(editing);
   $('#show-email').hidden = !editing?.call_start_utc;

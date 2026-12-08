@@ -118,7 +118,7 @@
   function updateCompanyClock(){
     const zone=current()&&BMTLeadTime.zoneFor(current());
     const clock=zone&&BMTLeadTime.clock(zone);
-    $('#company-clock').textContent=clock?`Their time: ${clock.time} · ${clock.label} vs Vancouver`:'Choose the company’s time zone to show its local time.';
+    $('#company-clock').textContent=clock?`Their time: ${clock.time} · ${BMTLeadTime.labelFor(current())} · ${clock.label} vs Vancouver`:'Company time zone unverified.';
     const hours=BMTBusinessHours.describe(current()?.business_hours,zone);
     const status=$('#business-hours-status');status.textContent=hours.text;status.dataset.state=hours.state;
     $('#business-hours-today').textContent=hours.today||'';
@@ -128,15 +128,6 @@
     source.textContent=hours.source?`${hours.source}${hours.checkedAt?' · '+hours.checkedAt.slice(0,10):''}`:'';
     if(/^https?:\/\//.test(hours.sourceUrl))source.href=hours.sourceUrl;else source.removeAttribute('href');
   }
-  $('#company-zone').onchange=async()=>{
-    const lead=current(),zone=$('#company-zone').value;
-    if(!lead)return;
-    if(!zone||callBusy){$('#company-zone').value=BMTLeadTime.zoneFor(lead);return;}
-    $('#company-zone').disabled=true;
-    try{await api(`/api/calling/leads/${lead.id}/timezone`,{method:'POST',body:JSON.stringify({zone})});lead.lead_timezone=zone;updateCompanyClock();}
-    catch(e){$('#company-zone').value=BMTLeadTime.zoneFor(lead);error('call-error',e.message);}
-    finally{$('#company-zone').disabled=false;}
-  };
   $('#call-edit-hours').onclick=async()=>{
     if(!current()||callBusy||!await canLeave())return;
     await window.BMTResearch.open(current(),async()=>{await refreshLists();});
@@ -154,7 +145,7 @@
     localStorage.setItem('bmt-call-position:'+listId,String(lead.id));
     $('#call-company').textContent = lead.company;
     $('#call-location').textContent = lead.location || 'Location not recorded';
-    $('#company-zone').value=BMTLeadTime.zoneFor(lead);updateCompanyClock();
+    updateCompanyClock();
     $('#call-status').textContent = lead.outcome || lead.status;
     const last=lead.last_called_at||lead.called_at;
     $('#previous-call-banner').hidden=!last;
@@ -344,7 +335,7 @@
 
   const bookingForm=$('#booking-form'),bf=n=>bookingForm.elements.namedItem(n);
   let bookingBaseDate='';
-  const research = bookingResearch(bookingForm, updateBookingFormat);
+  const research = bookingResearch(bookingForm, updateBookingFormat, applyBookingZone);
   function updateBookingFormat(){
     const phone=bf('booking_mode').value==='phone';
     const method=phone?'phone':'Zoom';
@@ -356,7 +347,7 @@
     $('#booking-instructions').textContent='30 minutes. '+invite+' The confirmation includes both ad examples. A reminder goes out about 75 minutes before the call when booked far enough ahead.';
     $('#booking-connections').textContent=ready?'Confirmation from '+connections.sender:
       (!phone&&connections?.ready?'Connect Zoom to book a Zoom call.':'Connect Google Calendar and the sending email, and configure a host'+(phone?'.':' and Zoom.'));
-    $('#create-booking').disabled=!ready||callBusy||research.blocked();
+    $('#create-booking').disabled=!ready||!bf('zone').value||callBusy||research.blocked();
     $('#create-booking').textContent='Book '+method+' call & send '+(research.sendWithoutPhoto()?'without a project photo':'confirmation');
   }
   $('#booking-format').onchange=updateBookingFormat;
@@ -379,12 +370,16 @@
     $('#booking-time-back').disabled=minutes===0;$('#booking-time-forward').disabled=minutes===1425;
     previewTime();
   }
-  function initializeBookingSliders(){
-    const zone=BMTLeadTime.labels[bf('zone').value]||'Etc/GMT+7';
+  function initializeBookingSliders(zone, savedDate, savedTime){
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     bookingBaseDate=`${parts.year}-${parts.month}-${parts.day}`;
     const next=Math.ceil((Number(parts.hour)*60+Number(parts.minute)+30)/15)*15;
     daySlider.max='3';daySlider.value=next>1425?'1':'0';timeSlider.value=String(next>1425?600:next);
+    if(savedDate && savedTime){
+      const days=Math.max(0,Math.round((Date.parse(savedDate+'T12:00:00Z')-Date.parse(bookingBaseDate+'T12:00:00Z'))/86400000));
+      daySlider.max=String(Math.max(3,days));daySlider.value=String(days);
+      const [hour,minute]=savedTime.split(':').map(Number);timeSlider.value=String(hour*60+minute);
+    }
     $('#booking-exact-date').min=bookingBaseDate;$('#booking-exact-date').closest('details').open=false;renderBookingSliders();
   }
   daySlider.oninput=renderBookingSliders;timeSlider.oninput=renderBookingSliders;
@@ -397,19 +392,25 @@
     const days=Math.round((new Date(date+'T12:00:00Z')-new Date(bookingBaseDate+'T12:00:00Z'))/86400000);
     daySlider.max=String(Math.max(3,days));daySlider.value=String(days);renderBookingSliders();
   };
-  bf('zone').onchange=()=>{
-    $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time.':'';
-    initializeBookingSliders();
-  };
+  function applyBookingZone(lead) {
+    const zone=BMTLeadTime.zoneFor(lead), label=BMTLeadTime.labelFor(lead);
+    const previous=bf('zone').value;
+    bf('zone').value=zone ? label : '';
+    $('#booking-zone-summary').textContent=zone ? 'Meeting times are shown in '+label+' time.' :
+      'The company’s time zone is unverified. Use Gather Information to check its location before booking.';
+    $('#booking-sliders').hidden=!zone;
+    if(zone && (previous!==label || !bookingBaseDate)){
+      initializeBookingSliders(zone,bf('date').value,bf('time').value);
+    }
+    previewTime();
+  }
   async function openBooking(lead,note='',returnTo='calling'){
     if(callBusy)return;
     bookingReturn=returnTo;bookingLead=lead;currentJob=null;bookingForm.reset();
     bf('contact').value=lead.contact||'';bf('email').value=lead.email||'';bf('phone').value=lead.booking_phone||lead.phone||'';bf('note').value=note;
     bf('booking_project').value=lead.booking_project||'';bf('booking_area').value=lead.booking_area||'';
     $('#booking-heading').textContent='Book meeting';
-    bf('zone').value=Object.keys(BMTLeadTime.labels).find(k=>BMTLeadTime.labels[k]===BMTLeadTime.zoneFor(bookingLead))||'';
-    $('#booking-zone-summary').textContent=bf('zone').value?'Times shown in '+bf('zone').value+' time · confirm this with the customer.':'';
-    initializeBookingSliders();
+    bookingBaseDate='';applyBookingZone(lead);
     $('#booking-company').textContent=bookingLead.company;$('#booking-result').hidden=true;bookingForm.hidden=false;error('booking-error','');
     try {
       const c=await connectionInfo();bf('host_id').replaceChildren(new Option('Choose a host',''));

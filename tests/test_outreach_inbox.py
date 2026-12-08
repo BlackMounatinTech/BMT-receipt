@@ -140,7 +140,7 @@ class InboxTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Refresh'):inbox.push_to_call_list(n,{**p,'revision':False})
         with self.assertRaises(store.Conflict):inbox.push_to_call_list(n,{**p,'revision':9})
         with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,p)
-        with self.assertRaisesRegex(ValueError,'business hours'):inbox.push_to_call_list(n,{**p,'zone':'America/Chicago'})
+        with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'America/Chicago'})
         hours={'weekly':{},'source':'Hours unknown: not published','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
         with store.connect() as con:con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),n))
         with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
@@ -168,7 +168,7 @@ class InboxTests(unittest.TestCase):
             self.assertIsNone(con.execute('SELECT 1 FROM crm_outreach_call_handoffs WHERE lead_id=?',(n,)).fetchone())
             self.assertIsNone(con.execute('SELECT 1 FROM crm_call_events WHERE lead_id=?',(n,)).fetchone())
 
-    def test_handoff_requires_researched_hours_and_saves_explicit_zone_atomically(self):
+    def test_handoff_requires_researched_hours_and_uses_the_company_location(self):
         n=store.add_lead('Plano company',phone='5555550100',stage='Outreach',location='Plano, TX',last_contacted_at='2026-11-24')
         p=dict(revision=0,phone='5555550100',summary='Call agreed',agreed=True,zone='America/Chicago')
         with self.assertRaisesRegex(ValueError,'business hours'):inbox.push_to_call_list(n,p)
@@ -176,9 +176,9 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(store.list_leads()[0]['stage'],'Outreach')
         hours={'weekly':{},'source':'Hours unverified: not published on official contact page','source_url':'https://example.com/contact','checked_at':'2026-11-29T19:00:00+00:00'}
         with store.connect() as con:con.execute('UPDATE crm_leads SET business_hours=? WHERE id=?',(json.dumps(hours),n))
-        with self.assertRaisesRegex(ValueError,'time zone'):inbox.push_to_call_list(n,{**p,'zone':'Invalid/Zone'})
-        self.assertTrue(inbox.push_to_call_list(n,p)['ok'])
-        lead=calling.items('dm-leads')[0];self.assertEqual(lead['lead_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly'],{})
+        self.assertTrue(inbox.push_to_call_list(n,{**p,'zone':'America/New_York'})['ok'])
+        lead=calling.items('dm-leads')[0];self.assertEqual(lead['company_timezone'],'America/Chicago');self.assertEqual(json.loads(lead['business_hours'])['weekly'],{})
+        self.assertNotEqual(lead['lead_timezone'],'America/New_York')
 
     def test_legacy_handoff_migrates_to_dm_queue_without_changing_contact_history(self):
         n=store.add_lead('Existing callback',phone='5555550100',stage='Prospect',last_contacted_at='2026-11-24')

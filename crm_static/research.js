@@ -23,8 +23,6 @@ if(typeof module!=='undefined')module.exports=BMTResearchHours;
  let lead=null,onSaved=null,busy=false,ticket=0;
  const $=id=>document.getElementById(id),fields=[];
  const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const zone=$('hours-zone');zone.append(new Option('Choose company time zone',''));
- for(const [name,value]of Object.entries(BMTLeadTime.labels))zone.append(new Option(name,value));
  for(const [index,day]of ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].entries()){
   const row=make('div');row.className='hours-editor-day';
   const label=make('label',day),status=make('select');status.id='hours-day-'+index;label.htmlFor=status.id;
@@ -39,7 +37,8 @@ if(typeof module!=='undefined')module.exports=BMTResearchHours;
    const data=await api('/api/leads');if(mine!==ticket)return;
    lead=data.leads.find(l=>l.id===company.id);if(!lead)throw Error('Company not found.');
    let h={};try{h=JSON.parse(lead.business_hours||'{}');}catch{}
-   zone.value=BMTLeadTime.zoneFor(lead)||'';$('hours-source').value=h.source||'';$('hours-source-url').value=h.source_url||'';
+   $('hours-zone').textContent='Company time zone: '+(BMTLeadTime.labelFor(lead)||'Unverified');
+   $('hours-source').value=h.source||'';$('hours-source-url').value=h.source_url||'';
    for(const {index,status,input}of fields){const p=h.weekly?.[String(index)];status.value=!Array.isArray(p)?'unknown':!p.length?'closed':p.length===1&&p[0][0]===0&&p[0][1]===1440?'full':'open';input.value=Array.isArray(p)?p.map(([a,b])=>BMTResearchHours.clock(a)+'–'+BMTResearchHours.clock(b)).join(', '):'';status.onchange();}
    $('hours-state').textContent=h.checked_at?'Last recorded check: '+h.checked_at+' · Save only after checking the source again.':'Save the published hours, or explicitly leave them unverified if unavailable.';
   }catch(e){$('hours-error').textContent=e.message;}
@@ -53,7 +52,7 @@ if(typeof module!=='undefined')module.exports=BMTResearchHours;
    const weekly={};for(const {index,status,input}of fields){if(status.value==='open')weekly[index]=BMTResearchHours.periods(input.value);else if(status.value==='closed')weekly[index]=[];else if(status.value==='full')weekly[index]=[[0,1440]];}
    let source=$('hours-source').value.trim();if(!Object.keys(weekly).length&&!/unverified|not published|unknown|unavailable/i.test(source))source='Hours unverified: '+source;
    busy=true;form.inert=true;$('hours-close').disabled=true;$('hours-state').textContent='Saving hours…';
-   const result=await api('/api/leads/'+lead.id+'/hours',{method:'POST',body:JSON.stringify({revision:lead.revision,zone:zone.value,checked_now:$('hours-checked').checked,business_hours:{weekly,source,source_url:$('hours-source-url').value.trim()}})});
+   const result=await api('/api/leads/'+lead.id+'/hours',{method:'POST',body:JSON.stringify({revision:lead.revision,checked_now:$('hours-checked').checked,business_hours:{weekly,source,source_url:$('hours-source-url').value.trim()}})});
    const callback=onSaved;dialog.close();lead=result.lead;
    if(callback)await callback(result.lead);document.dispatchEvent(new CustomEvent('crm-research-updated',{detail:{lead:result.lead}}));
   }catch(error){$('hours-error').textContent=error.message;}

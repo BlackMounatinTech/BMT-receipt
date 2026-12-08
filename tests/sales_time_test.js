@@ -1,4 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),context={Intl,Date};
+vm.runInNewContext(fs.readFileSync('crm_static/lead_time.js','utf8'),context);
 vm.runInNewContext(fs.readFileSync('crm_static/sales_time.js','utf8'),context);const t=context.BMTSalesTime;
 assert.equal(t.instant('2026-12-03','09:00','Pacific (US)').toISOString(),'2026-12-03T17:00:00.000Z');
 assert.equal(t.instant('2026-12-03','09:00','Arizona').toISOString(),'2026-12-03T16:00:00.000Z');

@@ -37,10 +37,8 @@ def eligible(con,lid):
  return lead
 
 def prospect_zone(lead):
- from crm_appointments import ZONES
- aliases={'America/Boise':'America/Denver','America/Menominee':'America/Chicago'}
- zone=aliases.get(lead.get('lead_timezone'),lead.get('lead_timezone'))
- return next((label for label,iana in {**ZONES,'Vancouver':'Etc/GMT+7'}.items() if iana==zone),None) or (lead.get('call_zone') if lead.get('call_zone') in [*ZONES,'Vancouver'] else '')
+ from crm_company_timezone import resolve, label_for
+ return label_for(resolve(lead))
 
 def documents(con,lid):
  import crm_customers

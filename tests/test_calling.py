@@ -134,7 +134,7 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(response.json['new'],1)
 
     def test_phone_booking_resume_does_not_create_zoom_or_duplicate_confirmation(self):
-        result=self.upload('Company,Phone\nSample,2125550100\n','true').json
+        result=self.upload('Company,Phone,Location\nSample,2125550100,"Albany, NY"\n','true').json
         lead=calling.items(result['list_id'])[0]
         host=dict(id='michael',name='Michael',email='michael@example.com',zoom_user='michael@example.com',calendar_id='michael@example.com')
         provider=FakeProviders();provider.fail_calendar=True
@@ -162,7 +162,7 @@ class CallingTests(unittest.TestCase):
         # Closing a completed call must release its CRM-only slot reservation.
         with store.connect() as con:
             con.execute("UPDATE crm_leads SET status='Lost' WHERE id=?",(lead['id'],))
-        next_id=store.add_lead('Another company','Pat','2125550101')
+        next_id=store.add_lead('Another company','Pat','2125550101',location='Albany, NY')
         data.update(revision=0,list_id=None)
         with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[host]),patch.object(booking,'Providers',return_value=provider),patch('tools.email_sender.send_email',return_value={'ok':True}):
             self.assertEqual(booking.create(next_id,data)['state'],'complete')
@@ -210,7 +210,7 @@ class CallingTests(unittest.TestCase):
             free.assert_called_once_with(details);insert.assert_not_called()
 
     def test_confirmation_review_reconciles_delivery_without_duplicate_send(self):
-        n=store.add_lead('Review fixture',contact='Pat',phone='2125550100',email='pat@example.com')
+        n=store.add_lead('Review fixture',contact='Pat',phone='2125550100',email='pat@example.com',location='Albany, NY')
         host=dict(id='michael',name='Michael',email='host@example.com',zoom_user='host@example.com',calendar_id='host@example.com')
         accepted=[]
         def ambiguous(*args,**kwargs):accepted.append(args);return {'ok':False}
@@ -353,17 +353,15 @@ class CallingTests(unittest.TestCase):
         calling.outcome(result['list_id'],lead['id'],lead['revision'],'Called','Previously saved note')
         self.assertEqual(calling.items(result['list_id'])[0]['call_notes'],'Previously saved note')
 
-    def test_company_timezone_persists_without_changing_appointment_or_call_count(self):
-        result=self.upload('Company,Phone\nFirst,2125550100\n','true').json
+    def test_manual_company_timezone_route_is_removed(self):
+        result=self.upload('Company,Phone,Location\nFirst,2125550100,"Albany, NY"\n','true').json
         lead=calling.items(result['list_id'])[0]
         path=f"/api/calling/leads/{lead['id']}/timezone"
-        self.assertEqual(self.client.post(path,json={'zone':'America/New_York'},headers=self.headers).status_code,200)
+        self.assertEqual(self.client.post(path,json={'zone':'America/Chicago'},headers=self.headers).status_code,404)
         saved=calling.items(result['list_id'])[0]
-        self.assertEqual(saved['lead_timezone'],'America/New_York')
+        self.assertEqual(saved['company_timezone'],'America/New_York')
         self.assertEqual(saved['revision'],lead['revision']);self.assertFalse(saved['call_zone'])
         self.assertEqual(calling.call_counts()['total'],0)
-        self.assertEqual(self.client.post(path,json={'zone':'Made/up'},headers=self.headers).status_code,400)
-        self.assertEqual(self.client.post(path,json={'zone':'America/New_York'}).status_code,403)
 
 
 if __name__=='__main__':unittest.main()

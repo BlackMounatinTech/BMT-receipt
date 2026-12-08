@@ -82,9 +82,9 @@ class CloseTests(unittest.TestCase):
  def test_default_contract_is_included_and_prospect_timezone_wins(self):
   r=self.setup_close()
   with store.connect() as con:con.execute("UPDATE crm_leads SET lead_timezone='America/Los_Angeles',call_zone='Eastern' WHERE id=?",(self.id,))
-  self.assertEqual(close.read(self.id)['data']['zone'],'Pacific (US)')
+  self.assertEqual(close.read(self.id)['data']['zone'],'Arizona')
   r=close.save(self.id,{'revision':r['revision'],'data':{'zone':'Eastern'}})
-  self.assertEqual(r['data']['zone'],'Pacific (US)')
+  self.assertEqual(r['data']['zone'],'Arizona')
   self.assertTrue(next(d for d in r['documents'] if d['kind']=='Contract')['default'])
   from pypdf import PdfReader
   fields=PdfReader(io.BytesIO(close.document(self.id,'Contract')['body'])).get_fields()
