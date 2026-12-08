@@ -140,8 +140,8 @@ class PhoneBookingTests(unittest.TestCase):
         self.provider.calendar.return_value = ('event1','https://calendar.google.com/event1')
         self.sender = Mock(return_value={'ok':True})
 
-    def book(self):
-        with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[self.host]),patch.object(booking,'Providers',return_value=self.provider),patch('tools.email_sender.send_email',self.sender):
+    def book(self, *, zoom_ready=True):
+        with patch.object(booking,'connection_status',return_value={'ready':True,'zoom_ready':zoom_ready}),patch.object(booking,'hosts',return_value=[self.host]),patch.object(booking,'Providers',return_value=self.provider),patch('tools.email_sender.send_email',self.sender):
             return booking.create(self.lead_id,self.request)
 
     def fields(self):
@@ -159,7 +159,8 @@ class PhoneBookingTests(unittest.TestCase):
         fields=dict(self.fields(),call_time='10:15',booking_phone='9725550199')
         with patch.object(booking,'Providers',return_value=self.provider):
             self.assertTrue(booking.reschedule_connected(self.lead_id,lead['revision'],fields))
-        details,event_id=self.provider.move_phone_event.call_args.args
+        details,event_id,zoom_url=self.provider.move_calendar_event.call_args.args
+        self.assertIsNone(zoom_url)
         self.assertEqual((details['start'],details['phone'],event_id),('2030-12-05T16:15:00+00:00','9725550199','event1'))
         new=store.get_lead(self.lead_id)
         self.assertEqual((new['booking_mode'],new['booking_phone'],new['booking_version']),('phone','9725550199',2))
@@ -171,7 +172,7 @@ class PhoneBookingTests(unittest.TestCase):
         self.book()
         lead = store.get_lead(self.lead_id)
         fields = dict(self.fields(),booking_phone='9725550199')
-        self.provider.move_phone_event.side_effect=[booking.ProviderError('Connection interrupted',uncertain=True),None]
+        self.provider.move_calendar_event.side_effect=[booking.ProviderError('Connection interrupted',uncertain=True),None]
         with patch.object(booking,'Providers',return_value=self.provider):
             with self.assertRaisesRegex(ValueError,'interrupted'):
                 booking.reschedule_connected(self.lead_id,lead['revision'],fields)
@@ -206,15 +207,15 @@ class PhoneBookingTests(unittest.TestCase):
         original={key:{'dateTime':details[key]} for key in ('start','end')}
         with patch.object(booking,'request_json',side_effect=[original,{'items':[{'id':'different'}]}]) as request:
             with self.assertRaisesRegex(ValueError,'busy'):
-                provider.move_phone_event(wanted,'event1')
+                provider.move_calendar_event(wanted,'event1',None)
             self.assertEqual([c.args[0] for c in request.call_args_list],['GET','GET'])
         with patch.object(booking,'request_json',side_effect=[original,{'items':[{'id':'event1'}]},{}]) as request:
-            provider.move_phone_event(wanted,'event1')
+            provider.move_calendar_event(wanted,'event1',None)
             self.assertEqual(request.call_args.args[0],'PATCH')
             self.assertEqual(request.call_args.kwargs['params'],{'sendUpdates':'all'})
             updated=request.call_args.kwargs['json']
         with patch.object(booking,'request_json',return_value=updated) as request:
-            provider.move_phone_event(wanted,'event1')
+            provider.move_calendar_event(wanted,'event1',None)
             request.assert_called_once()
 
     def test_phone_requires_valid_callback_and_works_without_zoom_credentials(self):
@@ -227,6 +228,64 @@ class PhoneBookingTests(unittest.TestCase):
             status=booking.connection_status()
             self.assertTrue(status['ready'])
             self.assertFalse(status['zoom_ready'])
+
+    def test_selected_zoom_saves_original_link_without_requiring_a_number(self):
+        self.request.update(booking_mode='zoom',phone='')
+        self.provider.zoom.return_value = ('z123','https://example.zoom.us/j/123')
+        job = self.book()
+        self.assertEqual(job['state'], 'complete')
+        self.assertEqual(job['booking_mode'], 'zoom')
+        self.provider.zoom.assert_called_once()
+        details, job_id, link = self.provider.calendar.call_args.args
+        self.assertEqual((job_id, link), (job['id'], 'https://example.zoom.us/j/123'))
+        self.assertEqual(details['start'], '2030-12-05T15:00:00+00:00')
+        lead = store.get_lead(self.lead_id)
+        self.assertEqual((lead['booking_mode'],lead['booking_phone'],lead['booking_ad_preview']), ('zoom','',1))
+        self.assertEqual((lead['zoom_url'],lead['booking_area'],lead['booking_project']), (link,'Plano','Cedar patio covers'))
+        updated = dict(self.fields(),call_time='10:15')
+        with patch.object(booking,'Providers',return_value=self.provider):
+            self.assertTrue(booking.reschedule_connected(self.lead_id,lead['revision'],updated))
+        details, event_id, saved_link = self.provider.move_calendar_event.call_args.args
+        self.assertEqual((details['start'],event_id,saved_link), ('2030-12-05T16:15:00+00:00','event1',link))
+        self.assertEqual(store.get_lead(self.lead_id)['booking_ad_preview'], 1)
+        self.assertEqual(self.sender.call_count, 1)
+
+    def test_selected_zoom_calendar_has_only_the_join_link_and_retries_reuse_it(self):
+        self.request['booking_mode'] = 'zoom'
+        url = 'https://example.zoom.us/j/123'
+        self.provider.zoom.return_value = ('z123', url)
+        self.provider.calendar.side_effect = [booking.ProviderError('Calendar unavailable'), ('event1','calendar-url')]
+        first = self.book()
+        self.assertEqual((first['state'],first['zoom_url']), ('failed',url))
+        self.sender.assert_not_called()
+        final = booking.resume(first['id'],self.provider,self.sender)
+        self.assertEqual(final['state'], 'complete')
+        self.provider.zoom.assert_called_once()
+        self.sender.assert_called_once()
+        details = json.loads(booking.get_job(first['id'])['payload'])
+        provider = booking.Providers()
+        provider.google_token='test'
+        with patch.object(booking.requests,'get',return_value=Mock(status_code=404)),patch.object(provider,'free'),patch.object(booking,'request_json',return_value={}) as request:
+            provider.calendar(details,first['id'],url)
+        invitation=request.call_args.kwargs['json']
+        self.assertIn('Zoom',invitation['summary'])
+        self.assertEqual(invitation['location'],url)
+        self.assertIn(url,invitation['description'])
+        self.assertIsNone(invitation['conferenceData'])
+        self.assertNotIn('4695550100',str(invitation))
+
+    def test_format_and_mode_specific_requirements_are_checked_before_booking(self):
+        for invalid in ('','video',None):
+            self.request['booking_mode']=invalid
+            with self.assertRaisesRegex(ValueError,'Phone or Zoom'):
+                self.book()
+        self.request['booking_mode']='zoom'
+        with self.assertRaisesRegex(ValueError,'Connect Zoom'):
+            self.book(zoom_ready=False)
+        self.provider.zoom.assert_not_called()
+        self.provider.calendar.assert_not_called()
+        self.request['booking_mode']='phone'
+        self.assertEqual(self.book(zoom_ready=False)['state'],'complete')
 
 
 if __name__=='__main__':unittest.main()

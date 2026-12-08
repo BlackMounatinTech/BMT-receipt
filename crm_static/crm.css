@@ -116,3 +116,11 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
 #sales-close-script>.sales-spoken{margin:20px 0}
 #sales-standard-followup[hidden]{display:none!important}
 @media(max-width:600px){#sales-objections .sales-objection-list h3{font-size:18px}#sales-objections .sales-objection-list p,#sales-close-script>.sales-spoken{font-size:16px;line-height:1.7}}
+
+.booking-format{min-width:0;margin:0 0 22px;padding:0;border:0}
+.booking-format legend{margin-bottom:7px;padding:0;font-size:13px;font-weight:600;color:inherit}
+.booking-format-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:390px}
+.booking-format-options label{display:flex;align-items:center;gap:9px;min-height:44px;margin:0;padding:8px 12px;border:1px solid #a7b1a4;border-radius:8px;color:inherit;font-size:14px;cursor:pointer}
+.booking-format-options label:has(input:checked){background:#273a31;border-color:#273a31;color:#fff}
+.booking-format-options label:focus-within{outline:2px solid #7d9578;outline-offset:2px}
+.booking-format-options input[type=radio]{width:16px;height:16px;flex:0 0 16px;margin:0;padding:0;accent-color:#55734c}

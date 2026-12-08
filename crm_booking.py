@@ -1,4 +1,4 @@
-"""Durable phone appointments, calendar invitations and booking confirmations."""
+"""Durable phone and Zoom appointments, calendar invitations and confirmations."""
 import json
 import os
 import re
@@ -71,7 +71,7 @@ def public_job(job):
     details = json.loads(job['payload'])
     with store.connect() as con:
         lead=con.execute('SELECT booking_version FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
-    calendar_recoverable = (details.get('booking_mode') == 'phone' and job['state'] in ('creating_calendar','calendar_created')
+    calendar_recoverable = ((details.get('booking_mode') == 'phone' or bool(job['zoom_id'])) and job['state'] in ('creating_calendar','calendar_created')
                             and datetime.fromisoformat(job['updated_at']) <= datetime.now(timezone.utc)-timedelta(minutes=5))
     return {**{k:job[k] for k in ('id','lead_id','state','zoom_url','event_id','event_url','error','busy')},
             'can_resume_calendar':calendar_recoverable,
@@ -134,9 +134,14 @@ class Providers:
         return str(result['id']), result['join_url']
 
     @staticmethod
-    def phone_event_contact(details):
-        instruction = f"{details['host']['name']} will call {details['contact']} at {details['phone']}."
-        return {'location':'Phone call to '+details['phone'],
+    def event_contact(details, zoom_url):
+        if details.get('booking_mode') == 'phone':
+            location = 'Phone call to '+details['phone']
+            instruction = f"{details['host']['name']} will call {details['contact']} at {details['phone']}."
+        else:
+            location = zoom_url
+            instruction = 'Join Zoom: '+zoom_url
+        return {'location':location,
                 'description':details['description']+'\n\n'+instruction+'\n\nTo reschedule, reply to the invitation.'}
 
     def calendar(self, details, job_id, zoom_url):
@@ -157,13 +162,13 @@ class Providers:
             # The host may have become busy since Zoom was created. Existing
             # deterministic events are recovered above without conflicting with themselves.
             self.free(details)
-            phone = details.get('booking_mode') == 'phone'
+            mode = details.get('booking_mode')
+            title = {'phone':'phone call','zoom':'Zoom meeting'}.get(mode, 'call')
             event = request_json('POST',url,mutation=True,headers=self.google_headers(),params={
-                'sendUpdates':'none' if details.get('silent_invite') else 'all', **({'conferenceDataVersion':1} if phone else {})},json={
-                'id':event_id,'summary':('Black Mountain Technologies phone call — ' if phone else 'Black Mountain Technologies call — ')+details['company'],
-                **({**self.phone_event_contact(details),'conferenceData':None} if phone else {
-                    'description':details['description']+'\n\nJoin Zoom: '+zoom_url+'\n\nTo reschedule, reply to the invitation.',
-                    'location':zoom_url}),'start':{'dateTime':details['start']},'end':{'dateTime':details['end']},
+                'sendUpdates':'none' if details.get('silent_invite') else 'all', **({'conferenceDataVersion':1} if mode else {})},json={
+                'id':event_id,'summary':f"Black Mountain Technologies {title} — {details['company']}",
+                **({'conferenceData':None} if mode else {}),
+                **self.event_contact(details,zoom_url),'start':{'dateTime':details['start']},'end':{'dateTime':details['end']},
                 'attendees':[{'email':details['email']},{'email':details['host']['email']}],
                 'guestsCanModify':False,'reminders':{'useDefault':True}})
         else:
@@ -171,17 +176,17 @@ class Providers:
         return event_id,event.get('htmlLink','')
 
 
-    def move_phone_event(self, details, event_id):
+    def move_calendar_event(self, details, event_id, zoom_url):
         """Move the original invitation; an interrupted PATCH can be recovered by GET."""
         base = 'https://www.googleapis.com/calendar/v3/calendars/'+quote(details['host']['calendar_id'],safe='')+'/events'
         url = base+'/'+quote(event_id,safe='')
         headers = self.google_headers()
         event = request_json('GET',url,headers=headers)
         if event.get('status') == 'cancelled':
-            raise ValueError('The original phone invitation was canceled. Check the calendar.')
+            raise ValueError('The original invitation was canceled. Check the calendar.')
         def instant(value):
             return datetime.fromisoformat(value.replace('Z','+00:00'))
-        contact_fields = self.phone_event_contact(details)
+        contact_fields = self.event_contact(details,zoom_url)
         same_time = all(event.get(key,{}).get('dateTime') and instant(event[key]['dateTime']) == instant(details[key]) for key in ('start','end'))
         if same_time and all(event.get(key)==value for key,value in contact_fields.items()):
             return
@@ -228,7 +233,7 @@ def ensure_schedule_ready(con, lead_id):
 
 
 def reschedule_connected(lead_id, revision, fields):
-    """Sync phone date changes with Calendar; retain historical Zoom edit behavior."""
+    """Sync new bookings with Calendar and retain historical Zoom edit behavior."""
     from crm_appointments import messages_table
     with store.connect() as con:
         schema(con); correction_schema(con); reschedule_schema(con); messages_table(con)
@@ -252,7 +257,9 @@ def reschedule_connected(lead_id, revision, fields):
         if lead['status'] != 'Call booked' and not returned_meeting:
             raise ValueError('Open the existing booked appointment before rescheduling.')
         phone_call = lead['booking_mode'] == 'phone'
-        if pending and not phone_call:
+        sync_calendar = phone_call or bool(lead['booking_ad_preview'])
+        hold_state = 'phone_calendar' if phone_call else 'zoom_calendar'
+        if pending and not sync_calendar:
             # The retired provider workflow may have rejected an update before
             # changing either provider. Never silently discard actual progress or
             # a connection interruption whose result is unknown.
@@ -272,31 +279,33 @@ def reschedule_connected(lead_id, revision, fields):
         details.update(start=start,end=(instant+timedelta(minutes=duration)).isoformat(timespec='seconds'),
             date=fields.get('call_date') or lead['call_date'],time=fields.get('call_time') or lead['call_time'],
             zone=fields.get('call_zone') or lead['call_zone'])
-        if not phone_call:
+        if not sync_calendar:
             _finish_reschedule(con,lead,job,details,fields)
             return True
         if not job['event_id']:
-            raise ValueError('The original calendar invitation is missing. Review the phone booking.')
-        details['phone'] = callback_number(fields['booking_phone'] if fields.get('booking_phone') is not None else lead['booking_phone'])
+            raise ValueError('The original calendar invitation is missing. Review the booking.')
+        if phone_call:
+            details['phone'] = callback_number(fields['booking_phone'] if fields.get('booking_phone') is not None else lead['booking_phone'])
         details['contact'] = fields.get('contact') or lead['contact']
         # Reserve the new slot and validate all edits before any provider mutation.
         if pending:
             target = json.loads(pending['target'])
-            if pending['state'] != 'phone_calendar' or pending['job_id'] != job['id']:
+            if pending['state'] != hold_state or pending['job_id'] != job['id']:
                 raise ValueError('Review the pending calendar change before editing this appointment.')
             if (target['start'],target['phone']) != (start,details['phone']):
-                raise ValueError(f"Finish the pending change first. Save {target['date']} at {target['time']} {target['zone']} with callback {target['phone']}.")
+                callback = ' with callback '+target['phone'] if phone_call else ''
+                raise ValueError(f"Finish the pending change first. Save {target['date']} at {target['time']} {target['zone']}{callback}.")
             if pending['busy'] and datetime.fromisoformat(pending['updated_at']) > datetime.now(timezone.utc)-timedelta(minutes=5):
-                raise ValueError('This phone reschedule is already being saved.')
+                raise ValueError('This reschedule is already being saved.')
         con.execute('SAVEPOINT validate_phone_reschedule')
         store.update_lead(lead_id,revision,**fields,_con=con,_connected_reschedule=job['id'])
         con.execute('ROLLBACK TO validate_phone_reschedule')
         con.execute('RELEASE validate_phone_reschedule')
         con.execute("""INSERT OR REPLACE INTO crm_booking_reschedules
-            (lead_id,job_id,revision,target,state,busy,updated_at) VALUES(?,?,?,?,'phone_calendar',1,?)""",
-            (lead_id,job['id'],revision,json.dumps(details),store.now()))
+            (lead_id,job_id,revision,target,state,busy,updated_at) VALUES(?,?,?,?,?,1,?)""",
+            (lead_id,job['id'],revision,json.dumps(details),hold_state,store.now()))
     try:
-        Providers().move_phone_event(details,job['event_id'])
+        Providers().move_calendar_event(details,job['event_id'],job['zoom_url'])
     except Exception as exc:
         # Keep the hold across unknown outcomes. A repeated GET verifies the PATCH
         # before another invitation update is attempted.
@@ -307,9 +316,9 @@ def reschedule_connected(lead_id, revision, fields):
                 con.execute("UPDATE crm_booking_reschedules SET busy=0,error=?,updated_at=? WHERE lead_id=?",
                             ('Calendar sync needs verification. Save the same time again.',store.now(),lead_id))
             else:
-                con.execute("DELETE FROM crm_booking_reschedules WHERE lead_id=? AND state='phone_calendar'",(lead_id,))
+                con.execute("DELETE FROM crm_booking_reschedules WHERE lead_id=? AND state=?",(lead_id,hold_state))
         if keep:
-            raise ProviderError('Calendar sync was interrupted. Save the same callback number and time again to complete it.',uncertain=True) from exc
+            raise ProviderError('Calendar sync was interrupted. Save the same appointment details again to complete it.',uncertain=True) from exc
         raise
     with store.connect() as con:
         con.execute('BEGIN IMMEDIATE')
@@ -327,7 +336,7 @@ def _finish_reschedule(con,lead,job,details,fields):
     store.update_lead(lead_id,lead['revision'],**fields,_con=con,_connected_reschedule=job['id'])
     con.execute('UPDATE crm_booking_jobs SET payload=?,updated_at=? WHERE id=?',(json.dumps(details),store.now(),job['id']))
     con.execute("UPDATE crm_booking_reschedules SET state='complete',busy=0,error=NULL,updated_at=? WHERE lead_id=?",(store.now(),lead_id))
-    result = ('Calendar invitation updated' if details.get('booking_mode')=='phone' else 'Same Zoom link retained')
+    result = 'Calendar invitation updated' if details.get('booking_mode') else 'Same Zoom link retained'
     con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
         (lead_id,fields.get('author','Michael'),'CRM appointment rescheduled from '+str(lead['call_date'])+' '+str(lead['call_time'])+' '+str(lead['call_zone'])+
          ' to '+details['date']+' '+details['time']+' '+details['zone']+'. '+result+'; updated confirmation ready to send.',store.now()))
@@ -335,7 +344,7 @@ def _finish_reschedule(con,lead,job,details,fields):
 
 def check_reserved_slots(con, details, lead_id=None):
     reschedule_schema(con)
-    pending = con.execute("SELECT lead_id,target FROM crm_booking_reschedules WHERE state='phone_calendar'")
+    pending = con.execute("SELECT lead_id,target FROM crm_booking_reschedules WHERE state IN ('phone_calendar','zoom_calendar')")
     for row in pending:
         other = json.loads(row['target'])
         same_host = not details.get('host') or other['host']['id'] == details['host']['id']
@@ -423,8 +432,14 @@ def callback_number(value, *, allow_local=False):
 
 
 def create(lead_id, data):
-    if not connection_status()['ready']:
+    mode = data.get('booking_mode', 'phone')
+    if mode not in ('phone', 'zoom'):
+        raise ValueError('Choose Phone or Zoom for this appointment.')
+    connections = connection_status()
+    if not connections['ready']:
         raise ValueError('Connect Google Calendar and email, and add a call host before booking.')
+    if mode == 'zoom' and not connections.get('zoom_ready'):
+        raise ValueError('Connect Zoom before booking a Zoom meeting.')
     host = next((h for h in hosts() if h['id']==data.get('host_id')),None)
     if not host: raise ValueError('Choose a meeting host.')
     contact, email = data.get('contact','').strip(),data.get('email','').strip()
@@ -442,7 +457,7 @@ def create(lead_id, data):
         lead = con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
         if not lead or lead['revision'] != data.get('revision'):
             raise store.Conflict('This lead changed. Refresh before booking.')
-        phone = callback_number(data.get('phone', lead['phone']))
+        phone = callback_number(data.get('phone', lead['phone'])) if mode == 'phone' else ''
         strategy = {}
         for key in ('booking_project', 'booking_area'):
             value = data.get(key, '')
@@ -470,7 +485,7 @@ def create(lead_id, data):
             if abs((datetime.fromisoformat(row['call_start_utc'])-instant).total_seconds())<1800:
                 raise ValueError('An existing CRM appointment occupies that slot. Choose a different time.')
         details = dict(company=lead['company'],contact=contact,email=email,host=host,start=start,
-            booking_mode='phone',phone=phone,**strategy,
+            booking_mode=mode,phone=phone,**strategy,
             end=(instant+timedelta(minutes=30)).isoformat(timespec='seconds'),zone=data['zone'],
             date=data['date'],time=data['time'],note=note,list_id=data.get('list_id'),
             description='A 30-minute call with Black Mountain Technologies to discuss advertising for your company.')
@@ -502,7 +517,7 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
         if not lead or lead['status'] in ('Won','Lost'):
             raise ValueError('This company is closed. Review the existing meeting and delivery without reopening the sale.')
         phone_call = json.loads(job['payload']).get('booking_mode') == 'phone'
-        recover_calendar = (phone_call and job['state'] in ('creating_calendar','calendar_created')
+        recover_calendar = ((phone_call or job['zoom_id']) and job['state'] in ('creating_calendar','calendar_created')
                             and datetime.fromisoformat(job['updated_at']) <= datetime.now(timezone.utc)-timedelta(minutes=5))
         if (job['busy'] and not recover_calendar) or job['state']=='review':
             raise ValueError('This booking needs provider review before another attempt. Check Calendar and Sent mail.')
@@ -533,12 +548,13 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
             if lead['zoom_url'] != zoom_url or lead['status'] != 'Call booked' or lead['call_start_utc'] != details['start']:
                 con.execute('''UPDATE crm_leads SET contact=?,email=?,status='Call booked',stage='Prospect',
                     call_date=?,call_time=?,call_zone=?,call_start_utc=?,zoom_url=?,booking_mode=?,booking_phone=?,booking_host_name=?,
-                    booking_project=?,booking_area=?,meeting_followup_reason='',
+                    booking_project=?,booking_area=?,booking_ad_preview=?,meeting_followup_reason='',
                     booking_version=booking_version+1,confirmation_sent_at=NULL,confirmed_at=NULL,
                     reminder_sent_at=NULL,booked_at=?,updated_at=?,revision=revision+1 WHERE id=?''',
                     (details['contact'],details['email'],details['date'],details['time'],details['zone'],details['start'],
                      zoom_url,details.get('booking_mode','zoom'),details.get('phone',''),details['host']['name'],
-                     details.get('booking_project',''),details.get('booking_area',''),store.now(),store.now(),job['lead_id']))
+                     details.get('booking_project',''),details.get('booking_area',''),int('booking_mode' in details),
+                     store.now(),store.now(),job['lead_id']))
                 con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
                     (job['lead_id'],'Michael',(f"Phone call booked. {details['host']['name']} will call {details['contact']} at {details['phone']}." if phone_call else 'Meeting booked with '+details['host']['name'])+
                      ('\n'+details['note'] if details['note'] else ''),store.now()))

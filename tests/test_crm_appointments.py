@@ -128,6 +128,36 @@ class AppointmentTests(unittest.TestCase):
         self.assertIn('9:30 AM', self.sent[0][2])
         self.assertNotIn('Zoom', self.sent[0][2])
 
+    def test_selected_zoom_uses_the_same_ad_examples_and_the_zoom_instructions(self):
+        zoom = {**self.row(), 'booking_mode':'zoom', 'booking_ad_preview':1,
+                'booking_project':'covered patios', 'booking_area':'Plano', 'phone':''}
+        phone = {**zoom, 'booking_mode':'phone', 'booking_phone':'2145550110'}
+        link = zoom['zoom_url']
+        for kind in ('confirmation','reminder'):
+            parent = appointments.preview(phone,kind,for_delivery=True)
+            message = appointments.preview(zoom,kind,for_delivery=True)
+            self.assertIn(link, message['body'])
+            self.assertIn(f'href="{link}"', message['html'])
+            self.assertIn('9:30 AM', message['body'])
+            self.assertNotIn('I’ll call you at', message['body'])
+            self.assertEqual(message['inline_images'], parent['inline_images'])
+            self.assertEqual(message['body'].split(link+'\n\n',1)[1],
+                             parent['body'].split('\n\n',2)[2])
+        with self.assertRaisesRegex(ValueError,'Zoom link'):
+            appointments.preview({**zoom, 'zoom_url':''})
+
+    def test_new_zoom_reminder_uses_the_selected_booking_window(self):
+        start = datetime.fromisoformat(self.row()['call_start_utc'])
+        with store.connect() as con:
+            con.execute('UPDATE crm_leads SET booking_ad_preview=1,confirmation_sent_at=? WHERE id=?',
+                        ((start-timedelta(days=2)).isoformat(), self.n))
+        appointments.run_reminders(sender=self.sender, now=start-timedelta(days=1))
+        self.assertEqual(self.sent, [])
+        for minutes in (75, 73):
+            appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=minutes))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn(self.row()['zoom_url'], self.sent[0][2])
+
     def test_phone_short_notice_and_worker_recovery(self):
         start = self.phone_booking(45)
         appointments.run_reminders(sender=self.sender, now=start-timedelta(minutes=44))
