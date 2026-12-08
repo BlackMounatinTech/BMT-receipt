@@ -133,7 +133,7 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.json)
         self.assertEqual(response.json['new'],1)
 
-    def test_booking_resume_does_not_duplicate_zoom_or_confirmation(self):
+    def test_phone_booking_resume_does_not_create_zoom_or_duplicate_confirmation(self):
         result=self.upload('Company,Phone\nSample,2125550100\n','true').json
         lead=calling.items(result['list_id'])[0]
         host=dict(id='michael',name='Michael',email='michael@example.com',zoom_user='michael@example.com',calendar_id='michael@example.com')
@@ -141,7 +141,8 @@ class CallingTests(unittest.TestCase):
         data=dict(revision=lead['revision'],contact='Pat',email='pat@example.com',date='2030-01-02',time='09:00',zone='Eastern',host_id='michael',list_id=result['list_id'],note='Needs consistent project posts')
         with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[host]),patch.object(booking,'Providers',return_value=provider):
             job=booking.create(lead['id'],data)
-        self.assertEqual(job['state'],'failed');self.assertTrue(job['zoom_url'])
+        self.assertEqual(job['state'],'failed');self.assertFalse(job['zoom_url'])
+        self.assertEqual(job['booking_mode'],'phone');self.assertEqual(job['phone'],'2125550100')
         self.assertNotEqual(store.list_leads()[0]['status'],'Call booked')
         provider.fail_calendar=False
         with patch('tools.email_sender.send_email',return_value={'ok':False}):
@@ -152,7 +153,7 @@ class CallingTests(unittest.TestCase):
         job=booking.resume(job['id'],provider,lambda *a:self.fail('Must review Sent mail before retrying'))
         self.assertEqual(job['state'],'confirmation_failed')
         job=booking.resume(job['id'],provider,sender,reviewed_sent_mail=True)
-        self.assertEqual(job['state'],'complete');self.assertEqual(provider.zoom_calls,1)
+        self.assertEqual(job['state'],'complete');self.assertEqual(provider.zoom_calls,0)
         self.assertEqual(provider.calendar_calls,2)
         job=booking.resume(job['id'],provider,lambda *a:self.fail('Duplicate send'))
         self.assertEqual(job['state'],'complete')
@@ -209,10 +210,10 @@ class CallingTests(unittest.TestCase):
             free.assert_called_once_with(details);insert.assert_not_called()
 
     def test_confirmation_review_reconciles_delivery_without_duplicate_send(self):
-        n=store.add_lead('Review fixture',contact='Pat',email='pat@example.com')
+        n=store.add_lead('Review fixture',contact='Pat',phone='2125550100',email='pat@example.com')
         host=dict(id='michael',name='Michael',email='host@example.com',zoom_user='host@example.com',calendar_id='host@example.com')
         accepted=[]
-        def ambiguous(*args):accepted.append(args);return {'ok':False}
+        def ambiguous(*args,**kwargs):accepted.append(args);return {'ok':False}
         with patch.object(booking,'connection_status',return_value={'ready':True}),patch.object(booking,'hosts',return_value=[host]),patch.object(booking,'Providers',return_value=FakeProviders()),patch('tools.email_sender.send_email',side_effect=ambiguous):
             job=booking.create(n,dict(revision=0,contact='Pat',email='pat@example.com',date='2030-01-02',time='09:00',zone='Eastern',host_id='michael'))
         self.assertEqual(job['state'],'confirmation_failed');self.assertEqual(len(accepted),1)

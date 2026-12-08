@@ -69,6 +69,8 @@
   const name=(record?.contact||'').trim().split(/\s+/)[0]||'[name]';
   const company=record?.practice_company||record?.company||'[company]';
   const facts=record?values():{};
+  const bookingMode=record?.lead&&!record.lead.is_test&&record.lead.booking_mode!=='phone'?'zoom':'phone';
+  for(const line of document.querySelectorAll('[data-sales-booking-mode]'))line.hidden=line.dataset.salesBookingMode!==bookingMode;
   paragraph(`Hey ${name}, how’s it going?`);
   paragraph('Good. Let’s jump right into this.');
   paragraph('My only goal for today’s call is to get a really good understanding of where you’re at with the business, where you want to be in the future, and whether we can help you close that gap quicker.');
@@ -83,7 +85,7 @@
   const context=record?displayContext():null;
   renderCloseValue(context);
   const project=answerData.ideal_jobs||'[specific projects]',area=answerData.service_area||'[area]';
-  $('#sales-campaign-intro').textContent=`You mentioned wanting more ${project} around ${area}. That’s where I’d start. Here’s what that ad could look like with one of your own project photos.`;
+  $('#sales-campaign-intro').textContent=`You mentioned wanting more ${project} around ${area}. That’s where I’d start. We’d use a photo of one of those jobs and give local homeowners an easy way to ask for a quote.`;
  }
  function remember(){if(!record||!run)return;run.data=values();run.answers=collect();run.coaching=clone(coachData);}
  function changed(){if(!run)return;remember();run.dirty=true;draw();coachUI?.markChanged();state(runState());meetingRefreshUI();}
@@ -92,7 +94,7 @@
   const button=$('#sales-meeting-refresh'),notice=$('#sales-meeting-refresh-state');
   if(button)button.disabled=!record;
   if(!notice)return;
-  notice.textContent=!record?'Choose a prospect before preparing the meeting.':preparedCurrent()?'Meeting refreshed from their answers and warmth ratings. The presentation and later guidance are ready.':run?.presentationPrepared?'Campaign answers changed. Refresh meeting to update the campaign before screen sharing.':'After the questions and check-ins, refresh the meeting here before screen sharing.';
+  notice.textContent=!record?'Choose a prospect before preparing the meeting.':preparedCurrent()?'Meeting refreshed from their answers and warmth ratings. The presentation and later guidance are ready.':run?.presentationPrepared?'Campaign answers changed. Refresh the meeting to update the campaign.':'After the questions, refresh the meeting to update the campaign and numbers.';
  }
  function displayContext(){
   const answers=collect(),facts=values(),display=(key,limit,fallback='')=>String(answers[key]||fallback||'').trim().slice(0,limit);
@@ -143,7 +145,7 @@
  }
  function bookedDetails(data){
   const l=data.lead||{},root=$('#sales-booked-details');root.replaceChildren();
-  const p=document.createElement('p');p.textContent=[data.contact,data.phone,data.email,data.location].filter(Boolean).join(' · ');root.append(p);
+  const p=document.createElement('p');p.textContent=[data.contact,(data.lead?.booking_mode==='phone'&&data.lead.booking_phone)||data.phone,data.email,data.location].filter(Boolean).join(' · ');root.append(p);
   if(data.call_start_utc){const p=document.createElement('p');p.textContent='Sales call: '+new Intl.DateTimeFormat('en-US',{timeZone:'Etc/GMT+7',dateStyle:'full',timeStyle:'short'}).format(new Date(data.call_start_utc))+' · your time';root.append(p);}
   if(data.website){const a=document.createElement('a');a.href=data.website;a.textContent='Company website ↗';a.target='_blank';a.rel='noopener';root.append(a);}
   const history=(data.history||[]).map(n=>n.text).join('\n\n');$('#sales-saved-research').textContent=[data.research,data.call_notes,history].filter(Boolean).join('\n\n');

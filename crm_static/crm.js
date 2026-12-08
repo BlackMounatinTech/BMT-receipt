@@ -207,12 +207,18 @@ async function load() {
 }
 function callFields() {
   const booked = !!editing && field('status').value === 'Call booked';
+  const phoneBooking=editing?.booking_mode==='phone';
+  const bookedOption=Array.from(field('status').options).find(option=>option.value==='Call booked');
+  if(bookedOption)bookedOption.disabled=editing?.status!=='Call booked';
+  $('#appointment-zoom-field').hidden=phoneBooking;field('zoom_url').disabled=phoneBooking;
+  const callback=$('#appointment-callback');callback.hidden=!booked||!phoneBooking;
+  field('booking_phone').disabled=callback.hidden;field('booking_phone').required=!callback.hidden;
   $('#call-fields').hidden = !booked;
   field('call_date').required = booked; field('call_time').required = booked;
   field('call_zone').required = booked;
   if(booked&&!field('call_zone').value&&globalThis.BMTLeadTime){const zone=BMTLeadTime.zoneFor(editing);field('call_zone').value=Object.keys(BMTLeadTime.labels).find(name=>BMTLeadTime.labels[name]===zone)||'';}
   $('#save').textContent = booked ? 'Save appointment' : 'Save lead';
-  $('#book-appointment').hidden = !editing || booked;
+  $('#book-appointment').hidden = !editing || booked || closed(editing);
   $('#show-email').hidden = !editing?.call_start_utc;
   $('#prospect-tier-field').hidden = field('stage').value !== 'Prospect' || ['Won','Lost'].includes(field('status').value);
 }
@@ -243,6 +249,7 @@ async function openLead(lead = null) {
   $('#editor-title').textContent = lead ? lead.company : 'Add lead';
   $('#status-field').hidden = !lead; $('#update-fields').hidden = !lead;
   for (const name of ['company','contact','phone','email','need','status','call_date','call_time','call_zone','zoom_url','instagram','location','stage','contact_method','contact_account']) field(name).value = lead?.[name] || (name === 'stage' ? (pipeline === 'outreach' ? 'Outreach' : pipeline === 'followups' ? 'Cold' : 'Prospect') : name === 'status' ? 'New' : '');
+  field('booking_phone').value=lead?.booking_phone||lead?.phone||'';
   if(lead?.follow_up&&['New','Contacted'].includes(field('status').value))field('status').value='Follow-up';
   field('prospect_tier').value = String(tierOf(lead||{}));
   const newEmailOutreach=!lead && pipeline==='outreach';
@@ -310,7 +317,7 @@ form.onsubmit = async event => {
   if(data.last_contacted_date !== OutreachList.day(editing?.last_contacted_at)) data.last_contacted_at=data.last_contacted_date;
   delete data.last_contacted_date;
   if (!data.phone.trim() && !data.email.trim() && !data.instagram.trim()) { $('#form-error').textContent = 'Add a phone number, email or Instagram profile.'; $('#form-error').hidden = false; return; }
-  const changingMeeting = editing?.call_start_utc && data.status === 'Call booked' && ['call_date','call_time','call_zone'].some(name => data[name] !== editing[name]);
+  const changingMeeting = editing?.call_start_utc && data.status === 'Call booked' && (['call_date','call_time','call_zone'].some(name => data[name] !== editing[name]) || (editing.booking_mode==='phone' && data.booking_phone!==(editing.booking_phone||editing.phone)));
   busy = true;form.inert=true; $('#save').disabled = true; $('#save').textContent = changingMeeting ? 'Saving appointment…' : 'Saving…';
   try {
     if (editing) { data.revision = editing.revision; data.author = $('#person').value; }
@@ -325,16 +332,20 @@ form.onsubmit = async event => {
     if(saved.lead)applySavedLead(saved.lead);
     await load();
     if(!savedId&&data.stage==='Outreach'&&pipeline==='outreach')$('#outreach-freshness').textContent='Added '+data.company+' to Outreach.';
-    if (savedId && data.status === 'Call booked' && data.zoom_url && data.email) await openEmail(leads.find(l => l.id === savedId));
+    if (savedId && data.status === 'Call booked' && (saved.lead?.booking_mode==='phone'||data.zoom_url||changingMeeting) && data.email) await openEmail(leads.find(l => l.id === savedId));
   } catch(e) { $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
   finally { busy = false;form.inert=false; $('#save').disabled = false; callFields(); }
 };
 document.addEventListener('visibilitychange',() => { if (!document.hidden && !modal.open) load(); });
 window.addEventListener('beforeunload',event => { if (modal.open && snapshot() !== baseline) { event.preventDefault(); event.returnValue=''; } });
 
-$('#book-appointment').onclick = () => {
-  if(editing&&(editing.stage==='Outreach'||pipeline==='followups')){if(snapshot()!==baseline){$('#form-error').textContent='Save your changes before booking.';$('#form-error').hidden=false;return;}const lead=editing;modal.close();editing=null;window.BMTBooking.open(lead,'',pipeline);return;}
-  field('status').value = 'Call booked'; field('call_date').value ||= today(); callFields(); field('call_time').focus();
+$('#book-appointment').onclick = async () => {
+  if(!editing||busy)return;
+  if(snapshot()!==baseline){$('#form-error').textContent='Save your changes before booking.';$('#form-error').hidden=false;return;}
+  const lead=editing,returnTo=location.hash.slice(1)||pipeline;busy=true;form.inert=true;
+  try{await window.BMTBooking.open(lead,'',returnTo);++editorTicket;modal.close();editing=null;}
+  catch(e){$('#form-error').textContent=e.message;$('#form-error').hidden=false;}
+  finally{busy=false;form.inert=false;}
 };
 $('#show-email').onclick = () => {
   if (snapshot() !== baseline) { $('#form-error').textContent = 'Save the appointment changes first.'; $('#form-error').hidden = false; return; }
@@ -363,10 +374,14 @@ async function openEmail(lead) {
     $('#email-to').textContent = 'To: ' + data.to;
     $('#booking-correct-email').value=data.to;
     $('#email-subject').textContent = data.subject; $('#email-body').textContent = data.body;
+    const htmlPreview=$('#email-html');htmlPreview.hidden=!data.html;htmlPreview.srcdoc=data.html||'';$('#email-body').hidden=!!data.html;
+    $('#email-reminder-hint').textContent=lead.booking_mode==='phone'
+      ? 'A phone reminder goes out about 75 minutes before the call for bookings made far enough ahead.'
+      : 'Zoom reminder · 24 hours before the call for bookings made far enough ahead.';
     $('#send-email').disabled = !!data.sent_at; $('#send-email').textContent = data.sent_at ? 'Confirmation sent' : 'Send confirmation';
     $('#confirm-reply').disabled = !data.sent_at || !!data.confirmed_at;
     $('#confirm-reply').textContent = data.confirmed_at ? 'Confirmed ✓' : 'Mark confirmed after reply';
-    $('#email-state').textContent = data.confirmed_at ? 'Confirmed by reply (marked manually).' : data.sent_at ? 'Email sent · awaiting their reply.' : 'Review the details, then send.';
+    $('#email-state').textContent = data.confirmed_at ? 'Confirmed by reply (marked manually).' : data.sent_at ? 'Confirmation sent.' : 'Review the details, then send.';
     if (data.reminder_sent_at) $('#email-state').textContent += ' Reminder sent.';
     retryKind = data.send_states?.reminder === 'failed' ? 'reminder' : data.send_states?.confirmation === 'failed' ? 'confirmation' : null;
     if (retryKind) { $('#send-email').disabled = false; $('#send-email').textContent = 'Retry ' + retryKind; $('#email-state').textContent += ' Last ' + retryKind + ' send failed.'; }
@@ -409,7 +424,7 @@ $('#correct-booking-email').onclick = async () => {
   try {
     await api(`/api/leads/${emailLead.id}/booking-email`,{method:'POST',body:JSON.stringify({version:emailVersion,email,reviewed_sent_mail:reviewed})});
     await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
-    $('#email-state').textContent='Booking sent to '+email+'. The time and Zoom link are unchanged.';
+    $('#email-state').textContent='Booking sent to '+email+'.';
   } catch(e) {
     await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
     correctionNeedsReview=true;

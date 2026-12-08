@@ -542,7 +542,7 @@ def payload():
     p = request.get_json(silent=True)
     if not isinstance(p, dict):
         raise ValueError('Please fill in the lead details.')
-    fields = ['company', 'contact', 'phone', 'email', 'need', 'note', 'status', 'call_time', 'call_zone', 'zoom_url',
+    fields = ['company', 'contact', 'phone', 'email', 'need', 'note', 'status', 'call_time', 'call_zone', 'zoom_url','booking_phone',
               'instagram', 'location', 'stage', 'contact_method', 'contact_account']
     for key in fields:
         if key in ('call_time', 'call_zone') and p.get(key) is None:
@@ -591,6 +591,8 @@ def update(n):
                           call_time=p.get('call_time') or None, call_zone=p.get('call_zone') or None,
                           note=p.get('note', ''), author='Closer' if p.get('author') == 'Closer' else 'Michael', zoom_url=p.get('zoom_url'),
                           **{k:p.get(k) for k in ['instagram','location','stage','contact_method','contact_account','last_contacted_at','prospect_tier']})
+        if 'booking_phone' in p:
+            fields['booking_phone'] = p['booking_phone']
         from crm_booking import reschedule_connected
         rescheduled = reschedule_connected(n,p['revision'],fields)
         if not rescheduled:
@@ -626,19 +628,24 @@ def return_meeting_to_followup(n):
 @app.get('/api/leads/<int:n>/appointment-email')
 def appointment_email(n):
     from crm_appointments import preview, messages_table
-    lead = next((lead for lead in store.list_leads() if lead['id'] == n),None)
-    if not lead:
-        return jsonify(error='Lead not found.'),404
+    kind = request.args.get('kind','confirmation')
+    if kind not in ('confirmation','reminder'):
+        return jsonify(error='Choose a confirmation or reminder.'),400
     try:
         with store.connect() as con:
             from crm_booking import ensure_schedule_ready
+            row = con.execute("SELECT * FROM crm_leads WHERE id=? AND stage!='Archived'",(n,)).fetchone()
+            if not row:
+                return jsonify(error='Lead not found.'),404
+            lead = dict(row)
             ensure_schedule_ready(con,n)
             messages_table(con)
             messages=[dict(row) for row in con.execute('SELECT kind,state,updated_at FROM crm_appointment_messages WHERE lead_id=? AND booking_version=?',(n,lead['booking_version']))]
             states={row['kind']:row['state'] for row in messages}
+            message = preview(lead,kind,con=con)
         from datetime import datetime,timedelta,timezone
         can_review={row['kind']:row['state']=='failed' or row['state']=='sending' and datetime.fromisoformat(row['updated_at'])<=datetime.now(timezone.utc)-timedelta(minutes=5) for row in messages}
-        return jsonify(**preview(lead),version=lead['booking_version'],sent_at=lead['confirmation_sent_at'],confirmed_at=lead['confirmed_at'],reminder_sent_at=lead['reminder_sent_at'],send_states=states,can_review_delivery=can_review)
+        return jsonify(**message,version=lead['booking_version'],sent_at=lead['confirmation_sent_at'],confirmed_at=lead['confirmed_at'],reminder_sent_at=lead['reminder_sent_at'],send_states=states,can_review_delivery=can_review)
     except ValueError as e:
         return jsonify(error=str(e)),400
 

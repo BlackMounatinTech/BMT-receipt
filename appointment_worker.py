@@ -1,4 +1,4 @@
-"""Check once a minute for tomorrow's call reminders on the existing instance."""
+"""Check appointment reminder windows and daily priorities once per minute."""
 import logging
 import time
 from crm_appointments import run_reminders

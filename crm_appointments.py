@@ -35,20 +35,25 @@ def valid_zoom(url):
         if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in url):
             raise ValueError('Use the full Zoom link, starting with https://.')
 
-def preview(lead, kind='confirmation'):
+def preview(lead, kind='confirmation', *, con=None, for_delivery=False):
     if lead['status'] != 'Call booked' or not lead['call_start_utc']:
         raise ValueError('Save the appointment date, time and customer time zone first.')
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',lead['email']):
         raise ValueError('Add the customer’s email before sending.')
-    if not lead['zoom_url']:
-        raise ValueError('Add the Zoom link before sending.')
-    valid_zoom(lead['zoom_url'])
     zone = lead['call_zone']
     tz = timezone(timedelta(hours=-7)) if zone == 'Vancouver' else ZoneInfo(ZONES[zone])
     when = datetime.fromisoformat(lead['call_start_utc']).astimezone(tz)
     stamp = when.strftime('%A, %B %-d, %Y at %-I:%M %p') + ' (' + zone + ' time)'
+    if lead.get('booking_mode') == 'phone':
+        from crm_phone_email import phone_message
+        return phone_message(lead, stamp, kind, con=con, for_delivery=for_delivery)
+    if not lead['zoom_url']:
+        raise ValueError('Add the Zoom link before sending.')
+    valid_zoom(lead['zoom_url'])
     reminder = kind == 'reminder'
     subject = ('Reminder: ' if reminder else '') + 'Your Zoom call with Black Mountain Technologies'
+    if not reminder and lead.get('booking_version',0) > 1:
+        subject += ' — ' + when.strftime('%b %-d at %-I:%M %p') + ' ' + zone
     body = (f"Hey {lead['contact'] or 'there'},\n\n" +
             f"Our Zoom call is booked for {stamp}.\n\n" +
             "Click this link at the time of the meeting to be taken to our Zoom call:\n" +
@@ -81,21 +86,23 @@ def send(lead_id, version, kind='confirmation', sender=None, retry=False, review
         pending=con.execute('SELECT calendar_done FROM crm_booking_corrections WHERE lead_id=? AND version=?',(lead_id,version)).fetchone()
         if pending and not pending['calendar_done']:
             raise ValueError('Finish updating the calendar invitation before sending this email.')
-        message = preview(dict(lead),kind)
         existing = con.execute('SELECT state FROM crm_appointment_messages WHERE lead_id=? AND booking_version=? AND kind=?',(lead_id,version,kind)).fetchone()
         if existing and not (existing['state'] == 'failed' and retry and reviewed_sent_mail is True):
             raise ValueError('This email was already sent or attempted. Check Sent mail and confirm it was not delivered before retrying.')
+        message = preview(dict(lead),kind,con=con,for_delivery=True)
         if existing:
             claim = con.execute("UPDATE crm_appointment_messages SET state='sending',error=NULL,updated_at=? WHERE lead_id=? AND booking_version=? AND kind=? AND state='failed'",(store.now(),lead_id,version,kind))
         else:
             claim = con.execute('INSERT OR IGNORE INTO crm_appointment_messages VALUES(?,?,?,\'sending\',NULL,?)',(lead_id,version,kind,store.now()))
         if claim.rowcount != 1:
             raise ValueError('This email is already being sent.')
-    if sender is None:
-        from tools.email_sender import send_email
-        sender = send_email
     try:
-        result = sender(message['to'],message['subject'],message['body'])
+        if sender is None:
+            from tools.email_sender import send_email
+            options = {'body_html':message['html'], 'inline_images':message.get('inline_images')} if message.get('html') else {}
+            result = send_email(message['to'],message['subject'],message['body'],**options)
+        else:
+            result = sender(message['to'],message['subject'],message['body'])
     except Exception:
         result = {'ok':False}
     with store.connect() as con:
@@ -146,13 +153,25 @@ def review_delivery(lead_id, version, kind, delivered, proof, *, _con=None):
 
 def run_reminders(sender=None, now=None):
     now = now or datetime.now(timezone.utc)
-    for lead in store.list_leads():
-        if lead['status'] != 'Call booked' or not lead['call_start_utc'] or not lead['confirmation_sent_at'] or lead['reminder_sent_at']:
-            continue
+    with store.connect() as con:
+        messages_table(con)
+        bookings = con.execute("""SELECT id, booking_mode, booking_version, call_start_utc, confirmation_sent_at
+            FROM crm_leads l WHERE status='Call booked' AND stage!='Archived' AND call_start_utc>?
+            AND confirmation_sent_at IS NOT NULL AND reminder_sent_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM crm_appointment_messages m WHERE m.lead_id=l.id
+                AND m.booking_version=l.booking_version AND m.kind='reminder')""", (now.isoformat(timespec='seconds'),)).fetchall()
+    for lead in bookings:
         start = datetime.fromisoformat(lead['call_start_utc'])
-        due = start-timedelta(hours=24)
-        # If booked inside 24 hours, the confirmation already contains the link.
-        if due <= now < start and datetime.fromisoformat(lead['confirmation_sent_at']) <= due:
+        confirmed = datetime.fromisoformat(lead['confirmation_sent_at'])
+        if lead['booking_mode'] == 'phone':
+            # A short-notice confirmation can itself fall inside the reminder window.
+            # Space the two emails and never send a reminder inside the final hour.
+            due = max(start-timedelta(minutes=75), confirmed+timedelta(minutes=10))
+            send_now = due <= now <= start-timedelta(minutes=60)
+        else:
+            due = start-timedelta(hours=24)
+            send_now = confirmed <= due <= now < start
+        if send_now:
             try:
                 send(lead['id'],lead['booking_version'],'reminder',sender)
             except (ValueError,store.Conflict):
