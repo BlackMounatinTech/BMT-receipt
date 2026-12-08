@@ -113,7 +113,9 @@ Live connection readiness verified true for Zoom, Google Calendar and email.
 
 Calling cards show a live company clock and its current offset from Vancouver
 (UTC-7). Company time zones persist separately from appointment time zones.
-Explicit company zones take priority; split-zone states require a verified zone.
+The CRM determines the company clock from its business location, using the city
+in split-zone states. Saved company-zone evidence covers unresolved locations.
+Gather Information can supply a verified location before a new booking.
 The existing BMT 100 Saturday list uses the researched Eastern company zones.
 Run `node tests/test_lead_time.cjs` for seasonal offset checks.
 
