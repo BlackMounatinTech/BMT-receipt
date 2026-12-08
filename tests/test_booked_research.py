@@ -46,6 +46,52 @@ class BookedResearchTests(unittest.TestCase):
   with self.assertRaises(ValueError):research.request(cold)
   with store.connect() as con:con.execute('UPDATE crm_leads SET is_test=1 WHERE id=?',(self.id,))
   with self.assertRaises(ValueError):research.request(self.id)
+ def test_prebooking_gathers_a_matching_photo_and_facts_without_booking_or_sending(self):
+  import base64,io
+  from PIL import Image
+  cold=store.add_lead('Walkway Co',stage='Cold',phone='6025550101')
+  before=store.get_lead(cold)
+  route=f'/api/leads/{cold}/booking-research'
+  query={'project':'Concrete walkways','area':'Phoenix'}
+  self.assertIsNone(self.client.get(route).get_json()['job'])
+  self.assertEqual(self.client.post(route,json={}).status_code,403)
+  queued=self.client.post(route,query_string=query,headers=self.headers,json={}).get_json()
+  self.assertIsNone(queued['material']['photo'])
+  self.assertEqual(queued['job']['id'],self.client.post(route,query_string=query,headers=self.headers,json={}).get_json()['job']['id'])
+  job=research.worker({'op':'claim'})['job']
+  self.assertEqual((job['purpose'],job['booking_project'],job['booking_area']),('booking','Concrete walkways','Phoenix'))
+  image=io.BytesIO();Image.new('RGB',(1200,900),'green').save(image,'JPEG')
+  photo=research.worker(dict(op='photo',job_id=job['id'],image_base64=base64.b64encode(image.getvalue()).decode(),source_url='https://example.com/walkways',service='Concrete walkways',caption='Finished walkway in Phoenix'))
+  ready=self.client.get(route,query_string=query).get_json()
+  self.assertEqual(ready['job']['state'],'running')
+  self.assertEqual(ready['material']['photo']['id'],photo['photo_id'])
+  self.assertEqual(ready['material']['photo']['source_url'],'https://example.com/walkways')
+  img=ready['material']['photo']['url']
+  self.assertEqual(self.client.get(img).mimetype,'image/jpeg')
+  self.assertEqual(self.client.get(img.replace(f'/leads/{cold}/',f'/leads/{self.id}/')).status_code,404)
+  self.assertIsNone(self.client.get(route,query_string={'project':'Patios'}).get_json()['material']['photo'])
+  report=self.report(job)
+  report['facebook'].update(status='unavailable',before_after='unverified')
+  research.worker({'op':'finish','job_id':job['id'],'report':report})
+  self.assertEqual(self.client.get(route).get_json()['job']['state'],'complete')
+  self.assertEqual(self.client.get(route).get_json()['material']['area'],'Phoenix')
+  self.assertEqual(store.get_lead(cold),before)
+  with store.connect() as c:
+   self.assertFalse(c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('crm_booking_jobs','crm_appointment_messages')").fetchall())
+   c.execute("UPDATE crm_leads SET status='Call booked',call_start_utc='2030-01-01T15:00:00+00:00',booking_photo_id=? WHERE id=?",(photo['photo_id'],cold))
+  self.assertEqual(research.status(cold)['report']['company']['service_areas'],['Phoenix'])
+  research.request(cold)
+  self.assertEqual(research.worker({'op':'claim'})['job']['purpose'],'booked')
+  with store.connect() as c:c.execute('UPDATE crm_presentation_photos SET active=0 WHERE id=?',(photo['photo_id'],))
+  self.assertEqual(self.client.get(img).status_code,404)
+  self.assertEqual(self.client.get(f'/api/leads/{cold}/presentation-photos/{photo["photo_id"]}').status_code,200)
+ def test_booking_research_accepts_active_and_follow_up_but_rejects_closed_archived_and_tests(self):
+  lead=store.add_lead('Active',phone='6025550102')
+  route=f'/api/leads/{lead}/booking-research'
+  for stage,status,is_test,expected in [('Prospect','Contacted',0,200),('Cold','Follow-up',0,200),('Archived','New',0,400),('Cold','Lost',0,400),('Prospect','Won',0,400),('Cold','New',1,400)]:
+   with self.subTest(stage=stage,status=status,is_test=is_test):
+    with store.connect() as c:c.execute('UPDATE crm_leads SET stage=?,status=?,is_test=? WHERE id=?',(stage,status,is_test,lead))
+    self.assertEqual(self.client.post(route,headers=self.headers,json={}).status_code,expected)
  def test_research_and_outreach_credentials_do_not_cross_authorize(self):
   import hashlib
   with patch.dict(crm_web.app.config,{'OUTREACH_WORKER_HASH':hashlib.sha256(b'outreach-key').hexdigest(),'BOOKED_RESEARCH_WORKER_HASH':hashlib.sha256(b'research-key').hexdigest()}):

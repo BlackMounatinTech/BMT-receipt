@@ -53,7 +53,7 @@ def connect():
         'booking_mode': "TEXT NOT NULL DEFAULT 'zoom'", 'booking_phone': "TEXT NOT NULL DEFAULT ''",
         'booking_ad_preview': 'INTEGER NOT NULL DEFAULT 0',
         'booking_host_name': "TEXT NOT NULL DEFAULT 'Michael'", 'booking_project': "TEXT NOT NULL DEFAULT ''",
-        'booking_area': "TEXT NOT NULL DEFAULT ''",
+        'booking_area': "TEXT NOT NULL DEFAULT ''", 'booking_photo_id': 'TEXT',
         'zoom_url': "TEXT NOT NULL DEFAULT ''", 'booking_version': 'INTEGER NOT NULL DEFAULT 0',
         'call_start_utc': 'TEXT', 'confirmation_sent_at': 'TEXT', 'confirmed_at': 'TEXT',
         'reminder_sent_at': 'TEXT', 'booked_at': 'TEXT',

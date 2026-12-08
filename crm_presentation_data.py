@@ -113,9 +113,14 @@ def select_photo(lid,pid):
   c.execute('INSERT OR REPLACE INTO crm_presentation_hero VALUES(?,?)',(lid,pid))
  return read(lid)
 
-def photo(lid,pid):
- eligible(lid)
+def photo(lid,pid,*,for_booking=False):
+ if not for_booking:eligible(lid)
  with store.connect() as c:
-  schema(c);r=c.execute('SELECT image FROM crm_presentation_photos WHERE lead_id=? AND id=? AND active=1',(lid,pid)).fetchone()
+  if for_booking:
+   from crm_booked_research import company
+   company(c,lid,for_booking=True)
+  schema(c)
+  r=c.execute('''SELECT p.image FROM crm_presentation_photos p JOIN crm_leads l ON l.id=p.lead_id
+   WHERE p.lead_id=? AND p.id=? AND (p.active=1 OR (? AND l.booking_photo_id=p.id))''',(lid,pid,not for_booking)).fetchone()
   if not r:raise LookupError('Photo not found for this prospect.')
   return BytesIO(r['image'])

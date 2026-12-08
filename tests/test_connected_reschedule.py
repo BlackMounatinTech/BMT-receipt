@@ -168,6 +168,27 @@ class PhoneBookingTests(unittest.TestCase):
         self.assertIsNone(new['reminder_sent_at'])
         self.sender.assert_called_once()
 
+    def test_stale_booking_photo_is_rejected_before_external_calls(self):
+        self.request['booking_photo_id'] = 'a'*32
+        with self.assertRaisesRegex(store.Conflict, 'photo changed'):
+            self.book()
+        self.provider.calendar.assert_not_called()
+        self.sender.assert_not_called()
+        self.assertEqual(store.get_lead(self.lead_id)['status'], 'New')
+
+    def test_booking_keeps_meeting_and_team_notes_internal(self):
+        self.request.update(booking_photo_id='', note='Internal team detail',
+                            meeting_notes='Private discovery detail')
+        self.assertEqual(self.book()['state'], 'complete')
+        with store.connect() as con:
+            notes = [row[0] for row in con.execute('SELECT text FROM crm_notes WHERE lead_id=?',(self.lead_id,))]
+        details = self.provider.calendar.call_args.args[0]
+        calendar = booking.Providers.event_contact(details, '')
+        for phrase in ('Internal team detail','Private discovery detail'):
+            self.assertTrue(any(phrase in note for note in notes))
+            self.assertNotIn(phrase, calendar['description'])
+            self.assertNotIn(phrase, self.sender.call_args.args[2] + self.sender.call_args.kwargs['body_html'])
+
     def test_interrupted_calendar_patch_blocks_stale_delivery_and_recovers_same_invitation(self):
         self.book()
         lead = store.get_lead(self.lead_id)

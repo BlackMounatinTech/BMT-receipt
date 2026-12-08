@@ -450,6 +450,9 @@ def create(lead_id, data):
     if instant <= datetime.now(timezone.utc): raise ValueError('Choose a future appointment time.')
     note = data.get('note','')
     if not isinstance(note,str) or len(note)>10000: raise ValueError('Check the call notes.')
+    meeting_notes = data.get('meeting_notes', '')
+    if not isinstance(meeting_notes, str) or len(meeting_notes) > 10000:
+        raise ValueError('Keep meeting notes under 10,000 characters.')
     with store.connect() as con:
         schema(con)
         con.execute('BEGIN IMMEDIATE')
@@ -466,6 +469,18 @@ def create(lead_id, data):
             strategy[key] = value.strip()
         if lead['status'] in ('Call booked','Won','Lost'):
             raise ValueError('This lead is already booked or closed. Open the lead to review it.')
+        if 'booking_photo_id' in data:
+            from crm_phone_email import customer_material
+            photo_id = data['booking_photo_id']
+            if not isinstance(photo_id, str) or (photo_id and not re.fullmatch(r'[a-f0-9]{32}', photo_id)):
+                raise ValueError('Choose a project photo from this company.')
+            service, area, photo = customer_material(con, {**dict(lead), **strategy, 'booking_photo_id': None})
+            if photo_id and (photo is None or photo['id'] != photo_id):
+                raise store.Conflict('The project photo changed. Check the photo again before sending.')
+            if photo_id:
+                strategy['booking_project'] = strategy['booking_project'] or service
+            strategy['booking_area'] = strategy['booking_area'] or area
+            strategy['booking_photo_id'] = photo_id
         if con.execute("SELECT 1 FROM crm_booking_jobs WHERE lead_id=? AND state NOT IN ('complete','abandoned')",(lead_id,)).fetchone():
             raise ValueError('This lead already has a booking in progress. Resume it instead.')
         for row in con.execute('SELECT payload,state,lead_id FROM crm_booking_jobs'):
@@ -487,7 +502,7 @@ def create(lead_id, data):
         details = dict(company=lead['company'],contact=contact,email=email,host=host,start=start,
             booking_mode=mode,phone=phone,**strategy,
             end=(instant+timedelta(minutes=30)).isoformat(timespec='seconds'),zone=data['zone'],
-            date=data['date'],time=data['time'],note=note,list_id=data.get('list_id'),
+            date=data['date'],time=data['time'],note=note,meeting_notes=meeting_notes.strip(),list_id=data.get('list_id'),
             description='A 30-minute call with Black Mountain Technologies to discuss advertising for your company.')
         check_reserved_slots(con,details,lead_id)
         job_id = uuid.uuid4().hex
@@ -548,16 +563,20 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
             if lead['zoom_url'] != zoom_url or lead['status'] != 'Call booked' or lead['call_start_utc'] != details['start']:
                 con.execute('''UPDATE crm_leads SET contact=?,email=?,status='Call booked',stage='Prospect',
                     call_date=?,call_time=?,call_zone=?,call_start_utc=?,zoom_url=?,booking_mode=?,booking_phone=?,booking_host_name=?,
-                    booking_project=?,booking_area=?,booking_ad_preview=?,meeting_followup_reason='',
+                    booking_project=?,booking_area=?,booking_photo_id=?,booking_ad_preview=?,meeting_followup_reason='',
                     booking_version=booking_version+1,confirmation_sent_at=NULL,confirmed_at=NULL,
                     reminder_sent_at=NULL,booked_at=?,updated_at=?,revision=revision+1 WHERE id=?''',
                     (details['contact'],details['email'],details['date'],details['time'],details['zone'],details['start'],
                      zoom_url,details.get('booking_mode','zoom'),details.get('phone',''),details['host']['name'],
-                     details.get('booking_project',''),details.get('booking_area',''),int('booking_mode' in details),
+                     details.get('booking_project',''),details.get('booking_area',''),details.get('booking_photo_id'),
+                     int('booking_mode' in details),
                      store.now(),store.now(),job['lead_id']))
                 con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
                     (job['lead_id'],'Michael',(f"Phone call booked. {details['host']['name']} will call {details['contact']} at {details['phone']}." if phone_call else 'Meeting booked with '+details['host']['name'])+
                      ('\n'+details['note'] if details['note'] else ''),store.now()))
+                if details.get('meeting_notes'):
+                    con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
+                                (job['lead_id'], 'Michael', 'Meeting notes\n'+details['meeting_notes'], store.now()))
             from crm_stats import record_booking
             record_booking(con, job['lead_id'], lead['booked_at'] or store.now())
             version = con.execute('SELECT booking_version FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()[0]
