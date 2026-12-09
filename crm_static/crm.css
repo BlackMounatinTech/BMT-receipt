@@ -200,3 +200,5 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
   .email-batch-record summary { gap: 7px; }
   .email-batch-status { max-width: 36%; text-align: center; }
 }
+
+.calling-sync{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid #7775;border-radius:10px}.calling-sync label{display:flex;align-items:center;gap:8px}.calling-sync input{width:20px;height:20px}.calling-sync span{font-size:.85rem;color:var(--muted,#667)}
