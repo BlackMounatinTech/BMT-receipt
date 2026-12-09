@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=company-zone-20261208">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=email-batches-20261208">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -14,6 +14,7 @@
 <aside id="outreach-health-banner" class="outreach-alert-banner" role="status" aria-live="polite" hidden></aside>
 <nav id="outreach-navigation" class="outreach-subnav tabs" aria-label="Outreach sections" hidden>
  <button id="nav-outreach-conversations" type="button">Conversations</button>
+ <button id="nav-email-outreach" type="button">Email Outreach</button>
  <button id="nav-system" type="button">Outreach System</button>
 </nav>
 {% macro phone_booking_script() %}
@@ -89,20 +90,7 @@
  <details id="outreach-playbook" class="outreach-playbook" hidden>
   <summary>Outreach Playbook</summary>
   <div class="outreach-playbook-body">
-   <ol><li>Find U.S.-based excavation, concrete, landscaping, and decks/fences contractors that fit our ICP.</li><li>Research Meta Ads Library, the company website, Facebook, Instagram, and Google reviews. Save specific observable advertising issues and evidence links. These sites are research sources; email is our only outreach channel.</li><li>Collect the company name, U.S. location, email address, phone number, Google review count and star rating. Find and verify the owner’s name when possible. Save the sources and check date in the lead’s notes; never guess an owner or review figure.</li><li>Create the prospect in Outreach with contact method Email. Address the saved email to the verified owner’s first name; otherwise use the company name, such as “Hey XY Landscaping”. Replace the Google review count and rating with verified figures.</li><li>Michael triggers one manual email outreach batch per day, at the time he chooses. Use Instantly and the saved template below. The planned limit is nine campaign emails per inbox per day across 25 outreach inboxes: 225 total, including follow-ups. No recurring research, sending, or social DM schedule.</li><li>Verify sends before recording the exact message, sender inbox, recipient and actual contact date. Check email replies during manual sessions, log them, and progress the conversation toward an agreed phone call.</li><li>Once they agree to a phone call, verify and save their company time zone and published business hours, including the source and check date. If hours cannot be verified, explicitly record that instead of guessing. Then manually choose Push to call list, confirm the phone number and agreement, and add the conversation context. The lead moves into Calling → DM leads, then a scheduled sales call by phone, purchase and onboarding.</li></ol>
-   <h3>Email template</h3>
-   <p class="booking-hint">Use a verified owner’s first name or the company name. Replace the brackets with verified Google figures; a total review count is different from the number of five-star reviews.</p>
-   <div class="outreach-playbook-dm">Hey [Name], you guys run a great company. I saw that you have [number] Google reviews and an [X]-star rating. From an outside perspective looking in, you guys do quality work. Great companies deserve great advertising.
-
-I’m not trying to sell you anything right now. I simply want to have a conversation about how we can get you more of your ideal projects. We’d talk about the types of projects you want more of and whether we can help you bring them in.
-
-We generated almost a million dollars in quoted jobs in just the last year for our contracting company using only targeted Meta ads. We have the playbook, and if necessary, we can deploy it for your company.
-
-Would it be okay if I gave you a quick call sometime in the next few days to see if this is something that we could deploy for you?
-
-Michael
-Black Mountain Technologies
-<a href="https://blackmountaintech.ca" target="_blank" rel="noopener noreferrer">Blackmountaintech.ca</a></div>
+   <ol><li>Research a U.S. contractor’s service area, ideal jobs, and verified business email. A previous call or voicemail can give you context for the email.</li><li>Save a link to the company’s live ad or a project on its website. Use one detail from that source and offer a specific advertising idea.</li><li>Use <a href="#email-outreach">Email Outreach</a> to check capacity and replies. When a contractor responds with interest, call them back with their email in front of you.</li></ol>
   </div>
  </details>
  <div class="list-toolbar"><div id="lead-filters" class="tabs" role="group" aria-label="Filter leads"><button class="selected" data-view="open">Open</button><button data-view="new">New <span id="new-count"></span></button><button data-view="due">Needs follow-up</button><button data-view="closed">Closed</button></div><input id="search" type="search" placeholder="Search leads" aria-label="Search leads"></div>
@@ -128,12 +116,13 @@ Black Mountain Technologies
  <div id="calendar-grid"></div><h2 id="agenda-title" class="agenda-title"></h2><p id="agenda-summary" class="booking-hint" role="status"></p><div id="agenda" class="day-timeline" role="region" aria-label="Selected day hourly schedule" tabindex="0"></div><div id="agenda-other" hidden></div>
 </main>
 {% include 'employees.html' %}
+{% include 'email_outreach.html' %}
 <main id="system-page" hidden>
  <div class="title-row"><div><h1>Outreach System</h1><p>Research → email → agreed phone call → booked meeting.</p></div><button id="system-toggle" class="primary" hidden disabled>Manual email outreach</button></div>
- <p id="system-error" role="alert" hidden></p><div class="system-status"><span id="system-worker">Manual email outreach · No recurring schedule</span><button id="system-refresh">Refresh</button></div>
+ <p id="system-error" role="alert" hidden></p><div class="system-status"><span id="system-worker">Outreach research and history</span><button id="system-refresh">Refresh</button></div>
  <details class="stats-section" id="system-health-details"><summary>Previous social connections &amp; issues<span id="system-health-count"></span></summary><div id="system-health"></div></details>
  <div id="system-totals" class="stats-cards"></div>
- <section class="stats-section"><h2>Email only · Manual outreach</h2><p>Michael triggers one email outreach batch per day. Research U.S. contractors, verify their owner or company name, Google reviews and rating, email, phone, and advertising observations. Save each prospect in Outreach, then use the saved email template in Instantly.</p><p>Planned daily limit: 9 emails per inbox × 25 outreach inboxes = 225 campaign emails, including follow-ups. No automatic schedule and no new Facebook, Instagram or Skool DMs.</p><p>Check and log email replies manually. Once a company agrees to a phone call, use Push to call list → Calling → DM leads.</p><p class="booking-hint">The records and run history below retain the previous social outreach. Instantly sends and email replies are not automatically synced into the CRM.</p></section>
+ <p><a class="text-button" href="#email-outreach">Open Email Outreach →</a></p>
  <section class="stats-section"><h2>Email prospects</h2><p id="system-email-summary" class="booking-hint">Loading researched email prospects…</p><div id="system-email-records" class="system-table-scroll"></div></section>
  <section class="stats-section" id="system-filters"><div class="tabs"><button data-filter="queue" class="selected">Ready to contact</button><button data-filter="needs-reply">Needs reply</button><button data-filter="conversations">Conversations</button><button data-filter="performance">Results</button></div><details><summary>More views</summary><div class="tabs"><button data-filter="research">Research log</button><button data-filter="sources">Sources</button><button data-filter="conversation-archive">Conversation archive</button><button data-filter="all">All companies</button></div></details><div id="system-records"></div></section>
  <details class="stats-section"><summary>Run history</summary><div id="system-runs"></div></details>
@@ -412,18 +401,20 @@ Black Mountain Technologies
 <script src="/crm-assets/outreach_list.js?v=simple-followup-20261203"></script>
 <script src="/crm-assets/lead_time.js?v=company-zone-20261208"></script>
 <script src="/crm-assets/outreach_table.js?v=company-zone-20261208"></script>
-<script src="/crm-assets/crm.js?v=company-zone-20261208"></script>
+<script src="/crm-assets/crm.js?v=email-outreach-20261208"></script>
+<script src="/crm-assets/email_batches.js?v=20261208"></script>
+<script src="/crm-assets/email_outreach.js?v=email-batches-20261208"></script>
 <script src="/crm-assets/employees.js?v=setter-workflow-20261203"></script>
 <script src="/crm-assets/followups.js?v=phone-booking-20261207"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
 <script src="/crm-assets/research.js?v=company-zone-20261208"></script>
 <script src="/crm-assets/stats.js?v=outreach-system-1"></script>
-<script src="/crm-assets/outreach_system.js?v=reliability-1"></script>
+<script src="/crm-assets/outreach_system.js?v=email-outreach-20261208"></script>
 <script src="/crm-assets/campaign_plan.js?v=plain-objections-20261205"></script>
 <script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/booking_research.js?v=company-zone-20261208"></script>
-<script src="/crm-assets/calling.js?v=company-zone-20261208"></script>
+<script src="/crm-assets/calling.js?v=email-outreach-20261208"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>

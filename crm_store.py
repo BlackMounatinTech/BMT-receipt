@@ -106,7 +106,7 @@ def _lead_details(row):
 
 def list_leads():
     with connect() as con:
-        return [_lead_details(r) for r in con.execute(_LEADS_WITH_NOTE+" WHERE l.stage!='Archived' ORDER BY l.created_at DESC,l.id DESC")]
+        return [_lead_details(r) for r in con.execute(_LEADS_WITH_NOTE+" WHERE l.stage NOT IN ('Archived','Email research') ORDER BY l.created_at DESC,l.id DESC")]
 
 
 def get_lead(lead_id):
@@ -387,7 +387,7 @@ def meeting_followup(lead_id, revision, reason, prospect_tier, follow_up=None):
 
 
 def counts(leads, today):
-    active = [r for r in leads if r['status'] not in ('Won','Lost') and r.get('stage', 'Prospect') != 'Outreach']
+    active = [r for r in leads if r['status'] not in ('Won','Lost') and r.get('stage', 'Prospect') not in ('Outreach','Email research')]
     return {
         'new': sum(not r['seen_at'] for r in active),
         'due': sum(r['status']!='Call booked' and (r['status']=='Follow-up' or bool(r['follow_up'])) for r in active),
