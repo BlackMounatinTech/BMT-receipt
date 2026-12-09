@@ -135,3 +135,68 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
 #booking-ad-photo img{display:block;width:auto;max-width:100%;max-height:230px;border-radius:8px}
 #booking-photo-ready{margin-top:8px;color:#306b42;font-size:14px;font-weight:600}
 #booking-photo-ready span{display:inline-block;color:#16773c;margin-right:3px}
+
+#email-outreach-page .stats-section { margin: 0 0 16px; }
+#email-outreach-page .stats-section h2 { margin: 0; font-size: 19px; }
+#email-outreach-page .email-section-head, #email-outreach-page .email-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#email-outreach-page .email-section-head { justify-content: space-between; }
+#email-outreach-page .email-actions a { color: #2f604a; text-decoration: underline; }
+#email-outreach-page .email-meta { font-size: 13px; line-height: 1.5; color: #596b5c; overflow-wrap: anywhere; }
+#email-capacity { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 16px; margin: 20px 0 12px; }
+#email-capacity dt { font-size: 13px; color: #526557; }
+#email-capacity dd { margin: 4px 0 0; font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+#email-planning { margin-top: 14px; }
+#email-plan-form { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 14px 0; }
+#email-plan-form label { margin: 0; }
+#email-outreach-page .email-record { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e1e7dc; overflow-wrap: anywhere; }
+#email-outreach-page .email-record h3 { margin: 0; font-size: 16px; }
+#email-outreach-page .email-body { white-space: pre-wrap; line-height: 1.55; }
+#email-outreach-page .email-empty { color: #596b5c; margin-bottom: 0; }
+#email-outreach-error { color: #8a372c; }
+@media(max-width: 650px) {
+  #email-outreach-page .title-row { gap: 12px; align-items: start; flex-wrap: wrap; }
+  #email-capacity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #email-plan-form label { flex: 1 1 160px; }
+}
+
+#email-mailboxes, #email-outreach-page .email-original { margin: 12px 0; }
+#email-mailbox-list .email-record { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 8px 0; padding-top: 8px; }
+#email-outreach-page .email-original strong { display: block; margin-top: 10px; }
+
+#email-outreach-page .email-view-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 18px; }
+.email-view-tabs button { border: 1px solid #d4dfd2; background: #fff; color: #34513d; }
+.email-view-tabs button[aria-pressed=true] { background: #254e3a; border-color: #254e3a; color: #fff; }
+#email-outreach-page [hidden] { display: none !important; }
+#email-batch-count { margin: 6px 0 0; }
+.email-batch-filter { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr)); gap: 12px; align-items: end; margin: 22px 0 12px; }
+#email-scraped label { min-width: 0; margin: 0; }
+#email-scraped input, #email-scraped select { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; font: inherit; }
+#email-scraped input[type=search], #email-scraped input[type=date], #email-scraped select { min-height: 40px; }
+#email-import-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; background: #f5f8f3; padding: 16px; border-radius: 10px; margin-top: 16px; }
+#email-import-form label { flex: 1 1 180px; }
+#email-import-form p { flex-basis: 100%; margin: 0; }
+.email-batch-record { border-top: 1px solid #dce5d9; }
+.email-batch-record summary { cursor: pointer; padding: 14px 0; line-height: 1.3; display: flex; align-items: center; gap: 12px; }
+.email-batch-record summary::after { content: '▾'; color: #526d57; margin-left: 2px; }
+.email-batch-record[open] summary::after { transform: rotate(180deg); }
+.email-batch-record summary::-webkit-details-marker { display: none; }
+.email-batch-name { min-width: 0; flex: 1; }
+.email-batch-name strong, .email-batch-name small { display: block; overflow-wrap: anywhere; }
+.email-batch-name small { margin-top: 4px; }
+.email-batch-status { color: #344f3a; background: #edf4ea; border-radius: 20px; padding: 4px 9px; line-height: 1.35; font-size: 12px; }
+.email-batch-status[data-tone=hold] { color: #784323; background: #f7eee4; }
+.email-research-detail { margin: 0 0 18px; max-width: 880px; }
+.email-research-detail h3 { font-size: 14px; margin: 14px 0 4px; }
+.email-research-detail p { overflow-wrap: anywhere; line-height: 1.5; margin: 5px 0; }
+.email-research-detail .email-actions { margin: 10px 0; }
+.email-research-detail a { overflow-wrap: anywhere; }
+.email-research-detail figure { margin: 14px 0; }
+.email-research-detail figure img { display: block; max-width: 100%; max-height: 250px; height: auto; width: auto; border-radius: 8px; }
+#email-batch-pages { justify-content: center; margin-top: 20px; }
+@media (max-width: 520px) {
+  #email-scraped { padding: 16px; }
+  .email-batch-filter { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .email-batch-filter .email-search { grid-column: 1/-1; }
+  .email-batch-record summary { gap: 7px; }
+  .email-batch-status { max-width: 36%; text-align: center; }
+}

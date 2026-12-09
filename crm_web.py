@@ -30,6 +30,22 @@ def protect():
         if not token or not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), token):
             return jsonify(error='Refresh the page and try again.'), 403
 
+@app.before_request
+def protect_email_research_contact():
+    # These routes address CRM leads by ID. Research-only profiles become shared
+    # when a company moves into a sales stage through a real handoff.
+    if not request.view_args or not request.path.startswith(('/api/leads/', '/api/calling/', '/api/followups/',
+            '/api/customers/', '/api/outreach-inbox/', '/sales-presentation/')):
+        return
+    lead_id = request.view_args.get('lead_id', request.view_args.get('n'))
+    if lead_id is None or outreach_operator():
+        return
+    with store.connect() as con:
+        private = con.execute("SELECT 1 FROM crm_leads WHERE id=? AND stage='Email research'", (lead_id,)).fetchone()
+    if private:
+        return jsonify(error='Lead not found.'), 404
+
+
 @app.after_request
 def headers(response):
     response.headers['Cache-Control'] = 'no-store'
@@ -977,6 +993,114 @@ def outreach_operator():
         expected=path.read_text().strip() if path.exists() else ''
     supplied=request.headers.get('X-BMT-Outreach-Key','')
     return bool(session.get('outreach_operator')) or bool(expected and supplied and hmac.compare_digest(hashlib.sha256(supplied.encode()).hexdigest(),expected))
+
+@app.get('/api/email-outreach')
+def email_outreach_dashboard():
+    import crm_email_outreach as email
+    return jsonify(email.snapshot(outreach_operator()))
+
+
+@app.route('/api/email-outreach/scraped-leads', methods=['GET','POST'])
+def email_research_batch():
+    import crm_email_intake as research
+    if not outreach_operator():
+        return jsonify(error='Use the connected outreach owner browser.'),403
+    try:
+        if request.method=='POST':
+            return jsonify(research.import_batch(request.get_json(silent=True)))
+        page = request.args.get('page','1')
+        if not page.isdecimal(): raise ValueError('Choose a valid page.')
+        return jsonify(research.browse(request.args.get('date'), request.args.get('mode','planned'),
+            int(page), request.args.get('q','')))
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+
+
+@app.route('/api/email-outreach/research-worker', methods=['GET','POST'])
+def email_research_worker_control():
+    import crm_email_intake as research
+    if not outreach_operator():
+        return jsonify(error='Use the connected outreach owner browser.'),403
+    try:
+        if request.method=='GET':
+            if request.args.get('sources') in ('crm','seen'):
+                after=request.args.get('after','0')
+                if not after.isdecimal():raise ValueError('Invalid source page.')
+                return jsonify(research.previously_researched(int(after)) if request.args['sources']=='seen' else research.source_page(int(after)))
+            return jsonify(research.worker_info(request.args.get('date')))
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict):
+            raise ValueError('Provide a research worker action.')
+        if payload.get('action')=='pause':
+            return jsonify(research.pause_worker(payload.get('paused')))
+        if payload.get('action')=='import':
+            return jsonify(research.import_batch(payload,nightly=True))
+        if payload.get('action')=='status':
+            return jsonify(research.worker_info(payload.get('planned_date'),payload))
+        raise ValueError('Unknown research worker action.')
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+
+
+@app.get('/api/email-outreach/scraped-leads/<int:item_id>/photo')
+def email_research_photo(item_id):
+    import crm_email_intake as research
+    if not outreach_operator():abort(403)
+    content=research.photo(item_id)
+    if content is None:abort(404)
+    return app.response_class(content,mimetype='image/jpeg')
+
+
+@app.get('/api/email-outreach/scraped-leads/<int:item_id>/preview')
+def email_research_preview(item_id):
+    import crm_email_intake as research
+    if not outreach_operator():
+        return jsonify(error='Use the connected outreach owner browser.'),403
+    try:
+        return jsonify(research.preview(item_id))
+    except LookupError as exc:
+        return jsonify(error=str(exc)),404
+
+
+@app.get('/api/email-outreach/export.csv')
+def email_outreach_export():
+    import crm_email_outreach as email
+    if not outreach_operator():
+        abort(403)
+    return app.response_class(email.export_csv(),mimetype='text/csv',headers={
+        'Content-Disposition':'attachment; filename="bmt-email-outreach.csv"'})
+
+
+@app.post('/api/email-outreach/settings')
+@app.post('/api/email-outreach/drafts')
+@app.post('/api/email-outreach/stage')
+@app.post('/api/email-outreach/review/<reply_id>')
+def email_outreach_action(reply_id=None):
+    import crm_email_outreach as email
+    if not outreach_operator():
+        return jsonify(error='Use the connected outreach owner browser.'),403
+    payload=request.get_json(silent=True)
+    if not isinstance(payload,dict):
+        return jsonify(error='Provide an email outreach action.'),400
+    try:
+        if reply_id is not None:
+            email.review(reply_id,payload.get('outcome'))
+        elif request.path.endswith('/settings'):
+            email.set_plan(payload)
+        elif request.path.endswith('/stage'):
+            if payload.get('confirm') is not True:
+                raise ValueError('Confirm the Instantly list import.')
+            counts=email.stage_drafts()
+            return jsonify(**counts,message='{pending} drafts queued for verification in Instantly.'.format(**counts))
+        else:
+            added=email.prepare_drafts()
+            return jsonify(ok=True,message=f'{added} new drafts prepared.')
+        return jsonify(ok=True)
+    except LookupError as exc:
+        return jsonify(error=str(exc)),404
+    except ValueError as exc:
+        return jsonify(error=str(exc)),400
+
 
 @app.route('/api/outreach-system', methods=['GET','POST'])
 def outreach_system():

@@ -197,6 +197,12 @@ def import_list(name, rows, commit=False, priority_schedule=''):
                 continue
             if match:
                 lead_id = match['id']
+                if match['stage'] == 'Email research':
+                    # A real calling-list import now supplies the shared contact.
+                    con.execute("""UPDATE crm_leads SET stage='Cold',phone=?,email=?,contact=?,location=?,website=?,
+                        need=?,call_zone=?,lead_timezone=?,updated_at=?,revision=revision+1 WHERE id=?""",
+                        (item['phone'],item['email'],item['contact'],item['location'],item['website'],item['need'],
+                         item['call_zone'] or None,canonical_zone(item['call_zone']),store.now(),lead_id))
             else:
                 notes = item['need'] + ('\nWebsite: '+item['website'] if item['website'] else '')
                 lead_id = con.execute('''INSERT INTO crm_leads

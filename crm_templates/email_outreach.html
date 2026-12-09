@@ -1,0 +1,95 @@
+<main id="email-outreach-page" hidden>
+  <div class="title-row">
+    <div><h1>Email Outreach</h1><p id="email-provider-status" role="status">Loading campaign status…</p></div>
+    <button id="email-outreach-refresh" type="button">Refresh</button>
+  </div>
+  <p id="email-outreach-error" role="alert" hidden></p>
+  <p id="email-operation-status" role="status" hidden></p>
+  <p id="email-owner-message" class="email-meta" hidden>To view company replies and manage campaigns, open this page in your connected owner browser or use your one-time outreach connection link.</p>
+
+  <nav class="email-view-tabs" id="email-view-nav" aria-label="Email outreach views" hidden>
+    <button type="button" id="email-show-overview" aria-pressed="true" aria-controls="email-overview">Overview</button>
+    <button type="button" id="email-show-scraped" aria-pressed="false" aria-controls="email-scraped">Scraped Leads</button>
+  </nav>
+
+  <div id="email-overview">
+  <section class="stats-section" aria-labelledby="email-capacity-heading">
+    <div class="email-section-head">
+      <h2 id="email-capacity-heading">Today’s sending capacity</h2>
+      <span id="email-sync-at" class="email-meta"></span>
+    </div>
+    <dl id="email-capacity">
+      <div><dt>Planned daily limit</dt><dd id="email-limit">—</dd></div>
+      <div><dt>First emails sent</dt><dd id="email-new-sent">—</dd></div>
+      <div><dt>Follow-ups sent</dt><dd id="email-followups-sent">—</dd></div>
+      <div><dt>Estimated follow-ups due</dt><dd id="email-followups-due">—</dd></div>
+      <div><dt>Estimated new slots</dt><dd id="email-available-new">—</dd></div>
+    </dl>
+    <p id="email-provider-limits" class="email-meta" hidden></p>
+    <p id="email-sync-note" class="email-meta"></p>
+    <p id="email-dispatch" class="email-meta" hidden></p>
+    <details id="email-mailboxes" hidden>
+      <summary>Sender mailboxes</summary>
+      <div id="email-mailbox-list"></div>
+    </details>
+    <details id="email-planning" hidden>
+      <summary>Sending plan</summary>
+      <form id="email-plan-form">
+        <label>Campaign emails per day<input name="daily_limit" type="number" min="1" step="1" max="10000" inputmode="numeric" required></label>
+        <label>Follow-ups per company<select name="followup_count"><option>3</option><option>4</option><option>5</option></select></label>
+        <button type="submit">Save plan</button>
+      </form>
+      <p id="email-cadence" class="email-meta"></p>
+    </details>
+  </section>
+
+  <section class="stats-section email-private" aria-labelledby="email-warm-heading" hidden>
+    <h2 id="email-warm-heading">Warm callbacks</h2>
+    <div id="email-warm-replies"></div>
+  </section>
+  <section class="stats-section email-private" aria-labelledby="email-review-heading" hidden>
+    <h2 id="email-review-heading">Replies to review</h2>
+    <div id="email-review-replies"></div>
+  </section>
+  <section class="stats-section email-private" aria-labelledby="email-drafts-heading" hidden>
+    <div class="email-section-head">
+      <h2 id="email-drafts-heading">Campaign drafts</h2>
+      <div class="email-actions">
+        <a id="email-drafts-export" href="/api/email-outreach/export.csv" download hidden>Download CSV</a>
+        <button id="email-stage-drafts" type="button" hidden>Stage in Instantly</button>
+        <button id="email-prepare-drafts" type="button">Prepare drafts</button>
+      </div>
+    </div>
+    <p id="email-staging-note" class="email-meta" hidden></p>
+    <div id="email-drafts"></div>
+  </section>
+  </div>
+
+  <section id="email-scraped" class="stats-section" aria-labelledby="email-scraped-heading" hidden>
+    <div class="email-section-head">
+      <div><h2 id="email-scraped-heading">Scraped Leads</h2><p id="email-batch-count" class="email-meta" role="status"></p></div>
+      <div class="email-actions"><button type="button" id="email-nightly-toggle" hidden>Pause nightly research</button>
+      <button type="button" id="email-toggle-import" aria-expanded="false" aria-controls="email-import-form">Import batch</button></div>
+    </div>
+    <form id="email-import-form" hidden>
+      <label>Planned send date<input type="date" name="planned_date" required></label>
+      <label>Research file (.csv or .json)<input type="file" required name="file" accept=".csv,.json,text/csv,application/json"></label>
+      <p class="email-meta">Include the company, published email, service, city, state, website, sources and ad idea. Imported records stay in the CRM until a separate sending action.</p>
+      <button type="submit">Save researched leads</button>
+    </form>
+    <form id="email-batch-filter" class="email-batch-filter">
+      <label>Show<select name="mode"><option value="planned">Planned batches</option><option value="sent">First emails sent</option></select></label>
+      <label>Date in Vancouver<input type="date" name="day" required></label>
+      <label id="email-saved-dates-label" hidden>Saved dates<select id="email-saved-dates" aria-label="Saved dates"></select></label>
+      <label class="email-search">Find a company<input type="search" name="search" maxlength="150" placeholder="Company, email, city or state"></label>
+    </form>
+    <p id="email-worker-state" class="email-meta" role="status" hidden></p>
+    <p id="email-batch-message" class="email-meta" role="status"></p>
+    <div id="email-batch-rows"></div>
+    <nav id="email-batch-pages" class="email-actions" aria-label="Research result pages" hidden>
+      <button type="button" id="email-batch-prev">Previous</button>
+      <span id="email-batch-position" class="email-meta"></span>
+      <button type="button" id="email-batch-next">Next</button>
+    </nav>
+  </section>
+</main>

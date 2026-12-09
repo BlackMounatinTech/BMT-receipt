@@ -82,7 +82,7 @@
     const rows=[...(data.manual_emails||[])].sort((a,b)=>(b.last_dm_contacted_at||b.created_at||'').localeCompare(a.last_dm_contacted_at||a.created_at||''));
     const contacted=l=>!!(l.last_dm_contacted_at||l.last_contacted_at);
     const sent=rows.filter(contacted).length;
-    $('#system-email-summary').textContent=rows.length+' researched email prospects · '+sent+' recorded email contacts · '+(rows.length-sent)+' not recorded as sent. Sends and replies are verified in Instantly before updating the CRM.';
+    $('#system-email-summary').textContent=rows.length+' researched email prospects · '+sent+' recorded email contacts · '+(rows.length-sent)+' without a recorded email contact.';
     const root=$('#system-email-records');root.replaceChildren();
     if(!rows.length){root.append(el('p','booking-hint','Researched prospects with contact method Email appear here after they are saved in Outreach.'));return;}
     const grid=table(['Company','Email','Status','Contacted'],rows.map(l=>[l.company,l.email,contacted(l)?l.conversation_state:'Not recorded as sent',contacted(l)?activityLabel(l.last_dm_contacted_at||l.last_contacted_at):'—']));
@@ -93,7 +93,7 @@
     captureDrafts();renderEmailProspects();
     const c=data.config,t=data.totals,button=$('#system-toggle');
     renderHealth();button.hidden=true;button.disabled=true;
-    $('#system-worker').textContent='Manual email outreach · No recurring schedule';
+    $('#system-worker').textContent='Outreach research and history';
     const cards=$('#system-totals');cards.replaceChildren();
     for(const [value,label] of [[t.sent_today,'Historical intros today'],[t.confirmed_sent,'Historical intros sent'],[t.replies,'Companies replied'],[t.booked||0,'Meetings booked']]){const card=el('div','stats-card');card.append(el('strong','',value),el('span','',label));cards.append(card);}
     const root=$('#system-records');root.replaceChildren();
