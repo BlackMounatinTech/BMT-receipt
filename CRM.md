@@ -34,3 +34,8 @@ This extends the existing BMT Receipt Tool service. Keep its service ID, compute
 Verification: python3 -m unittest discover -s tests -p test_crm.py -v
 
 The CRM was developed in an isolated worktree so pre-existing edits to profile PDFs and construction_snapshot.py were not included.
+
+
+## Phone and laptop calling sync — December 9, 2026
+
+Use the existing Calling page and phone-number link on both devices. Turn on “Sync phone & laptop” on both to share Michael's current company/list; leave it off for independent browsing. Selecting Next/Previous, choosing a list or recording an outcome publishes the shared selection. Active devices check for updates every two seconds and reconnect when visible. A cursor change never records a call. The normal dialer handles calls; no automatic answer/hang-up detection. Desktop booking screens, open dialogs and note drafts hold their current company until safe to follow. A revision conflict reads the winning device selection rather than retrying a stale write. This is one shared Michael calling session, not separate operator accounts; it uses the existing CRM access model.

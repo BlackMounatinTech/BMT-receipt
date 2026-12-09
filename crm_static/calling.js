@@ -99,7 +99,63 @@
     outcomeNeedsReview.clear();
     renderCard();
     await refreshCounts();
+    if(syncEnabled&&syncRevision===0&&!syncApplying&&!syncInFlight)shareSelection();
   }
+  // Explicit opt-in: both devices share Michael's current calling selection.
+  let syncEnabled=localStorage.getItem('bmt-call-sync')==='true', syncRevision=null;
+  let syncApplying=false, syncInFlight=false, syncPending=null;
+  const syncToggle=$('#call-sync-enabled'), syncStatus=$('#call-sync-status');
+  syncToggle.checked=syncEnabled;
+  function syncMessage(text){syncStatus.textContent=text;}
+  async function pollSelection(){
+    if(!syncEnabled||document.hidden||syncInFlight||syncApplying)return;
+    syncInFlight=true;
+    try{
+      const remote=await api('/api/calling/session');
+      if(!syncEnabled)return;
+      const changed=syncRevision!==remote.revision;
+      syncRevision=remote.revision;
+      if(remote.lead_id && (changed||syncPending||listId!==remote.list_id||current()?.id!==remote.lead_id)){
+        syncPending=remote;
+        if(location.hash!=='#calling'||document.querySelectorAll('dialog[open]').length||callBusy||navigating||localDraft(displayedLeadId)||document.activeElement===$('#call-note')){
+          syncMessage('Other device has a lead ready. Return to Calling after saving your work.');return;
+        }
+        if(listId!==remote.list_id||current()?.id!==remote.lead_id){
+          syncApplying=true;
+          const data=await api('/api/calling/lists/'+encodeURIComponent(remote.list_id)+'?view=source');
+          if(!syncEnabled)return;
+          const found=data.leads.findIndex(l=>l.id===remote.lead_id);
+          if(found<0){syncMessage('Shared company is unavailable. Choose a lead again on the other device.');return;}
+          listId=remote.list_id;localStorage.setItem('bmt-call-list',listId);
+          await refreshLists();
+          // Keep the shared company visible even when its outcome removed it from the uncalled queue.
+          if(!queue.some(l=>l.id===remote.lead_id))queue.unshift(data.leads[found]);
+          position=queue.findIndex(l=>l.id===remote.lead_id);renderCard();
+        }
+        syncPending=null;
+      }
+      syncMessage(remote.lead_id?'Connected · same company on both devices':'Connected · choose a company to start.');
+    }catch(e){syncMessage('Sync unavailable · '+e.message);}
+    finally{syncApplying=false;syncInFlight=false;if(syncEnabled&&syncRevision===0&&current()&&!syncPending)shareSelection();}
+  }
+  async function shareSelection(){
+    if(!syncEnabled||syncApplying||syncPending||!current())return;
+    if(syncRevision===null||syncInFlight){syncMessage('Connecting · wait before changing leads.');return;}
+    syncInFlight=true;
+    try{
+      const saved=await api('/api/calling/session',{method:'POST',body:JSON.stringify({revision:syncRevision,list_id:listId,lead_id:current().id})});
+      syncRevision=saved.revision;syncMessage('Connected · selection shared.');
+    }catch(e){syncRevision=null;syncMessage('Selection not shared · '+e.message);}
+    finally{syncInFlight=false;}
+  }
+  syncToggle.onchange=async()=>{
+    syncEnabled=syncToggle.checked;localStorage.setItem('bmt-call-sync',String(syncEnabled));
+    syncRevision=null;syncPending=null;
+    if(syncEnabled){await pollSelection();}
+    else syncMessage('Sync off · this device keeps its own selection.');
+  };
+  setInterval(pollSelection,2000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollSelection();});
   function jobFor(lead) { return jobs.find(j => j.lead_id===lead?.id); }
   function clearQueueForLoad() {
     queue=[];position=0;displayedLeadId=null;
@@ -173,16 +229,16 @@
     error('call-error','');
   }
   async function canLeave() {$('#call-note').disabled=true;try{await flushNotes();return true;}catch(e){error('call-error',e.message);return false;}finally{$('#call-note').disabled=false;}}
-  function next() { if (position<queue.length-1) position++; renderCard(); }
+  function next() { if (position<queue.length-1) position++; renderCard(); shareSelection(); }
   let navigating=false;
-  async function move(delta){if(callBusy||navigating)return;navigating=true;try{if(await canLeave()){position=Math.max(0,Math.min(queue.length-1,position+delta));renderCard();}}finally{navigating=false;}}
+  async function move(delta){if(callBusy||navigating)return;if(syncEnabled&&syncInFlight){syncMessage('Syncing · try again in a moment.');return;}navigating=true;try{if(await canLeave()){position=Math.max(0,Math.min(queue.length-1,position+delta));renderCard();await shareSelection();}}finally{navigating=false;}}
   $('#call-previous').onclick=()=>move(-1);
   $('#call-next').onclick=()=>move(1);
   $('#call-list').onchange=async()=>{
     const selected=$('#call-list').value;
-    if(callBusy || !await canLeave()) {$('#call-list').value=listId;return;}
+    if(callBusy || (syncEnabled&&syncInFlight) || !await canLeave()) {$('#call-list').value=listId;return;}
     listId=selected;clearQueueForLoad();
-    try {await refreshLists();} catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
+    try {await refreshLists();await shareSelection();} catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
   };
   $('#refresh-calls').onclick=async()=>{if(!callBusy && await canLeave())try{await refreshLists({restart:true});}catch(e){error('call-error',e.message);}};
   $('#call-details').onclick=()=>{if(current())openLead(current());};
@@ -201,6 +257,7 @@
       clearQueueForLoad();
       localStorage.setItem(callChangeKey,lead.id+':'+lead.revision);
       await refreshLists();
+      await shareSelection();
     } catch(e){
       if(saved)$('#call-progress').textContent='';
       if(attempted&&e.uncertain){outcomeNeedsReview.add(lead.id);markCRMStale();}
@@ -519,4 +576,5 @@
   setInterval(()=>{if(!document.hidden)refreshCounts();},30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCounts();});
   route();
+  if(syncEnabled)pollSelection();
 })();
