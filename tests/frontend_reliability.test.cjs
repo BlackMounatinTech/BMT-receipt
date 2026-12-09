@@ -113,8 +113,8 @@ test('switching lists hides the old card until the new list is available',async(
  nextList.resolve(h.response({leads:[{...lead,id:2,company:'Second list contractor'}]}));await switching;
  assert.equal(h.get('#call-card').hidden,false);assert.equal(h.get('#call-company').textContent,'Second list contractor');
 });
-test('the generic Called action is visible and other open CRM tabs discard the confirmed card',async()=>{
- assert.match(fs.readFileSync('crm_templates/crm.html','utf8'),/<button data-outcome="Called">Mark as called<\/button>/);
+test('the generic Called action is absent and other open CRM tabs discard the confirmed card',async()=>{
+ assert.doesNotMatch(fs.readFileSync('crm_templates/crm.html','utf8'),/<button data-outcome="Called">Mark as called<\/button>/);
  const h=await callingHarness();
  const reload=deferred();h.state.callFetch=p=>p==='/api/calling/lists/fixture'?reload.promise:undefined;
  const refreshing=h.handlers.storage[0]({key:'bmt-last-call-outcome',newValue:'1'});await tick();
