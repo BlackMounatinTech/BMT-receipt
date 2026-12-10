@@ -109,5 +109,5 @@
     restoreDrafts();
   }
   for(const b of $('#system-filters').querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;$('#system-filters').querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('selected',x===b));if(data)render();};
-  $('#system-refresh').onclick=load;document.addEventListener('crm-system-open',load);setInterval(()=>{if(!document.hidden&&location.hash==='#system')load();},30000);load();
+  $('#system-refresh').onclick=load;document.addEventListener('crm-system-open',load);setInterval(()=>{if(!document.hidden&&location.hash==='#system')load();},30000);if(location.hash==='#system')load();
 })();

@@ -2,7 +2,7 @@
 (() => {
   let listId = localStorage.getItem('bmt-call-list') || '', queue = [], position = 0;
   let bookingReturn='calling';
-  let listTicket=0;
+  let listTicket=0, listCatalog=null;
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const outcomeNeedsReview = new Set();
   const callChangeKey = 'bmt-last-call-outcome';
@@ -78,27 +78,27 @@
   }
   async function refreshLists({restart=false}={}) {
     const ticket=++listTicket;
-    const [data, pending] = await Promise.all([api('/api/calling/lists'),api('/api/booking/jobs')]);
+    if(!listCatalog||restart||!listCatalog.lists.some(l=>l.id===listId))listCatalog=await api('/api/calling/lists?summary=1');
     if(ticket!==listTicket)return;
-    jobs = pending.jobs;
+    const data=listCatalog;
     const select = $('#call-list'); select.replaceChildren(new Option('Choose a list',''));
     const visibleLists=data.lists.filter(l=>l.scheduled);
-    visibleLists.forEach(l=>select.append(new Option(`${l.name} · ${l.total} to call`,l.id)));
+    visibleLists.forEach(l=>select.append(new Option(l.total==null?l.name:`${l.name} · ${l.total} to call`,l.id)));
     if (!visibleLists.some(l => l.id===listId)) listId = visibleLists[0]?.id || '';
     select.value = listId;
     $('#call-list-description').textContent=visibleLists.find(l=>l.id===listId)?.description||'';
     if (listId) {
       const oldId = restart ? null : current()?.id || Number(localStorage.getItem('bmt-call-position:'+listId));
-      const loaded=(await api('/api/calling/lists/'+listId)).leads;
+      const loaded=(await api('/api/calling/lists/'+listId+'?booking=1')).leads;
       if(ticket!==listTicket)return;
       queue=loaded;
+      jobs=loaded.map(l=>l.booking_job).filter(Boolean);
       const found = queue.findIndex(l => l.id===oldId);
       position = found >= 0 ? found : Math.max(0,queue.findIndex(l => !l.outcome && !['Won','Lost','Call booked'].includes(l.status)));
       localStorage.setItem('bmt-call-list',listId);
     } else queue=[];
     outcomeNeedsReview.clear();
     renderCard();
-    await refreshCounts();
   }
   function jobFor(lead) { return jobs.find(j => j.lead_id===lead?.id); }
   function clearQueueForLoad() {
@@ -111,7 +111,12 @@
     clearQueueForLoad();
     try{await refreshLists();}catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
   }
-  document.addEventListener('visibilitychange',refreshVisibleCalling);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden||location.hash!=='#calling')return;
+    // Returning from the phone dialer must not erase a usable company or notes.
+    if(current())updateCompanyClock();
+    else refreshVisibleCalling();
+  });
   window.addEventListener('storage',event=>{
     if(event.key===callChangeKey)return refreshVisibleCalling();
   });
@@ -217,7 +222,7 @@
       if(nextLead)localStorage.setItem('bmt-call-position:'+sourceList,String(nextLead.id));
       clearQueueForLoad();
       localStorage.setItem(callChangeKey,lead.id+':'+lead.revision);
-      await refreshLists();
+      await refreshLists();refreshCounts();
 
     } catch(e){
       if(saved)$('#call-progress').textContent='';
@@ -253,7 +258,7 @@
   async function refreshBooked(){
     $('#refresh-booked').disabled=true;error('booked-error','');
     try{
-      const [data,pending]=await Promise.all([api('/api/leads'),api('/api/booking/jobs')]);jobs=pending.jobs;
+      const [data,pending]=await Promise.all([api('/api/leads?view=calendar'),api('/api/booking/jobs')]);jobs=pending.jobs;
       const rows=data.leads.filter(lead=>!lead.is_test&&lead.status==='Call booked'&&lead.call_start_utc).sort((a,b)=>a.call_start_utc.localeCompare(b.call_start_utc));
       $('#booked-count').textContent=`${rows.length} booked ${rows.length===1?'meeting':'meetings'}`;
       const root=$('#booked-list');root.replaceChildren();
@@ -315,7 +320,7 @@
     const target=location.hash.slice(1);
     if(!await canLeave()){if(globalThis.history?.replaceState)history.replaceState(null,'','#calling');else location.hash='calling';page('calling');return;}
     if(target==='calling') {
-      page('calling');try{await refreshLists();}catch(e){error('call-error',e.message);}
+      page('calling');try{if(current())renderCard();else await refreshLists();}catch(e){error('call-error',e.message);}
     } else if(target==='called'){page('called');await refreshCalled();}
     else if(target==='booked'){page('booked');await refreshBooked();}
     else if(target==='booking' && bookingLead) page('booking');
@@ -437,7 +442,7 @@
       research.open(lead.id);updateBookingFormat();location.hash='booking';page('booking');previewTime();
     }catch(e){if(returnTo!=='calling')throw e;error('call-error',e.message);}
   }
-  async function pendingBooking(leadId){jobs=(await api('/api/booking/jobs')).jobs;return jobs.find(j=>j.lead_id===leadId)||null;}
+  async function pendingBooking(leadId){jobs=(await api('/api/booking/jobs?lead_id='+leadId)).jobs;return jobs.find(j=>j.lead_id===leadId)||null;}
   async function reviewBooking(lead,returnTo='calling'){
     if(callBusy)return;const job=await pendingBooking(lead.id);if(!job)throw Error('No unfinished booking was found. Refresh this company and try again.');
     bookingLead=lead;bookingReturn=returnTo;$('#booking-company').textContent=lead.company;showResult(job);location.hash='booking';page('booking');
@@ -455,7 +460,7 @@
     if(['booking_project','booking_area'].includes(e.target.name))research.fieldsChanged();
     if(e.target.name==='note'&&bookingLead){$('#call-note').value=bf('note').value;rememberDraft(bookingLead,bf('note').value);}};
   $('#booking-edit-email').onclick=async()=>{
-    try{const data=await api('/api/leads');await openEmail(data.leads.find(l=>l.id===currentJob.lead_id));}
+    try{const data=await api('/api/leads/'+currentJob.lead_id);await openEmail(data.lead);}
     catch(e){$('#booking-result-state').textContent=e.message;}
   };
   function showResult(job){

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 function dom(){
- const all=new Set(),ids=new Map();
+ const all=new Set(),ids=new Map(),documentHandlers={};
  class Element{
   constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.style={};this.hidden=false;this.disabled=false;this.inert=false;this.open=false;this.isConnected=true;this.scrollTop=0;this.scrollLeft=0;this.classList={toggle(){},remove(){}};all.add(this);}
   get value(){if(this.tag==='select'){const option=this.options.find(o=>o.value===this._value);return option?.value??(this._value===undefined?this.options[0]?.value||'':'');}return this._value||'';}
@@ -32,7 +32,7 @@ function dom(){
  const walk=node=>[node,...(node.children||[]).flatMap(walk)];
  const matches=(n,selector)=>selector.split(',').some(raw=>{const s=raw.trim();if(s.startsWith('.'))return (n.className||'').split(' ').includes(s.slice(1));if(s.startsWith('#'))return n.id===s.slice(1);const data=s.match(/^\[data-(\w+)\]$/);if(data)return n.dataset[data[1]]!==undefined;const m=s.match(/^(\w+)(?:\[(\w+(?:-\w+)*)(?:=['"]?([^'"\]]+)['"]?)?\])?$/);if(!m||n.tag!==m[1])return false;if(!m[2])return true;const value=m[2]==='data-draft-key'?n.dataset.draftKey:n[m[2]];return m[3]===undefined?value!==undefined:String(value)===m[3];});
  const get=selector=>{if(selector.startsWith('#')){const id=selector.slice(1);for(const e of all)if(e.id===id)return e;if(!ids.has(id)){const e=new Element();e.id=id;ids.set(id,e);}return ids.get(id);}if(!ids.has(selector))ids.set(selector,new Element());return ids.get(selector);};
- const document={activeElement:null,hidden:false,querySelector:get,querySelectorAll:selector=>[...all].filter(n=>matches(n,selector)),getElementById:id=>get('#'+id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text}),addEventListener(){},dispatchEvent(){}};
+ const document={activeElement:null,hidden:false,querySelector:get,querySelectorAll:selector=>[...all].filter(n=>matches(n,selector)),getElementById:id=>get('#'+id),createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text}),addEventListener:(name,fn)=>(documentHandlers[name]??=[]).push(fn),dispatchEvent(){}};
  class Option extends Element{constructor(text,value){super('option');this.textContent=text;this.value=value;}}
  // Model successful controls: an unmatched select has no selected option and is omitted.
  // Inert controls remain successful controls, unlike disabled controls.
@@ -41,7 +41,7 @@ function dom(){
   *[Symbol.iterator](){yield* this.items;}
  }
  function makeForm(selector,definitions){const form=get(selector);form.tag='form';const fields={};for(const [name,options]of Object.entries(definitions)){const e=new Element(options?'select':'input');e.name=name;if(options)for(const value of options)e.append(new Option(value,value));fields[name]=e;form.append(e);}form.elements=new Proxy({namedItem:name=>fields[name]||walk(form).find(n=>n.name===name)||null},{get:(o,k)=>k in o?o[k]:fields[k]||walk(form).find(n=>n.name===k)});return {form,fields};}
- return {Element,Option,FormData,document,get,walk,makeForm};
+ return {Element,Option,FormData,document,get,walk,makeForm,documentHandlers};
 }
 function crmHarness({hash='#prospects',leads=[]}={}){
  const d=dom(),events=[],handlers={},definitions={};for(const k of ['company','contact','phone','email','need','call_date','call_time','booking_phone','zoom_url','instagram','location','contact_account','last_contacted_date','note'])definitions[k]=null;
@@ -51,9 +51,10 @@ function crmHarness({hash='#prospects',leads=[]}={}){
  const state={leads:structuredClone(leads),conversations:[],fetch:null,requests:[],confirmations:[],intervals:[]};
  const ctx={console,Intl,Date,URLSearchParams,Event:class{constructor(type){this.type=type;}},Option:d.Option,FormData:d.FormData,document:d.document,location,localStorage:{getItem:()=>null,setItem(){},removeItem(){}},setInterval:fn=>state.intervals.push(fn),setTimeout:()=>1,clearTimeout(){},confirm:text=>{state.confirmations.push(text);return true;},addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn),OutreachList:require('../crm_static/outreach_list.js'),fetch:async(path,options={})=>{
  state.requests.push([path,options]);if(state.fetch){const handled=state.fetch(path,options);if(handled!==undefined)return await handled;}
- if(path==='/api/leads')return response({leads:structuredClone(state.leads)});
+ if(path==='/api/leads'||path.startsWith('/api/leads?view='))return response({leads:structuredClone(state.leads)});
  if(path==='/api/sales-close/appointments')return response({appointments:[]});
  if(path==='/api/outreach-inbox?compact=1')return response({conversations:structuredClone(state.conversations)});
+ if(/^\/api\/leads\/\d+$/.test(path)&&!options.method)return response({lead:structuredClone(state.leads.find(l=>l.id===Number(path.split('/').pop())))});
  if(path.endsWith('/notes'))return response({notes:[]});
  throw Error('Unexpected request '+path);
  }};ctx.window=ctx;d.document.dispatchEvent=event=>events.push(event.type);vm.createContext(ctx);for(const file of ['lead_time.js','outreach_table.js','crm.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),ctx);return {...d,ctx,fields,form,state,events,handlers,response,viewButtons};
@@ -78,9 +79,9 @@ async function callingHarness(){
   if(h.state.callFetch){const result=h.state.callFetch(p,o);if(result!==undefined)return result;}
   if(p.includes('/booking-research?'))return h.response({job:null,report:null,material:{service:'',area:'',photo:null}});
   if(p==='/api/calling/counts')return h.response({today:1,total:10,booked:0,closes:0});
-  if(p==='/api/calling/lists')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true,total:h.state.callLeads.length}]});
-  if(p==='/api/booking/jobs')return h.response({jobs:[]});
-  if(p==='/api/calling/lists/fixture')return h.response({leads:structuredClone(h.state.callLeads)});
+  if(p==='/api/calling/lists?summary=1')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true,total:h.state.callLeads.length}]});
+  if(p.startsWith('/api/booking/jobs'))return h.response({jobs:[]});
+  if(p==='/api/calling/lists/fixture?booking=1')return h.response({leads:structuredClone(h.state.callLeads)});
   if(p==='/api/calling/leads/1/notes')return h.response({version:1});
  };
  for(const file of ['booking_research.js','calling.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),h.ctx);await tick();await tick();
@@ -95,18 +96,18 @@ test('failed note save keeps the draft and prevents the disposition and Next, wi
 });
 test('confirmed disposition removes the previous card even if the next list request fails',async()=>{
  const h=await callingHarness();let outcomes=0,failRefresh=false;
- h.state.callFetch=(p,o)=>{if(p.endsWith('/outcome')){outcomes++;failRefresh=true;h.state.callLeads=[];return h.response({ok:true});}if(p==='/api/calling/lists'&&failRefresh)return {ok:false,status:502,text:async()=>'<html>restarting</html>'};};
+ h.state.callFetch=(p,o)=>{if(p.endsWith('/outcome')){outcomes++;failRefresh=true;h.state.callLeads=[];return h.response({ok:true});}if(p==='/api/calling/lists/fixture?booking=1'&&failRefresh)return {ok:false,status:502,text:async()=>'<html>restarting</html>'};};
  h.get('#call-note').value='cant understand';h.get('#call-note').oninput();const start=h.state.requests.length;await h.notInterested.onclick();
  assert.equal(outcomes,1);assert.match(h.get('#call-error').textContent,/Call outcome saved.*Click Refresh/);assert.equal(h.get('#call-card').hidden,true);assert.equal(h.storage.get('bmt-last-call-outcome'),lead.id+':'+lead.revision);await h.notInterested.onclick();assert.equal(outcomes,1);
  assert(!h.state.requests.slice(start).some(([p])=>['/api/leads','/api/sales-close/appointments','/api/outreach-inbox?compact=1'].includes(p)),'finishing a call must not download the entire CRM');
  failRefresh=false;await h.get('#refresh-calls').onclick();assert.equal(h.get('#call-card').hidden,true);assert.equal(outcomes,1);
- h.ctx.location.hash='#prospects';h.ctx.showPage('prospects');await tick();assert(h.state.requests.slice(start).some(([p])=>p==='/api/leads'),'the next main CRM navigation refreshes the stale cache');
+ h.ctx.location.hash='#prospects';h.ctx.showPage('prospects');await tick();assert(h.state.requests.slice(start).some(([p])=>(p==='/api/leads'||p.startsWith('/api/leads?view='))),'the next main CRM navigation refreshes the stale cache');
 });
 test('switching lists hides the old card until the new list is available',async()=>{
  const h=await callingHarness(),nextList=deferred();
  h.state.callFetch=p=>{
-  if(p==='/api/calling/lists')return h.response({lists:['fixture','other'].map(id=>({id,name:id,scheduled:true,total:1}))});
-  if(p==='/api/calling/lists/other')return nextList.promise;
+  if(p==='/api/calling/lists?summary=1')return h.response({lists:['fixture','other'].map(id=>({id,name:id,scheduled:true,total:1}))});
+  if(p==='/api/calling/lists/other?booking=1')return nextList.promise;
  };
  h.get('#call-list').value='other';const switching=h.get('#call-list').onchange();await tick();
  assert.equal(h.get('#call-card').hidden,true);
@@ -116,7 +117,7 @@ test('switching lists hides the old card until the new list is available',async(
 test('the generic Called action is absent and other open CRM tabs discard the confirmed card',async()=>{
  assert.doesNotMatch(fs.readFileSync('crm_templates/crm.html','utf8'),/<button data-outcome="Called">Mark as called<\/button>/);
  const h=await callingHarness();
- const reload=deferred();h.state.callFetch=p=>p==='/api/calling/lists/fixture'?reload.promise:undefined;
+ const reload=deferred();h.state.callFetch=p=>p==='/api/calling/lists/fixture?booking=1'?reload.promise:undefined;
  const refreshing=h.handlers.storage[0]({key:'bmt-last-call-outcome',newValue:'1'});await tick();
  assert.equal(h.get('#call-card').hidden,true);
  reload.resolve(h.response({leads:[]}));await refreshing;
@@ -263,7 +264,7 @@ test('prospect cards show a compact brief, open the full note and complete only 
 });
 test('a saved note appears immediately even if a secondary refresh is unavailable',async()=>{
  const h=crmHarness({leads:[{...lead,latest_note:{id:1,text:'Old update',author:'Michael',created_at:'2026-12-01T12:00:00Z'}}]});await tick();await h.ctx.openLead(h.state.leads[0]);h.fields.note.value='Most recent call: reschedule in a few weeks.';
- h.state.fetch=(path,options)=>{if(path==='/api/leads/1'&&options.method==='PATCH'){const updated={...h.state.leads[0],revision:2,latest_note:{id:2,text:JSON.parse(options.body).note,author:'Michael',created_at:'2026-12-03T17:13:17Z'}};h.state.leads=[updated];return h.response({ok:true,rescheduled:false,lead:updated});}if(path==='/api/sales-close/appointments')return {ok:false,status:503,text:async()=>'<html>unavailable</html>'};};
+ h.state.fetch=(path,options)=>{if(path==='/api/leads/1'&&options.method==='PATCH'){const updated={...h.state.leads[0],revision:2,latest_note:{id:2,text:JSON.parse(options.body).note,author:'Michael',created_at:'2026-12-03T17:13:17Z'}};h.state.leads=[updated];return h.response({ok:true,rescheduled:false,lead:updated});}if(path==='/api/leads?view=prospects')return {ok:false,status:503,text:async()=>'<html>unavailable</html>'};};
  await h.form.onsubmit({preventDefault(){}});assert.equal(h.get('#editor').open,false);assert.equal(h.get('#lead-list').querySelector('.prospect-note-preview').textContent,'Most recent call: reschedule in a few weeks.');assert.equal(h.get('#error').hidden,false);
 });
 test('uncertain follow-up completion requires a read before another write',async()=>{
@@ -308,7 +309,7 @@ test('outreach parent render preserves the helper scroll wrapper state',async()=
  const h=crmHarness();await tick();h.state.conversations=[{...lead,stage:'Outreach',new_reply:true,has_human_reply:true,conversation_state:'Needs reply'}];h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();const root=h.get('#lead-list'),old=root.querySelector('.outreach-table-wrap');assert(old);old.scrollTop=220;old.scrollLeft=180;h.ctx.render();const next=root.querySelector('.outreach-table-wrap');assert.equal(next.scrollTop,220);assert.equal(next.scrollLeft,180);
 });
 test('main refresh discards an older response and normal nav emits one open event',async()=>{
- const h=crmHarness({leads:[lead]});await tick();const pending=[];h.state.fetch=p=>p==='/api/leads'?new Promise(resolve=>pending.push(resolve)):undefined;
+ const h=crmHarness({leads:[lead]});await tick();const pending=[];h.state.fetch=p=>(p==='/api/leads'||p.startsWith('/api/leads?view='))?new Promise(resolve=>pending.push(resolve)):undefined;
  const a=h.ctx.load(),b=h.ctx.load();pending[1](h.response({leads:[{...lead,company:'Newest company',revision:2}]}));await b;pending[0](h.response({leads:[lead]}));await a;const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/Newest company/);
  h.events.length=0;h.get('#nav-stats').onclick();assert.equal(h.events.length,0);for(const fn of h.handlers.hashchange)await fn();assert.equal(h.events.filter(x=>x==='crm-stats-open').length,1);
 });
@@ -339,12 +340,12 @@ test('adding a callback defaults to Calling while editing an active prospect pre
 });
 test('a newly saved email prospect is revealed in All with incompatible filters cleared',async()=>{
  const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();h.get('#search').value='Old search';h.get('#outreach-platform').value='Facebook DM';h.get('#outreach-status').value='Contacted';
- h.state.fetch=(p,o)=>{if(p==='/api/leads'&&o.method==='POST'){const data=JSON.parse(o.body),created={...lead,...data,id:2,stage:'Outreach'};h.state.leads.push(created);h.state.conversations.push({...created,conversation_state:'Date not recorded',new_reply:false});return h.response({id:2});}};
+ h.state.fetch=(p,o)=>{if((p==='/api/leads'||p.startsWith('/api/leads?view='))&&o.method==='POST'){const data=JSON.parse(o.body),created={...lead,...data,id:2,stage:'Outreach'};h.state.leads.push(created);h.state.conversations.push({...created,conversation_state:'Date not recorded',new_reply:false});return h.response({id:2});}};
  await h.ctx.openLead();h.fields.company.value='New email prospect';h.fields.phone.value='916-555-0101';h.fields.email.value='new@example.test';await h.form.onsubmit({preventDefault(){}});assert.equal(h.get('#search').value,'');assert.equal(h.get('#outreach-platform').value,'');assert.equal(h.get('#outreach-status').value,'');const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/New email prospect/);assert.equal(h.get('#outreach-freshness').textContent,'Added New email prospect to Outreach.');
 });
 test('saving during an older inbox request awaits a queued fresh read before completing',async()=>{
  const h=crmHarness();await tick();h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();const reads=[];let created;
- h.state.fetch=(p,o)=>{if(p==='/api/outreach-inbox?compact=1'){const next=deferred();reads.push(next);return next.promise;}if(p==='/api/leads'&&o.method==='POST'){created={...lead,...JSON.parse(o.body),id:2,stage:'Outreach',conversation_state:'Date not recorded',new_reply:false};h.state.leads.push(created);return h.response({id:2});}};
+ h.state.fetch=(p,o)=>{if(p==='/api/outreach-inbox?compact=1'){const next=deferred();reads.push(next);return next.promise;}if((p==='/api/leads'||p.startsWith('/api/leads?view='))&&o.method==='POST'){created={...lead,...JSON.parse(o.body),id:2,stage:'Outreach',conversation_state:'Date not recorded',new_reply:false};h.state.leads.push(created);return h.response({id:2});}};
  const old=h.ctx.refreshInbox();await h.ctx.openLead();h.fields.company.value='Saved after old request';h.fields.phone.value='916-555-0101';h.fields.email.value='new@example.test';let finished=false;const save=h.form.onsubmit({preventDefault(){}}).then(()=>{finished=true;});await tick();assert.equal(reads.length,1);assert.equal(finished,false);reads[0].resolve(h.response({conversations:[]}));await tick();assert.equal(reads.length,2);assert.equal(finished,false);assert.equal(h.form.inert,true);h.ctx.refreshInbox();await tick();assert.equal(reads.length,2,'ordinary polling shares the in-flight read without queuing more work');reads[1].resolve(h.response({conversations:[created]}));await save;await old;assert.equal(finished,true);assert.equal(h.form.inert,false);const text=n=>(n.textContent||'')+(n.children||[]).map(text).join('');assert.match(text(h.get('#lead-list')),/Saved after old request/);
 });
 test('email retry sends review evidence only after the operator confirms Sent mail',async()=>{
@@ -379,11 +380,11 @@ test('ordinary document upload preserves an unsaved contract-status choice',asyn
  const h=customerHarness();await h.ctx.window.BMTCustomerProfile.open(1);h.form.elements.contract_status.value='Signed';h.fields.notes.value='Pending profile notes';h.form.oninput();h.upload.fields.kind.value='Invoice';h.state.fetch=async()=>({ok:true,json:async()=>({...h.fixtures[1],documents:[{id:9,kind:'Invoice',filename:'invoice.pdf'}]})});await h.upload.form.onsubmit({preventDefault(){},currentTarget:h.upload.form});assert.equal(h.form.elements.contract_status.value,'Signed');assert.equal(h.fields.notes.value,'Pending profile notes');let posted;h.state.api=(p,o)=>{if(o){posted=JSON.parse(o.body);return {...h.fixtures[1],revision:1,data:posted.data,contract_status:'Signed'};}};await h.form.onsubmit({preventDefault(){}});assert.equal(posted.data.contract_status,'Signed');assert.equal(posted.revision,0);
 });
 test('System refresh keeps newer draft text and maintains pending-form locks',()=>{
- let forms=[];const document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,$:()=>({querySelectorAll:()=>[]}),api:()=>new Promise(()=>{}),setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={captureDrafts,restoreDrafts,clearedDrafts,submittedDrafts,pendingDrafts};})();');vm.runInNewContext(source,ctx);
+ let forms=[];const document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,location:{hash:'#calling'},$:()=>({querySelectorAll:()=>[]}),api:()=>new Promise(()=>{}),setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={captureDrafts,restoreDrafts,clearedDrafts,submittedDrafts,pendingDrafts};})();');vm.runInNewContext(source,ctx);
  const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(){return this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];ctx.audit.captureDrafts();ctx.audit.submittedDrafts.set('outcome:1',JSON.stringify(old.fields.map(f=>f.value)));ctx.audit.pendingDrafts.add('outcome:1');ctx.audit.clearedDrafts.add('outcome:1');old.fields[2].value='Later evidence';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Later evidence');assert.equal(next.inert,true);ctx.audit.pendingDrafts.delete('outcome:1');ctx.audit.restoreDrafts();assert.equal(next.inert,false);
 });
 test('System preserves later typing when a successful write cannot refresh its result',async()=>{
- let forms=[];const element={querySelectorAll:()=>[]},document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,$:()=>element,api:async(p,o)=>{if(o)return {};throw Error('Offline refresh');},setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={write,captureDrafts,restoreDrafts};})();');vm.runInNewContext(source,ctx);
+ let forms=[];const element={querySelectorAll:()=>[]},document={activeElement:null,querySelectorAll:()=>forms,addEventListener(){}},ctx={document,location:{hash:'#calling'},$:()=>element,api:async(p,o)=>{if(o)return {};throw Error('Offline refresh');},setInterval(){}};const source=fs.readFileSync('crm_static/outreach_system.js','utf8').replace(/\}\)\(\);\s*$/,'globalThis.audit={write,captureDrafts,restoreDrafts};})();');vm.runInNewContext(source,ctx);
  const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(selector){return selector==='button[type=submit]'?[]:this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];await ctx.audit.write({op:'outcome',id:1},old);assert.equal(old.inert,false);old.fields[2].value='Typed after failed refresh';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Typed after failed refresh');
 });
 
@@ -409,4 +410,36 @@ test('failed star preserves the current company and notes and shows the error',a
  assert.equal(h.get('#call-company').textContent,lead.company);
  assert.match(h.get('#call-error').textContent,/Refresh/);
  assert.equal(h.get('#call-favorite').disabled,false);
+});
+
+test('Calling boot and twenty returns from the dialer keep the company and avoid unrelated downloads',async()=>{
+ const h=await callingHarness();
+ assert(!h.state.requests.some(([p])=>p==='/api/leads'||p.startsWith('/api/leads?')||p==='/api/sales-close/appointments'||p.startsWith('/api/outreach-inbox')||p==='/api/booking/jobs'));
+ assert(h.state.requests.some(([p])=>p==='/api/calling/lists?summary=1'));
+ assert(h.state.requests.some(([p])=>p==='/api/calling/lists/fixture?booking=1'));
+ h.state.callLeads.push({...h.state.callLeads[0],id:2,company:'Next contractor'});
+ await h.get('#refresh-calls').onclick();
+ h.get('#call-note').value='Keep this voice-dictated draft';h.get('#call-note').oninput();
+ const start=h.state.requests.length;
+ h.state.callFetch=()=>({ok:false,status:503,text:async()=>'<html>busy</html>'});
+ for(let n=0;n<20;n++){
+  h.document.hidden=true;for(const fn of h.documentHandlers.visibilitychange||[])await fn();
+  h.document.hidden=false;for(const fn of h.documentHandlers.visibilitychange||[])await fn();
+ }
+ assert.equal(h.get('#call-card').hidden,false);
+ assert.equal(h.get('#call-company').textContent,lead.company);
+ assert.equal(h.get('#call-note').value,'Keep this voice-dictated draft');
+ assert(!h.state.requests.slice(start).some(([p])=>p.includes('/lists')||p.includes('/booking/jobs')||p.startsWith('/api/leads')||p.includes('/outreach-inbox')));
+ h.state.callFetch=null;
+ await h.get('#call-next').onclick();assert.equal(h.get('#call-company').textContent,'Next contractor');
+});
+test('Prospects, Customers, Calendar and Outreach fetch their own data only',async()=>{
+ const h=crmHarness({leads:[lead]});await tick();
+ assert.deepEqual(h.state.requests.map(([p])=>p),['/api/leads?view=prospects']);
+ let start=h.state.requests.length;h.ctx.location.hash='#customers';h.ctx.showPage('customers');await tick();
+ assert.deepEqual(h.state.requests.slice(start).map(([p])=>p),['/api/leads?view=customers']);
+ start=h.state.requests.length;h.ctx.location.hash='#calendar';h.ctx.showPage('calendar');await tick();
+ assert.deepEqual(h.state.requests.slice(start).map(([p])=>p).sort(),['/api/leads?view=calendar','/api/sales-close/appointments'].sort());
+ start=h.state.requests.length;h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();
+ assert.deepEqual(h.state.requests.slice(start).map(([p])=>p),['/api/outreach-inbox?compact=1']);
 });

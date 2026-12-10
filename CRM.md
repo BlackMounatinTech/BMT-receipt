@@ -39,3 +39,11 @@ The CRM was developed in an isolated worktree so pre-existing edits to profile P
 ## Phone and laptop calling sync — December 9, 2026
 
 Calling works independently on each device. Use the large star button to save the current company to Active prospects (Tier 2) without a form or advancing the lead. Complete notes, emails and bookings later. Starring does not log a call, send anything or create a meeting. Shared phone/laptop cursor sync has been removed.
+
+## Section loading and returning from a phone call — December 10, 2026
+
+Calling keeps its current company and note draft in memory when the app returns from the dialer or from another CRM section. Returning does not clear or reload the queue. Explicit Refresh, list changes and confirmed call outcomes still refresh the selected list; confirmed outcomes discard the previous card before loading another, preventing duplicate dispositions. The list picker loads names/descriptions without constructing all queues. Only the selected queue downloads its leads and related booking state.
+
+Active Prospects, Customers and Calendar use scoped lead reads. Only Calendar loads onboarding appointments; only Outreach loads its conversation inbox. Hidden automation/vision sections no longer fetch their data on startup. Single-company hours and booking-email actions fetch that company directly. Versioned JS/CSS may be cached; HTML and CRM data remain no-store.
+
+CRM SQLite uses WAL for concurrent readers/writers. Ordinary counter reads no longer reserve a database write lock or replay all old call events. Booking job serialization reuses its open database connection. Genuine database busy errors are logged and reported as temporary busy responses rather than a misleading restart claim. Verified 227 backend tests, 48 reliability/UI tests, and 35 priorities UI checks, including twenty dialer return cycles with failed reads and a counter read during another thread's note save. No live calls, emails or bookings were created in testing.

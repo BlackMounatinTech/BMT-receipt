@@ -3,6 +3,7 @@ import os
 import json
 import secrets
 import hmac
+import sqlite3
 from datetime import date
 from flask import Flask, jsonify, render_template, request, session, send_file, send_from_directory, abort, redirect
 import crm_store as store
@@ -22,6 +23,14 @@ app.secret_key = session_secret()
 app.config.update(MAX_CONTENT_LENGTH=5_000_000, SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SAMESITE='Strict', SESSION_COOKIE_SECURE=bool(os.environ.get('RENDER')),
                   SESSION_COOKIE_NAME='bmt_crm')
+
+@app.errorhandler(sqlite3.OperationalError)
+def database_error(exc):
+    if 'locked' not in str(exc).lower() and 'busy' not in str(exc).lower():
+        raise exc
+    app.logger.warning('CRM database busy on %s',request.path,exc_info=True)
+    return jsonify(error='CRM is busy. Keep your current company and try again in a moment.'),503,{'Retry-After':'1'}
+
 
 @app.before_request
 def protect():
@@ -48,7 +57,9 @@ def protect_email_research_contact():
 
 @app.after_request
 def headers(response):
-    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Cache-Control'] = ('public, max-age=86400, immutable'
+        if request.path.startswith('/crm-assets/') and request.args.get('v') and request.path.endswith(('.js','.css'))
+        else 'no-store')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
@@ -153,7 +164,8 @@ def followup_update(lead_id):
 
 @app.get('/api/leads')
 def leads():
-    return jsonify(leads=store.list_leads())
+    try:return jsonify(leads=store.list_leads(request.args.get('view')))
+    except ValueError as exc:return jsonify(error=str(exc)),400
 
 @app.route('/api/leads/<int:n>/sales-call',methods=['GET','POST'])
 def sales_call_facts(n):
@@ -613,6 +625,12 @@ def import_instagram():
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
 
+@app.get('/api/leads/<int:n>')
+def lead_details(n):
+    lead=store.get_lead(n)
+    return (jsonify(lead=lead),200) if lead else (jsonify(error='Company not found.'),404)
+
+
 @app.patch('/api/leads/<int:n>')
 def update(n):
     try:
@@ -754,7 +772,7 @@ def confirm_appointment(n):
 @app.get('/api/calling/lists')
 def call_lists():
     import crm_calling
-    return jsonify(lists=crm_calling.lists())
+    return jsonify(lists=crm_calling.lists(summary_only=request.args.get('summary')=='1'))
 
 
 @app.get('/api/calling/counts')
@@ -772,7 +790,16 @@ def reset_call_day():
 @app.get('/api/calling/lists/<list_id>')
 def call_list(list_id):
     import crm_calling
-    return jsonify(leads=crm_calling.items(list_id,uncalled_only=request.args.get('view')!='source'))
+    rows=crm_calling.items(list_id,uncalled_only=request.args.get('view')!='source')
+    if request.args.get('booking')=='1':
+        import crm_booking
+        ids={lead['id'] for lead in rows}
+        with store.connect() as con:
+            crm_booking.schema(con)
+            jobs={r['lead_id']:crm_booking.public_job(dict(r),con) for r in con.execute(
+                "SELECT * FROM crm_booking_jobs WHERE state!='abandoned' ORDER BY updated_at") if r['lead_id'] in ids}
+        for lead in rows:lead['booking_job']=jobs.get(lead['id'])
+    return jsonify(leads=rows)
 
 
 @app.post('/api/calling/import')
@@ -873,7 +900,11 @@ def booking_jobs():
     import crm_booking
     with store.connect() as con:
         crm_booking.schema(con)
-        return jsonify(jobs=[crm_booking.public_job(dict(r)) for r in con.execute("SELECT * FROM crm_booking_jobs WHERE state!='abandoned' ORDER BY updated_at DESC")])
+        lead_id=request.args.get('lead_id',type=int)
+        query="SELECT * FROM crm_booking_jobs WHERE state!='abandoned'"
+        args=()
+        if lead_id is not None:query+=' AND lead_id=?';args=(lead_id,)
+        return jsonify(jobs=[crm_booking.public_job(dict(r),con) for r in con.execute(query+' ORDER BY updated_at DESC',args)])
 
 
 @app.post('/api/leads/<int:lead_id>/book')

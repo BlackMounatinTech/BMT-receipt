@@ -64,9 +64,12 @@ def call_counts(reset=False, instant=None):
     end = (local.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)).astimezone(timezone.utc).isoformat(timespec='seconds')
     with store.connect() as con:
         schema(con)
-        con.execute('BEGIN IMMEDIATE')
         # Recover calls already recorded by the first release, without counting DMs.
-        for note in con.execute("SELECT id,lead_id,text,created_at FROM crm_notes WHERE text LIKE 'Phone: %'"):
+        legacy=con.execute("SELECT id,lead_id,text,created_at FROM crm_notes n WHERE text LIKE 'Phone: %' AND NOT EXISTS (SELECT 1 FROM crm_call_events e WHERE e.event_key='note:'||n.id)").fetchall()
+        legacy=[note for note in legacy if note['text'].split('\n',1)[0][7:] in ('Called','No answer','Not interested','Follow up')]
+        if reset or legacy:con.execute('BEGIN IMMEDIATE')
+        else:con.execute('BEGIN')
+        for note in legacy:
             result=note['text'].split('\n',1)[0][7:]
             if result in ('Called','No answer','Not interested','Follow up'):
                 record_event(con,'note:'+str(note['id']),note['lead_id'],result,note['created_at'],historical=True)
@@ -222,7 +225,7 @@ def import_list(name, rows, commit=False, priority_schedule=''):
     return dict(**summary, list_id=list_id if commit else None, name=name)
 
 
-def lists():
+def lists(*, summary_only=False):
     with store.connect() as con:
         schema(con)
         imported_lists = [dict(r) for r in con.execute('''SELECT l.*, COUNT(i.lead_id) AS total,
@@ -230,6 +233,16 @@ def lists():
             FROM crm_call_lists l LEFT JOIN crm_call_items i ON i.list_id=l.id
             GROUP BY l.id ORDER BY l.created_at DESC, l.rowid DESC''')]
     import crm_schedules
+    if summary_only:
+        # Names for the picker; do not build every other calling queue just to show it.
+        scheduled=[dict(id='schedule:'+kind,name='BMT USA Marketing Leads '+name+' List 1',
+                        total=None,scheduled=True,description=crm_schedules.DESCRIPTIONS[kind])
+                   for kind,name in crm_schedules.NAMES.items()]
+        extra=[dict(id=key,name=name,total=None,scheduled=True,description=description) for key,name,description in (
+            ('dm-leads','DM leads','Companies that agreed to a phone call in outreach.'),
+            ('warm-leads','Warm Leads','Companies selected from outreach for a phone call.'),
+            ('schedule:research','Needs research','Companies with missing hours, sources or time zones.'))]
+        return scheduled+extra
     queues=[]
     for list_id,name,description in (
         ('dm-leads','DM leads','Companies that agreed to a phone call in outreach. Newest handoffs first.'),

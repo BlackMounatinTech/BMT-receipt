@@ -23,7 +23,7 @@ def rows():
         booking_schema(con)
         pending={}
         for job in con.execute("SELECT * FROM crm_booking_jobs WHERE state!='abandoned' ORDER BY updated_at"):
-            pending[job['lead_id']]=public_job(dict(job))
+            pending[job['lead_id']]=public_job(dict(job),con)
         result=[]
         for row in con.execute("SELECT l.*,COALESCE(n.text,'') AS call_notes,COALESCE(n.version,0) AS note_version FROM crm_leads l LEFT JOIN crm_call_notes n ON n.lead_id=l.id"):
             lead=dict(row)

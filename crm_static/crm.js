@@ -16,7 +16,7 @@ const snapshot = () => JSON.stringify(Object.fromEntries(new FormData(form)));
 function apiUnavailable(response, options = {}, unreadable = false) {
   const writing = !['GET','HEAD'].includes((options.method || 'GET').toUpperCase());
   const status = response?.status;
-  const detail = status >= 400 ? `CRM temporarily unavailable (HTTP ${status}). It may be restarting.` : unreadable ? 'CRM returned an unreadable response.' : 'Could not reach the CRM.';
+  const detail = status >= 400 ? `CRM temporarily unavailable (HTTP ${status}).` : unreadable ? 'CRM returned an unreadable response.' : 'Could not reach the CRM.';
   const error = Error(detail + (writing ? ' Your change may already be saved. Refresh to check before trying again.' : ' Wait a moment, then refresh.'));
   error.status = status; error.uncertain = writing;
   return error;
@@ -38,7 +38,7 @@ async function api(path, options = {}) {
   catch { throw apiUnavailable(null, options); }
   return readAPIResponse(response, options);
 }
-function markCRMStale() { crmRefreshNeeded = true; ++loadTicket; }
+function markCRMStale() { crmRefreshNeeded = true; ++loadTicket; workspaceLoading=null; }
 function prospectNotePreview(note) {
   const lines=(note?.text||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   const rationale=lines.find(line=>/^Owner decision \/ rationale:/i.test(line));
@@ -51,7 +51,7 @@ function prospectNotePreview(note) {
 }
 function applySavedLead(lead) {
   if(!lead)return;
-  ++loadTicket;
+  ++loadTicket;workspaceLoading=null;
   const index=leads.findIndex(row=>row.id===lead.id);
   if(index<0)leads.unshift(lead);else leads[index]=lead;
   document.dispatchEvent(new Event('crm-leads-updated'));
@@ -61,7 +61,7 @@ async function refreshProspect(id) {
   if(followupPending.has(id))return;
   followupPending.add(id);render();
   try {
-    const data=await api('/api/leads'),lead=data.leads.find(row=>row.id===id);
+    const data=await api('/api/leads/'+id),lead=data.lead;
     if(!lead)throw Error('This prospect is no longer available. Refresh the CRM.');
     followupRefreshRequired.delete(id);followupErrors.delete(id);applySavedLead(lead);
   } catch(error) {followupErrors.set(id,error.message);}
@@ -194,17 +194,31 @@ function refreshInbox({fresh=false}={}) {
   })();
   return inboxRefreshPromise;
 }
-let onboardingAppointments=[];
+let onboardingAppointments=[], loadedWorkspace=null, workspaceLoading=null;
+function mainWorkspace(){
+  const name=location.hash.slice(1);
+  if(['customers','calendar','prospects'].includes(name))return name;
+  return ['calling','called','booked','booking','followups','outreach','email-outreach','employees','stats','system','sales-call','onboarding','practice','procedures','scripts','vision'].includes(name)?null:'prospects';
+}
 async function load() {
-  const ticket=++loadTicket;
+  const section=mainWorkspace();
+  if(!section){
+    if(location.hash==='#outreach')return refreshInbox({fresh:true});
+    if(location.hash==='#followups')render();
+    return true;
+  }
+  const ticket=++loadTicket;workspaceLoading=section;
   try {
-    const [next,nextAppointments]=await Promise.all([api('/api/leads'),api('/api/sales-close/appointments')]);
-    if(ticket!==loadTicket)return false;
-    leads=next.leads;onboardingAppointments=nextAppointments.appointments;render();renderCalendar();await refreshInbox({fresh:true});
-    if(ticket!==loadTicket)return false;
+    const [next,nextAppointments]=await Promise.all([api('/api/leads?view='+section),
+      section==='calendar'?api('/api/sales-close/appointments'):Promise.resolve({appointments:[]})]);
+    if(ticket!==loadTicket||mainWorkspace()!==section)return false;
+    leads=next.leads;onboardingAppointments=nextAppointments.appointments;loadedWorkspace=section;
+    if(section==='calendar')renderCalendar();else render();
     crmRefreshNeeded=false;document.dispatchEvent(new Event('crm-leads-updated'));$('#error').hidden=true;$('#sync').textContent='Saved on your shared CRM.';return true;
   } catch(e) { if(ticket===loadTicket){$('#error').textContent=e.message;$('#error').hidden=false;}return false; }
+  finally {if(ticket===loadTicket)workspaceLoading=null;}
 }
+
 function callFields() {
   const booked = !!editing && field('status').value === 'Call booked';
   const phoneBooking=editing?.booking_mode==='phone';
@@ -332,11 +346,11 @@ form.onsubmit = async event => {
     if(saved.lead)applySavedLead(saved.lead);
     await load();
     if(!savedId&&data.stage==='Outreach'&&pipeline==='outreach')$('#outreach-freshness').textContent='Added '+data.company+' to Outreach.';
-    if (savedId && data.status === 'Call booked' && (saved.lead?.booking_mode==='phone'||data.zoom_url||changingMeeting) && data.email) await openEmail(leads.find(l => l.id === savedId));
+    if (savedId && data.status === 'Call booked' && (saved.lead?.booking_mode==='phone'||data.zoom_url||changingMeeting) && data.email) await openSavedEmail(savedId);
   } catch(e) { $('#form-error').textContent = e.message; $('#form-error').hidden = false; }
   finally { busy = false;form.inert=false; $('#save').disabled = false; callFields(); }
 };
-document.addEventListener('visibilitychange',() => { if (!document.hidden && !modal.open) load(); });
+document.addEventListener('visibilitychange',() => { if (!document.hidden && !modal.open && mainWorkspace()) load(); });
 window.addEventListener('beforeunload',event => { if (modal.open && snapshot() !== baseline) { event.preventDefault(); event.returnValue=''; } });
 
 $('#book-appointment').onclick = async () => {
@@ -363,6 +377,7 @@ const emailDialog = $('#email-dialog');
 const emailReviewActions=el('div','called-actions'),emailReviewSent=el('button','','Email is already in Sent mail'),emailReviewMissing=el('button','','Checked Sent mail: not delivered');emailReviewSent.type=emailReviewMissing.type='button';emailReviewActions.hidden=true;emailReviewActions.append(emailReviewSent,emailReviewMissing);$('#email-state').after(emailReviewActions);
 emailReviewActions.id='email-delivery-review';emailReviewActions.style.flexWrap='wrap';emailReviewActions.setAttribute('role','group');emailReviewActions.setAttribute('aria-label','Review email delivery');emailReviewSent.id='review-email-sent';emailReviewMissing.id='review-email-missing';
 let emailLead = null, emailVersion = null, retryKind = null, correctionNeedsReview=false, emailSending=false, reviewEmailKind=null;
+async function openSavedEmail(id){const data=await api('/api/leads/'+id);return openEmail(data.lead);}
 async function openEmail(lead) {
   try {
     const data = await api(`/api/leads/${lead.id}/appointment-email`);
@@ -396,8 +411,8 @@ async function reviewEmailDelivery(delivered){
   if(!proof?.trim())return;
   if(proof.trim().length<10||proof.trim().length>2000){$('#email-error').textContent='Describe the Sent mail check in 10–2,000 characters.';$('#email-error').hidden=false;return;}
   const lead=emailLead,version=emailVersion,kind=reviewEmailKind;emailBusy=true;emailReviewActions.inert=true;$('#send-email').disabled=true;$('#correct-booking-email').disabled=true;$('#confirm-reply').disabled=true;
-  try{await api(`/api/leads/${lead.id}/appointment-email/review`,{method:'POST',body:JSON.stringify({version,kind,delivered,proof:proof.trim()})});await load();await openEmail(leads.find(l=>l.id===lead.id)||lead);$('#email-state').textContent=delivered?'Existing '+kind+' delivery recorded from your Sent mail check.':'Sent mail check recorded. Retry only if you confirmed the message was not delivered.';}
-  catch(e){await openEmail(leads.find(l=>l.id===lead.id)||lead);$('#email-error').textContent=e.message;$('#email-error').hidden=false;}
+  try{await api(`/api/leads/${lead.id}/appointment-email/review`,{method:'POST',body:JSON.stringify({version,kind,delivered,proof:proof.trim()})});await load();await openSavedEmail(lead.id);$('#email-state').textContent=delivered?'Existing '+kind+' delivery recorded from your Sent mail check.':'Sent mail check recorded. Retry only if you confirmed the message was not delivered.';}
+  catch(e){await openSavedEmail(lead.id);$('#email-error').textContent=e.message;$('#email-error').hidden=false;}
   finally{emailBusy=false;emailReviewActions.inert=false;}
 }
 emailReviewSent.onclick=()=>reviewEmailDelivery(true);emailReviewMissing.onclick=()=>reviewEmailDelivery(false);
@@ -409,7 +424,7 @@ $('#send-email').onclick = async () => {
   const reviewed=!!retryKind;
   if (reviewed && !confirm('Check your Sent mail and confirm this email was not delivered. Try sending it again?')) return;
   emailBusy = true; $('#send-email').disabled = true; $('#send-email').textContent = 'Sending…';
-  try { await api(`/api/leads/${emailLead.id}/appointment-email`,{method:'POST',body:JSON.stringify({version:emailVersion,kind:retryKind || 'confirmation',retry:!!retryKind,reviewed_sent_mail:reviewed})}); await load(); await openEmail(leads.find(l=>l.id===emailLead.id)); }
+  try { await api(`/api/leads/${emailLead.id}/appointment-email`,{method:'POST',body:JSON.stringify({version:emailVersion,kind:retryKind || 'confirmation',retry:!!retryKind,reviewed_sent_mail:reviewed})}); await load(); await openSavedEmail(emailLead.id); }
   catch(e) { $('#email-error').textContent = e.message; $('#email-error').hidden = false; $('#send-email').textContent = 'Send attempted'; retryKind = retryKind || 'confirmation'; $('#send-email').disabled = false; $('#send-email').textContent = 'Retry ' + retryKind; }
   finally { emailBusy = false; }
 };
@@ -423,17 +438,17 @@ $('#correct-booking-email').onclick = async () => {
   $('#correct-booking-email').textContent='Updating & sending…'; $('#email-error').hidden=true;
   try {
     await api(`/api/leads/${emailLead.id}/booking-email`,{method:'POST',body:JSON.stringify({version:emailVersion,email,reviewed_sent_mail:reviewed})});
-    await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
+    await load(); await openSavedEmail(emailLead.id);
     $('#email-state').textContent='Booking sent to '+email+'.';
   } catch(e) {
-    await load(); await openEmail(leads.find(l=>l.id===emailLead.id));
+    await load(); await openSavedEmail(emailLead.id);
     correctionNeedsReview=true;
     $('#email-error').textContent=e.message+' Your correction is saved if the address above changed. Retry this button to finish.'; $('#email-error').hidden=false;
   } finally {emailBusy=false;$('#correct-booking-email').disabled=emailSending;$('#correct-booking-email').textContent='Save email & resend booking';}
 };
 $('#confirm-reply').onclick = async () => {
   $('#confirm-reply').disabled = true;
-  try { await api(`/api/leads/${emailLead.id}/confirm-appointment`,{method:'POST',body:JSON.stringify({version:emailVersion})}); await load(); await openEmail(leads.find(l=>l.id===emailLead.id)); }
+  try { await api(`/api/leads/${emailLead.id}/confirm-appointment`,{method:'POST',body:JSON.stringify({version:emailVersion})}); await load(); await openSavedEmail(emailLead.id); }
   catch(e) { $('#email-error').textContent = e.message; $('#email-error').hidden = false; $('#confirm-reply').disabled = false; }
 };
 
@@ -501,10 +516,11 @@ function renderCalendar() {
 function showPage(page) {
   $('#outreach-navigation').hidden=!['outreach','system','email-outreach'].includes(page)||['calling','called','booked','booking'].includes(location.hash.slice(1));
   if (['calling','called','booked','booking'].includes(location.hash.slice(1))) return;
-  if(crmRefreshNeeded)load();
+
   $('#called-page').hidden=true;
   $('#booked-page').hidden=true;
   pipeline=page; view='open'; prospectTier='all';
+  if(mainWorkspace()&&(crmRefreshNeeded||loadedWorkspace!==page)&&workspaceLoading!==page)load();
   $('#leads-page').hidden=['calendar','stats','system','email-outreach','employees','sales-call','onboarding','practice','procedures','scripts','vision'].includes(page);$('#calendar-page').hidden=page!=='calendar';$('#stats-page').hidden=page!=='stats';$('#system-page').hidden=page!=='system';$('#email-outreach-page').hidden=page!=='email-outreach';$('#employees-page').hidden=page!=='employees';$('#sales-call-page').hidden=page!=='sales-call';$('#onboarding-page').hidden=page!=='onboarding';$('#practice-page').hidden=page!=='practice';$('#procedures-page').hidden=page!=='procedures';$('#scripts-page').hidden=page!=='scripts';$('#vision-page').hidden=page!=='vision';
   for (const [id,name] of [['nav-outreach','outreach'],['nav-leads','prospects'],['nav-customers','customers'],['nav-employees','employees'],['nav-calendar','calendar'],['nav-followups','followups'],['nav-stats','stats'],['nav-system','system'],['nav-email-outreach','email-outreach'],['nav-sales-call','sales-call'],['nav-onboarding','onboarding'],['nav-practice','practice'],['nav-procedures','procedures'],['nav-scripts','scripts'],['nav-vision','vision']]) $('#'+id).classList.toggle('active',page===name);
   $('#nav-outreach').classList.toggle('active',['outreach','system','email-outreach'].includes(page));
@@ -522,4 +538,3 @@ window.addEventListener('hashchange',()=>showPage(['outreach','email-outreach','
 showPage(pipeline);
 $('#calendar-today').onclick=()=>{calendarDay=today();calendarMonth=calendarDay.slice(0,7);renderCalendar()};
 for(const [id,delta] of [['previous-month',-1],['next-month',1]])$('#'+id).onclick=()=>{const d=dayDate(calendarMonth+'-01');d.setUTCMonth(d.getUTCMonth()+delta);calendarMonth=d.toISOString().slice(0,7);renderCalendar()};
-load();
