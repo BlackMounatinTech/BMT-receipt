@@ -328,7 +328,7 @@ def save_notes(lead_id, text, version):
         return dict(version=current_version+1,text=text)
 
 
-def outcome(list_id, lead_id, revision, result, note='', follow_up=None):
+def outcome(list_id, lead_id, revision, result, note='', follow_up=None, *, shared=None):
     if result not in ('Called','No answer','Not interested','Follow up'):
         raise ValueError('Choose a call outcome.')
     if not isinstance(note,str) or len(note)>10000:
@@ -341,6 +341,10 @@ def outcome(list_id, lead_id, revision, result, note='', follow_up=None):
         schema(con)
         con.execute('BEGIN IMMEDIATE')
         row = con.execute('SELECT * FROM crm_leads WHERE id=?', (lead_id,)).fetchone()
+        shared_list=list_id
+        if shared is not None:
+            import crm_call_cursor
+            crm_call_cursor.check_outcome(con,shared,shared_list,lead_id)
         from crm_schedules import source_list
         list_id=source_list(con,list_id,lead_id)
         item = con.execute('SELECT * FROM crm_call_items WHERE list_id=? AND lead_id=?',(list_id,lead_id)).fetchone()
@@ -362,6 +366,9 @@ def outcome(list_id, lead_id, revision, result, note='', follow_up=None):
         note_id=con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
                     (lead_id,'Michael','Phone: '+result+ ('\n'+note.strip() if note.strip() else ''),stamp)).lastrowid
         record_event(con,'note:'+str(note_id),lead_id,result,stamp)
+        if shared is not None:return crm_call_cursor.advance(con,shared,shared_list,lead_id)
+        import crm_call_cursor
+        return crm_call_cursor.advance_legacy(con,shared_list,lead_id)
 
 
 

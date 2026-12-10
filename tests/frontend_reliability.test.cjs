@@ -77,6 +77,13 @@ async function callingHarness(){
  h.state.callLeads=[{...lead,call_notes:'',note_version:0,website:'https://example.test/'}];
  h.state.fetch=(p,o)=>{
   if(h.state.callFetch){const result=h.state.callFetch(p,o);if(result!==undefined)return result;}
+  if(p.startsWith('/api/calling/cursor')){
+   h.state.cursor??={revision:0,list_id:'',lead_id:null};
+   if(o.method==='POST'){
+    const next=JSON.parse(o.body);h.state.cursor={revision:h.state.cursor.revision+1,list_id:next.list_id,lead_id:next.lead_id};
+   }else if(p.includes('?after=')&&Number(p.split('=').pop())===h.state.cursor.revision)return h.response({revision:h.state.cursor.revision,unchanged:true});
+   return h.response({...h.state.cursor,completed_lead_ids:[],lead:structuredClone(h.state.callLeads.find(l=>l.id===h.state.cursor.lead_id)||null)});
+  }
   if(p.includes('/booking-research?'))return h.response({job:null,report:null,material:{service:'',area:'',photo:null}});
   if(p==='/api/calling/counts')return h.response({today:1,total:10,booked:0,closes:0});
   if(p==='/api/calling/lists?summary=1')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true,total:h.state.callLeads.length}]});
@@ -114,14 +121,15 @@ test('switching lists hides the old card until the new list is available',async(
  nextList.resolve(h.response({leads:[{...lead,id:2,company:'Second list contractor'}]}));await switching;
  assert.equal(h.get('#call-card').hidden,false);assert.equal(h.get('#call-company').textContent,'Second list contractor');
 });
-test('the generic Called action is absent and other open CRM tabs discard the confirmed card',async()=>{
+test('other CRM tabs follow a confirmed shared outcome without clearing the card while checking',async()=>{
  assert.doesNotMatch(fs.readFileSync('crm_templates/crm.html','utf8'),/<button data-outcome="Called">Mark as called<\/button>/);
  const h=await callingHarness();
- const reload=deferred();h.state.callFetch=p=>p==='/api/calling/lists/fixture?booking=1'?reload.promise:undefined;
- const refreshing=h.handlers.storage[0]({key:'bmt-last-call-outcome',newValue:'1'});await tick();
- assert.equal(h.get('#call-card').hidden,true);
- reload.resolve(h.response({leads:[]}));await refreshing;
- assert.equal(h.get('#call-empty').hidden,false);assert.equal(h.get('#call-progress').textContent,'');
+ const response=deferred();h.state.callFetch=p=>p.startsWith('/api/calling/cursor')?response.promise:undefined;
+ const start=h.state.requests.length,checking=h.handlers.storage[0]({key:'bmt-last-call-outcome',newValue:'1'});await tick();
+ assert.equal(h.get('#call-card').hidden,false);
+ response.resolve(h.response({revision:2,list_id:'fixture',lead_id:null,lead:null,completed_lead_ids:[1]}));await checking;
+ assert.equal(h.get('#call-card').hidden,true);assert.equal(h.get('#call-empty').hidden,false);
+ assert(!h.state.requests.slice(start).some(([p])=>p.includes('/lists')));
 });
 test('uncertain disposition response never reposts automatically or on a stale-card click',async()=>{
  const h=await callingHarness();let outcomes=0;
@@ -442,4 +450,97 @@ test('Prospects, Customers, Calendar and Outreach fetch their own data only',asy
  assert.deepEqual(h.state.requests.slice(start).map(([p])=>p).sort(),['/api/leads?view=calendar','/api/sales-close/appointments'].sort());
  start=h.state.requests.length;h.ctx.location.hash='#outreach';h.ctx.showPage('outreach');await tick();
  assert.deepEqual(h.state.requests.slice(start).map(([p])=>p),['/api/outreach-inbox?compact=1']);
+});
+
+async function linkedCallingPair(){
+ const screens=[await callingHarness(),await callingHarness()];
+ const companies=new Map([[1,{...lead,stage:'Cold',call_notes:'',note_version:0}],[2,{...lead,id:2,company:'Second contractor',stage:'Cold',call_notes:'',note_version:0}],[3,{...lead,id:3,company:'Third contractor',stage:'Cold',call_notes:'',note_version:0}],[4,{...lead,id:4,company:'Other list contractor',stage:'Cold',call_notes:'',note_version:0}]]);
+ let cursor={revision:2,list_id:'fixture',lead_id:1},events=[],calls=0;
+ const snapshot=after=>({...cursor,completed_lead_ids:events.filter(e=>e.revision>(after??0)).map(e=>e.id),lead:structuredClone(companies.get(cursor.lead_id)||null)});
+ for(const h of screens){
+  h.state.callLeads=[...companies.values()].slice(0,3);
+  const serve=(p,o={})=>{
+   const conflict=()=>({...h.response({error:'Other screen already moved'},false),status:409});
+   if(p==='/api/calling/lists?summary=1')return h.response({lists:['fixture','other'].map(id=>({id,name:id,scheduled:true,total:3}))});
+   if(p==='/api/calling/lists/other?booking=1')return h.response({leads:[structuredClone(companies.get(4))]});
+   if(p.startsWith('/api/calling/cursor')){
+    if(o.method==='POST'){
+     const next=JSON.parse(o.body);
+     if(next.list_id!==cursor.list_id||next.lead_id!==cursor.lead_id){
+      if(next.revision!==cursor.revision)return conflict();cursor={revision:cursor.revision+1,list_id:next.list_id,lead_id:next.lead_id};
+     }
+     return h.response(snapshot());
+    }
+    const after=p.includes('?after=')?Number(p.split('=').pop()):undefined;
+    return h.response(after===cursor.revision?{revision:cursor.revision,unchanged:true}:snapshot(after));
+   }
+   if(p.endsWith('/outcome')){
+    const data=JSON.parse(o.body),id=Number(p.split('/').at(-2));
+    if(data.cursor_revision!==cursor.revision||cursor.lead_id!==id)return conflict();
+    calls++;const done=companies.get(id);done.revision++;done.status='Contacted';
+    cursor={...cursor,revision:cursor.revision+1,lead_id:data.next_ids[0]||null};events.push({revision:cursor.revision,id});
+    return h.response({ok:true,cursor:snapshot(cursor.revision-1)});
+   }
+   if(p.endsWith('/notes')&&o.method==='POST'){
+    const id=Number(p.split('/').at(-2)),data=JSON.parse(o.body),l=companies.get(id);l.call_notes=data.text;l.note_version++;return h.response({version:l.note_version,text:l.call_notes});
+   }
+  };
+  h.state.callFetch=serve;h.serve=serve;await h.get('#refresh-calls').onclick();
+ }
+ return {screens,companies,count:()=>calls,cursor:()=>cursor,snapshot};
+}
+test('either device records one outcome and both advance using only the shared position',async()=>{
+ const h=await linkedCallingPair(),[phone,laptop]=h.screens;
+ const starts=h.screens.map(s=>s.state.requests.length);
+ await phone.notInterested.onclick();
+ assert.equal(phone.get('#call-company').textContent,'Second contractor');
+ await laptop.state.intervals.find(fn=>fn.name==='pollCallCursor')();
+ assert.equal(laptop.get('#call-company').textContent,'Second contractor');assert.equal(h.count(),1);
+ for(const [n,s]of h.screens.entries())assert(!s.state.requests.slice(starts[n]).some(([p])=>p.includes('/lists')&&!p.endsWith('/outcome')||p.startsWith('/api/leads')||p.includes('/booking/jobs')));
+});
+test('simultaneous outcome taps follow the winning screen without a duplicate call',async()=>{
+ const h=await linkedCallingPair(),[a,b]=h.screens;
+ await Promise.all([a.notInterested.onclick(),b.notInterested.onclick()]);
+ assert.equal(h.count(),1);
+ assert.equal(a.get('#call-company').textContent,'Second contractor');assert.equal(b.get('#call-company').textContent,'Second contractor');
+});
+test('the other screen holds dictated notes then follows the pending company without another outcome',async()=>{
+ const h=await linkedCallingPair(),[phone,laptop]=h.screens;
+ laptop.get('#call-note').value='Interested in a patio campaign';laptop.get('#call-note').oninput();laptop.document.activeElement=laptop.get('#call-note');
+ await phone.notInterested.onclick();await laptop.state.intervals.find(fn=>fn.name==='pollCallCursor')();
+ assert.equal(laptop.get('#call-company').textContent,lead.company);
+ assert.equal(laptop.get('#call-note').value,'Interested in a patio campaign');assert.match(laptop.get('#call-link-status').textContent,/finish your notes/);
+ await laptop.notInterested.onclick();
+ assert.equal(h.count(),1);assert.equal(h.companies.get(1).call_notes,'Interested in a patio campaign');
+ assert.equal(laptop.get('#call-company').textContent,'Second contractor');
+});
+test('a delayed old cursor read cannot undo Next, and cached lists follow without repeated downloads',async()=>{
+ const h=await linkedCallingPair(),[a,b]=h.screens;
+ const old=h.snapshot(),pending=deferred();let held=false;
+ a.state.callFetch=(p,o)=>{if(p.startsWith('/api/calling/cursor')&&!o.method&&!held){held=true;return pending.promise;}return a.serve(p,o);};
+ const check=a.state.intervals.find(fn=>fn.name==='pollCallCursor')();await tick();
+ await a.get('#call-next').onclick();assert.equal(a.get('#call-company').textContent,'Second contractor');
+ pending.resolve(a.response(old));await check;assert.equal(a.get('#call-company').textContent,'Second contractor');
+ a.get('#call-list').value='other';await a.get('#call-list').onchange();
+ await b.state.intervals.find(fn=>fn.name==='pollCallCursor')();assert.equal(b.get('#call-company').textContent,'Other list contractor');
+ const start=b.state.requests.length;
+ a.get('#call-list').value='fixture';await a.get('#call-list').onchange();await b.state.intervals.find(fn=>fn.name==='pollCallCursor')();
+ assert.equal(b.get('#call-company').textContent,'Second contractor');
+ assert(!b.state.requests.slice(start).some(([p])=>p.includes('/lists')));
+});
+test('a failed peer list load retries that list without mixing in the previous queue',async()=>{
+ const h=await linkedCallingPair(),[a,b]=h.screens;let attempts=0;
+ b.state.callFetch=(p,o)=>{if(p==='/api/calling/lists/other?booking=1'&&++attempts===1)return {ok:false,status:503,text:async()=>'<html>busy</html>'};return b.serve(p,o);};
+ a.get('#call-list').value='other';await a.get('#call-list').onchange();
+ const poll=b.state.intervals.find(fn=>fn.name==='pollCallCursor');await poll();
+ assert.equal(b.get('#call-company').textContent,lead.company);
+ await poll();assert.equal(b.get('#call-company').textContent,'Other list contractor');
+ assert.equal(b.get('#call-next').disabled,true);assert.equal(attempts,2);
+});
+test('a failed selection write keeps the visible company and reconnects to the saved shared position',async()=>{
+ const h=await linkedCallingPair(),[a]=h.screens;let failed=false;
+ a.state.callFetch=(p,o)=>{if(p==='/api/calling/cursor'&&o.method==='POST'&&!failed){failed=true;return {ok:false,status:503,text:async()=>'<html>busy</html>'};}return a.serve(p,o);};
+ await a.get('#call-next').onclick();assert.equal(a.get('#call-company').textContent,'Second contractor');
+ await a.state.intervals.find(fn=>fn.name==='pollCallCursor')();
+ assert.equal(a.get('#call-company').textContent,lead.company);assert.equal(h.count(),0);
 });
