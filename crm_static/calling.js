@@ -2,7 +2,11 @@
 (() => {
   let listId = localStorage.getItem('bmt-call-list') || '', queue = [], position = 0;
   let bookingReturn='calling';
-  let listTicket=0, listCatalog=null;
+  let listTicket=0, listCatalog=null, loadedListId='';
+  const listCache=new Map();
+  let cursorRevision=null,cursorSeen=-1,cursorReady=false,cursorBusy=false,cursorPolling=false,cursorApplying=false,cursorConnecting=false,cursorPending=null;
+  const cursorCompleted=new Set();
+  const cursorStatus=text=>{$('#call-link-status').textContent=text;};
   let callBusy = false, importReady = false, connections = null, jobs = [], currentJob = null, bookingLead = null;
   const outcomeNeedsReview = new Set();
   const callChangeKey = 'bmt-last-call-outcome';
@@ -76,7 +80,7 @@
       document.querySelectorAll('.main-nav button').forEach(b => b.classList.toggle('active',b.id===(name==='called'?'nav-called':name==='booked'?'nav-booked':'nav-calling')));
     }
   }
-  async function refreshLists({restart=false}={}) {
+  async function refreshLists({restart=false,fromCursor=false}={}) {
     const ticket=++listTicket;
     if(!listCatalog||restart||!listCatalog.lists.some(l=>l.id===listId))listCatalog=await api('/api/calling/lists?summary=1');
     if(ticket!==listTicket)return;
@@ -89,9 +93,9 @@
     $('#call-list-description').textContent=visibleLists.find(l=>l.id===listId)?.description||'';
     if (listId) {
       const oldId = restart ? null : current()?.id || Number(localStorage.getItem('bmt-call-position:'+listId));
-      const loaded=(await api('/api/calling/lists/'+listId+'?booking=1')).leads;
+      const loaded=fromCursor&&listCache.has(listId)?listCache.get(listId):(await api('/api/calling/lists/'+listId+'?booking=1')).leads;
       if(ticket!==listTicket)return;
-      queue=loaded;
+      queue=loaded;loadedListId=listId;listCache.set(listId,queue);
       jobs=loaded.map(l=>l.booking_job).filter(Boolean);
       const found = queue.findIndex(l => l.id===oldId);
       position = found >= 0 ? found : Math.max(0,queue.findIndex(l => !l.outcome && !['Won','Lost','Call booked'].includes(l.status)));
@@ -100,25 +104,92 @@
     outcomeNeedsReview.clear();
     renderCard();
   }
+  function cursorBlocked(){return callBusy||navigating||cursorBusy||document.querySelectorAll('dialog[open]').length||!!localDraft(displayedLeadId)||document.activeElement===$('#call-note');}
+  async function acceptCursor(remote,{force=false}={}){
+    if(remote.unchanged||remote.revision<cursorSeen)return true;
+    cursorSeen=remote.revision;
+    for(const id of remote.completed_lead_ids||[])cursorCompleted.add(id);
+    cursorPending=remote;
+    if(!force&&cursorBlocked()){
+      cursorStatus('Next company ready on the other screen · finish your notes first.');return false;
+    }
+    if(cursorApplying)return false;
+    cursorApplying=true;
+    try{
+      for(const [id,rows] of listCache)listCache.set(id,rows.filter(l=>!cursorCompleted.has(l.id)));
+      queue=queue.filter(l=>!cursorCompleted.has(l.id));
+      if(remote.list_id&&(!listCatalog||loadedListId!==remote.list_id||(!queue.length&&remote.lead_id))){
+        if(queue.length)listCache.set(loadedListId,queue);
+        listId=remote.list_id;await refreshLists({fromCursor:true});
+      }
+      if(remote.lead_id){
+        let found=queue.findIndex(l=>l.id===remote.lead_id);
+        if(found<0&&remote.lead){queue.unshift(remote.lead);found=0;}
+        if(found<0){cursorStatus('Shared company is unavailable. Refresh to review it.');return false;}
+        if(remote.lead)Object.assign(queue[found],remote.lead);
+        position=found;
+      }else position=queue.length;
+      listCache.set(listId,queue);cursorRevision=remote.revision;cursorReady=true;
+      cursorPending=null;cursorCompleted.clear();
+      renderCard();cursorStatus('Phone & laptop linked');return true;
+    }finally{cursorApplying=false;}
+  }
+  async function pollCallCursor(force=false){
+    if(cursorPolling||cursorApplying||cursorConnecting||(!force&&(document.hidden||location.hash!=='#calling'||cursorBusy||callBusy||navigating)))return;
+    cursorPolling=true;
+    try{
+      if(cursorPending&&!cursorBlocked())await acceptCursor(cursorPending);
+      const remote=await api('/api/calling/cursor'+(!force&&cursorReady&&cursorSeen>=0?'?after='+cursorSeen:''));
+      if(remote.revision===0&&!cursorReady){await openCalling();return;}
+      if(!remote.unchanged)await acceptCursor(remote);
+      else if(!cursorPending)cursorStatus('Phone & laptop linked');
+    }catch(e){cursorStatus('Link unavailable · current company kept. Retrying…');}
+    finally{cursorPolling=false;}
+  }
+  async function publishCurrent(){
+    if(!cursorReady||cursorBusy)return false;
+    cursorBusy=true;
+    try{
+      const remote=await api('/api/calling/cursor',{method:'POST',body:JSON.stringify({revision:cursorRevision,list_id:listId,lead_id:current()?.id||null})});
+      return await acceptCursor(remote,{force:true});
+    }catch(e){
+      if(e.status===409){cursorBusy=false;await pollCallCursor(true);if(cursorPending)await acceptCursor(cursorPending,{force:true});return false;}
+      cursorReady=false;cursorStatus('Link unavailable · current company kept. Retrying…');return false;
+    }finally{cursorBusy=false;}
+  }
+  async function openCalling(){
+    page('calling');
+    if(cursorReady){if(current())renderCard();await pollCallCursor();return;}
+    if(cursorConnecting)return;
+    cursorConnecting=true;
+    try{
+      cursorStatus('Linking phone & laptop…');
+      const remote=await api('/api/calling/cursor');
+      if(remote.revision>0){await acceptCursor(remote,{force:true});return;}
+      if(!current())await refreshLists();
+      cursorRevision=remote.revision;cursorSeen=remote.revision;cursorReady=true;
+      await publishCurrent();
+    }finally{cursorConnecting=false;}
+  }
+  async function followPending(){
+    if(!cursorPending)return false;
+    await flushNotes();await acceptCursor(cursorPending,{force:true});return true;
+  }
+  setInterval(pollCallCursor,1000);
   function jobFor(lead) { return jobs.find(j => j.lead_id===lead?.id); }
   function clearQueueForLoad() {
     queue=[];position=0;displayedLeadId=null;
     $('#call-card').hidden=true;$('#call-empty').hidden=true;
     $('#call-progress').textContent='Loading calling list…';
   }
-  async function refreshVisibleCalling() {
-    if(document.hidden || location.hash!=='#calling' || callBusy || !await canLeave())return;
-    clearQueueForLoad();
-    try{await refreshLists();}catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
-  }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden||location.hash!=='#calling')return;
     // Returning from the phone dialer must not erase a usable company or notes.
     if(current())updateCompanyClock();
-    else refreshVisibleCalling();
+    pollCallCursor();
   });
   window.addEventListener('storage',event=>{
-    if(event.key===callChangeKey)return refreshVisibleCalling();
+    if(event.key===callChangeKey)return pollCallCursor(true);
   });
   function updateCompanyClock(){
     const zone=current()&&BMTLeadTime.zoneFor(current());
@@ -183,22 +254,30 @@
     error('call-error','');
   }
   async function canLeave() {$('#call-note').disabled=true;try{await flushNotes();return true;}catch(e){error('call-error',e.message);return false;}finally{$('#call-note').disabled=false;}}
-  function next() { if (position<queue.length-1) position++; renderCard(); }
+  async function next() {if(position<queue.length-1)position++;await publishCurrent();}
   let navigating=false;
-  async function move(delta){if(callBusy||navigating)return;navigating=true;try{if(await canLeave()){position=Math.max(0,Math.min(queue.length-1,position+delta));renderCard();}}finally{navigating=false;}}
+  async function move(delta){if(callBusy||navigating||cursorBusy||cursorApplying)return;navigating=true;try{if(await followPending())return;if(await canLeave()){position=Math.max(0,Math.min(queue.length-1,position+delta));renderCard();await publishCurrent();}}finally{navigating=false;}}
   $('#call-previous').onclick=()=>move(-1);
   $('#call-next').onclick=()=>move(1);
   $('#call-list').onchange=async()=>{
     const selected=$('#call-list').value;
-    if(callBusy || !await canLeave()) {$('#call-list').value=listId;return;}
-    listId=selected;clearQueueForLoad();
-    try {await refreshLists();} catch(e){$('#call-progress').textContent='';error('call-error',e.message);}
+    if(callBusy||navigating||cursorBusy||cursorApplying||!await canLeave()){$('#call-list').value=listId;return;}
+    navigating=true;
+    try{
+      if(queue.length)listCache.set(listId,queue);
+      listId=selected;clearQueueForLoad();await refreshLists({fromCursor:true});await publishCurrent();
+    }catch(e){await pollCallCursor(true);if(cursorPending)await acceptCursor(cursorPending,{force:true});error('call-error',e.message);}
+    finally{navigating=false;}
   };
-  $('#refresh-calls').onclick=async()=>{if(!callBusy && await canLeave())try{await refreshLists({restart:true});}catch(e){error('call-error',e.message);}};
+  $('#refresh-calls').onclick=async()=>{
+    if(callBusy||cursorBusy||cursorApplying||!await canLeave())return;
+    try{await refreshLists({restart:true});if(!cursorReady)await openCalling();else await publishCurrent();}
+    catch(e){error('call-error',e.message);}
+  };
   $('#call-details').onclick=()=>{if(current())openLead(current());};
   $('#call-favorite').onclick=async()=>{
     const lead=current();
-    if(callBusy||navigating||!lead||lead.stage==='Prospect')return;
+    if(callBusy||navigating||cursorBusy||cursorApplying||!lead||lead.stage==='Prospect')return;
     callBusy=true;$('#call-favorite').disabled=true;
     try{
       await flushNotes();
@@ -209,15 +288,22 @@
   };
 
   async function record(outcome) {
-    if(callBusy || $('#call-list').value!==listId || !current() || outcomeNeedsReview.has(current().id))return;
+    if(callBusy||cursorBusy||cursorApplying || $('#call-list').value!==listId || !current() || outcomeNeedsReview.has(current().id))return;
     callBusy=true;document.querySelectorAll('.call-outcomes button').forEach(b=>b.disabled=true);$('#call-note').disabled=true;$('#call-list').disabled=true;
     const lead=current(),sourceList=listId,note=$('#call-note').value;
     let saved=false,attempted=false;
     try {
       await flushNotes();
+      if(await followPending())return;
+      if(!cursorReady){await pollCallCursor(true);return;}
       attempted=true;
-      await api(`/api/calling/lists/${sourceList}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note})});
+      const nextIds=[...queue.slice(position+1),...queue.slice(0,position)].map(l=>l.id);
+      const result=await api(`/api/calling/lists/${sourceList}/${lead.id}/outcome`,{method:'POST',body:JSON.stringify({revision:lead.revision,outcome,note,cursor_revision:cursorRevision,next_ids:nextIds})});
       saved=true;outcomeNeedsReview.add(lead.id);markCRMStale();
+      if(result.cursor){
+        await acceptCursor(result.cursor,{force:true});
+        localStorage.setItem(callChangeKey,lead.id+':'+lead.revision);refreshCounts();return;
+      }
       const nextLead=queue[position+1]||queue[position-1];
       if(nextLead)localStorage.setItem('bmt-call-position:'+sourceList,String(nextLead.id));
       clearQueueForLoad();
@@ -225,6 +311,7 @@
       await refreshLists();refreshCounts();
 
     } catch(e){
+      if(e.status===409){await pollCallCursor(true);if(cursorPending)await acceptCursor(cursorPending,{force:true});return;}
       if(saved)$('#call-progress').textContent='';
       if(attempted&&e.uncertain){outcomeNeedsReview.add(lead.id);markCRMStale();}
       error('call-error',saved?'Call outcome saved. Could not load the next company. Click Refresh to continue. '+e.message:e.message+(attempted&&e.uncertain?' Click Refresh to check this company before recording another outcome.':''));
@@ -320,7 +407,7 @@
     const target=location.hash.slice(1);
     if(!await canLeave()){if(globalThis.history?.replaceState)history.replaceState(null,'','#calling');else location.hash='calling';page('calling');return;}
     if(target==='calling') {
-      page('calling');try{if(current())renderCard();else await refreshLists();}catch(e){error('call-error',e.message);}
+      try{await openCalling();}catch(e){cursorStatus('Link unavailable · current company kept. Retrying…');error('call-error',e.message);}
     } else if(target==='called'){page('called');await refreshCalled();}
     else if(target==='booked'){page('booked');await refreshBooked();}
     else if(target==='booking' && bookingLead) page('booking');
@@ -525,7 +612,7 @@
     finally{callBusy=false;$('#booking-review-not-delivered').disabled=false;}
   };
   $('#booking-back').onclick=()=>{if(callBusy)return;if(!bookingForm.hidden && !confirm('Leave this booking without sending?'))return;location.hash=bookingReturn;};
-  $('#booking-next').onclick=()=>{if(callBusy)return;if(currentJob?.state==='complete'&&current()?.id===bookingLead?.id)next();location.hash=bookingReturn;};
+  $('#booking-next').onclick=async()=>{if(callBusy)return;if(currentJob?.state==='complete'&&current()?.id===bookingLead?.id)await next();location.hash=bookingReturn;};
   $('#booking-abandon').onclick=async()=>{
     if(callBusy)return;callBusy=true;
     try{await api(`/api/booking/jobs/${currentJob.id}/abandon`,{method:'POST',body:'{}'});await refreshLists();location.hash=bookingReturn;}

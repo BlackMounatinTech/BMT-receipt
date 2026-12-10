@@ -769,6 +769,16 @@ def confirm_appointment(n):
             return jsonify(error='Send the confirmation first, or refresh if the appointment changed.'),409
     return {'ok':True}
 
+@app.route('/api/calling/cursor',methods=['GET','POST'])
+def call_cursor():
+    import crm_call_cursor
+    try:
+        if request.method=='GET':return jsonify(crm_call_cursor.read(request.args.get('after',type=int)))
+        return jsonify(crm_call_cursor.select(request.get_json(silent=True)))
+    except store.Conflict as exc:return jsonify(error=str(exc)),409
+    except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
+
+
 @app.get('/api/calling/lists')
 def call_lists():
     import crm_calling
@@ -831,8 +841,8 @@ def record_call(list_id,lead_id):
     import crm_calling
     try:
         p = request.get_json(silent=True) or {}
-        crm_calling.outcome(list_id,lead_id,p.get('revision'),p.get('outcome'),p.get('note',''),p.get('follow_up'))
-        return {'ok':True}
+        cursor=crm_calling.outcome(list_id,lead_id,p.get('revision'),p.get('outcome'),p.get('note',''),p.get('follow_up'),shared=p if 'cursor_revision' in p else None)
+        return dict(ok=True,**({'cursor':cursor} if cursor else {}))
     except store.Conflict as e:
         return jsonify(error=str(e)),409
     except (ValueError,TypeError) as e:
