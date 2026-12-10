@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf }}"><title>BMT CRM</title>
-<link rel="stylesheet" href="/crm-assets/crm.css?v=email-batches-20261208">
+<link rel="stylesheet" href="/crm-assets/crm.css?v=simple-star-20261210">
 <link rel="stylesheet" href="/crm-assets/employees.css?v=setter-workflow-20261203">
 <link rel="stylesheet" href="/crm-assets/research.css?v=reliability-3">
 <link rel="stylesheet" href="/crm-assets/sales_coach.css?v=audited-flow-20261203">
@@ -24,12 +24,11 @@
 <main id="calling-page" hidden>
  <div class="title-row"><div><h1>Calling</h1><p>One company. One conversation. Next lead.</p></div><button id="upload-sheet" class="primary">Upload lead sheet</button></div>
  <div class="calling-toolbar"><label>Lead list<select id="call-list"><option value="">Choose a list</option></select></label><button id="refresh-calls">Refresh calling lists</button><button id="connection-button">Connections</button></div>
- <div class="calling-sync"><label><input id="call-sync-enabled" type="checkbox"> Sync phone &amp; laptop</label><span id="call-sync-status" role="status">Turn on on both devices to share the current company.</span></div>
  <p id="call-list-description" class="booking-hint"></p><p id="call-error" role="alert" hidden></p><p id="call-progress" role="status"></p>
  <section id="call-card" class="call-card" hidden>
   <div class="call-card-top"><div><span id="call-location"></span><p id="company-clock" class="company-clock"></p></div><span id="call-status" class="badge"></span></div>
   <div id="previous-call-banner" class="previous-call-banner" role="status" hidden><strong>PREVIOUSLY CALLED</strong><span id="previous-call-details"></span><span>Review the call notes before calling again.</span></div>
-  <h2 id="call-company"></h2><a id="call-phone" class="call-phone"></a><p id="call-contact"></p>
+  <h2 id="call-company"></h2><button id="call-favorite" class="call-favorite" aria-pressed="false">☆ Star for Active prospects</button><a id="call-phone" class="call-phone"></a><p id="call-contact"></p>
   <p id="call-opening-home" class="company-clock"></p>
   <div class="business-hours"><strong id="business-hours-status">Hours unverified</strong><span id="business-hours-today"></span><button id="call-edit-hours" type="button" class="text-button">Edit hours</button><details id="business-hours-details" hidden><summary>Weekly hours</summary><div id="business-hours-week"></div><a id="business-hours-source" target="_blank" rel="noopener noreferrer"></a><small>Published hours; holidays may differ.</small></details></div>
   <p id="call-research" class="call-research"></p><div class="call-research-links"><button id="call-details" class="text-button">View lead &amp; history</button><a id="call-website" target="_blank" rel="noopener noreferrer" hidden>Website ↗</a></div>
@@ -425,7 +424,7 @@
 <script src="/crm-assets/outreach_table.js?v=company-zone-20261208"></script>
 <script src="/crm-assets/crm.js?v=email-outreach-20261208"></script>
 <script src="/crm-assets/email_batches.js?v=20261208"></script>
-<script src="/crm-assets/email_outreach.js?v=email-batches-20261208"></script>
+<script src="/crm-assets/email_outreach.js?v=simple-star-20261210"></script>
 <script src="/crm-assets/employees.js?v=setter-workflow-20261203"></script>
 <script src="/crm-assets/followups.js?v=phone-booking-20261207"></script>
 <script src="/crm-assets/business_hours.js?v=1"></script>
@@ -436,7 +435,7 @@
 <script src="/crm-assets/presentation.js?v=clear-campaign-20261205"></script>
 <script src="/crm-assets/booked_research.js?v=creative-4"></script>
 <script src="/crm-assets/booking_research.js?v=company-zone-20261208"></script>
-<script src="/crm-assets/calling.js?v=phone-sync-20261209"></script>
+<script src="/crm-assets/calling.js?v=simple-star-20261210"></script>
 <script src="/crm-assets/onboarding.js?v=reliability-1"></script>
 <script src="/crm-assets/customers.js?v=reliability-1"></script>
 <script src="/crm-assets/sales_coach.js?v=prospect-close-20261205"></script>

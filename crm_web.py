@@ -751,17 +751,6 @@ def confirm_appointment(n):
             return jsonify(error='Send the confirmation first, or refresh if the appointment changed.'),409
     return {'ok':True}
 
-@app.route('/api/calling/session', methods=['GET','POST'])
-def calling_session():
-    import crm_call_sync
-    try:
-        return jsonify(crm_call_sync.read() if request.method=='GET' else crm_call_sync.select(request.get_json(silent=True)))
-    except store.Conflict as exc:
-        return jsonify(error=str(exc)),409
-    except (ValueError,TypeError) as exc:
-        return jsonify(error=str(exc)),400
-
-
 @app.get('/api/calling/lists')
 def call_lists():
     import crm_calling
@@ -821,6 +810,19 @@ def record_call(list_id,lead_id):
         return jsonify(error=str(e)),409
     except (ValueError,TypeError) as e:
         return jsonify(error=str(e)),400
+
+
+@app.post('/api/calling/leads/<int:lead_id>/favorite')
+def favorite_call_lead(lead_id):
+    import crm_calling
+    try:
+        return jsonify(crm_calling.favorite(lead_id,request.get_json(silent=True)))
+    except store.Conflict as exc:
+        return jsonify(error=str(exc)),409
+    except LookupError as exc:
+        return jsonify(error=str(exc)),404
+    except (ValueError,TypeError) as exc:
+        return jsonify(error=str(exc)),400
 
 
 @app.post('/api/calling/leads/<int:lead_id>/notes')
