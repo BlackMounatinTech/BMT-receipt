@@ -387,43 +387,26 @@ test('System preserves later typing when a successful write cannot refresh its r
  const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(selector){return selector==='button[type=submit]'?[]:this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];await ctx.audit.write({op:'outcome',id:1},old);assert.equal(old.inert,false);old.fields[2].value='Typed after failed refresh';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Typed after failed refresh');
 });
 
-test('phone selection follows on laptop, while notes and bookings hold the cursor safely',async()=>{
- const h=await callingHarness();
- const other={...h.state.callLeads[0],id:2,company:'Second company',phone:'2125550124'};
- h.state.callLeads.push(other);
- let remote={revision:1,list_id:'fixture',lead_id:1};
- h.state.callFetch=(p,o)=>{
-  if(p==='/api/calling/session')return h.response(remote);
-  if(p==='/api/calling/lists/fixture?view=source')return h.response({leads:structuredClone(h.state.callLeads)});
- };
- h.get('#call-sync-enabled').checked=true;await h.get('#call-sync-enabled').onchange();
- const poll=h.state.intervals.find(fn=>fn.name==='pollSelection');assert(poll);
- remote={...remote,revision:2,lead_id:2};await poll();
- assert.equal(h.get('#call-company').textContent,'Second company');
- assert.equal(h.get('#call-phone').href,'tel:2125550124');
- h.get('#call-note').value='Keep this unfinished note';h.get('#call-note').oninput();
- remote={...remote,revision:3,lead_id:1};await poll();
- assert.equal(h.get('#call-company').textContent,'Second company');
- assert.equal(h.get('#call-note').value,'Keep this unfinished note');
- h.storage.clear();h.ctx.location.hash='#booking';await poll();
- assert.equal(h.get('#call-company').textContent,'Second company');
- h.ctx.location.hash='#calling';await poll();
+test('star saves the same company once without switching leads or sending a call outcome',async()=>{
+ const h=await callingHarness();h.state.callLeads[0].stage='Cold';await h.get('#refresh-calls').onclick();let writes=0;
+ const pending=deferred();h.state.callFetch=(p,o)=>{if(p.endsWith('/favorite')){writes++;return pending.promise;}};
+ h.get('#call-note').value='Interested; send details later';h.get('#call-note').oninput();
+ const save=h.get('#call-favorite').onclick();await tick();
+ await h.get('#call-favorite').onclick();await h.get('#call-next').onclick();
+ assert.equal(writes,1);assert.equal(h.get('#call-favorite').disabled,true);
+ pending.resolve(h.response({stage:'Prospect',status:'Contacted',revision:1,prospect_tier:2}));await save;
  assert.equal(h.get('#call-company').textContent,lead.company);
+ assert.equal(h.get('#call-note').value,'Interested; send details later');
+ assert.equal(h.get('#call-favorite').textContent,'★ Saved to Active prospects');
+ assert.equal(h.get('#call-favorite').disabled,true);
+ await h.get('#call-favorite').onclick();assert.equal(writes,1);
+ assert(!h.state.intervals.some(fn=>fn.name==='pollSelection'));
+ assert.doesNotMatch(fs.readFileSync('crm_static/calling.js','utf8'),/calling\/session|shareSelection|syncEnabled/);
 });
-
-test('Next shares a cursor once, and a conflicting device is recovered by polling without retrying a write',async()=>{
- const h=await callingHarness();h.state.callLeads.push({...h.state.callLeads[0],id:2,company:'Second'});
- await h.get('#refresh-calls').onclick();
- let remote={revision:1,list_id:'fixture',lead_id:1},writes=0;
- h.state.callFetch=(p,o)=>{
-  if(p==='/api/calling/session'){
-   if(o.method==='POST'){writes++;return h.response({error:'Other device changed leads'},false);}
-   return h.response(remote);
-  }
-  if(p==='/api/calling/lists/fixture?view=source')return h.response({leads:structuredClone(h.state.callLeads)});
- };
- h.get('#call-sync-enabled').checked=true;await h.get('#call-sync-enabled').onchange();
- await h.get('#call-next').onclick();assert.equal(writes,1);
- await h.state.intervals.find(fn=>fn.name==='pollSelection')();
- assert.equal(writes,1);assert.equal(h.get('#call-company').textContent,lead.company);
+test('failed star preserves the current company and notes and shows the error',async()=>{
+ const h=await callingHarness();h.state.callLeads[0].stage='Cold';await h.get('#refresh-calls').onclick();h.state.callFetch=(p,o)=>{if(p.endsWith('/favorite'))return h.response({error:'Refresh before starring'},false);};
+ await h.get('#call-favorite').onclick();
+ assert.equal(h.get('#call-company').textContent,lead.company);
+ assert.match(h.get('#call-error').textContent,/Refresh/);
+ assert.equal(h.get('#call-favorite').disabled,false);
 });

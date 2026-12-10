@@ -350,3 +350,27 @@ def outcome(list_id, lead_id, revision, result, note='', follow_up=None):
                     (lead_id,'Michael','Phone: '+result+ ('\n'+note.strip() if note.strip() else ''),stamp)).lastrowid
         record_event(con,'note:'+str(note_id),lead_id,result,stamp)
 
+
+
+def favorite(lead_id, payload):
+    """Save a calling company to Active prospects without logging or booking a call."""
+    if not isinstance(payload,dict) or type(payload.get('revision')) is not int:
+        raise ValueError('Refresh the company before starring it.')
+    with store.connect() as con:
+        schema(con)
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute('SELECT * FROM crm_leads WHERE id=?',(lead_id,)).fetchone()
+        if not row:raise LookupError('Company not found.')
+        if row['stage']=='Prospect':
+            return dict(stage=row['stage'],status=row['status'],revision=row['revision'])
+        if row['revision']!=payload['revision']:
+            raise store.Conflict('This company changed elsewhere. Refresh before starring it.')
+        if row['stage']!='Cold' or row['status'] in ('Won','Lost','Call booked'):
+            raise ValueError('Choose an open company from Calling to star.')
+        stamp=store.now()
+        status='Contacted' if row['status']=='New' else row['status']
+        con.execute("UPDATE crm_leads SET stage='Prospect',status=?,prospect_tier=2,revision=revision+1,updated_at=? WHERE id=?",(status,stamp,lead_id))
+        con.execute('DELETE FROM crm_followup_removals WHERE lead_id=?',(lead_id,))
+        con.execute('INSERT INTO crm_notes(lead_id,author,text,created_at) VALUES(?,?,?,?)',
+                    (lead_id,'Michael','Starred during calling for later follow-up in Active prospects.',stamp))
+        return dict(stage='Prospect',status=status,prospect_tier=2,revision=row['revision']+1)

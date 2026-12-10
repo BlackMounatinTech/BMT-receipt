@@ -201,4 +201,5 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
   .email-batch-status { max-width: 36%; text-align: center; }
 }
 
-.calling-sync{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid #7775;border-radius:10px}.calling-sync label{display:flex;align-items:center;gap:8px}.calling-sync input{width:20px;height:20px}.calling-sync span{font-size:.85rem;color:var(--muted,#667)}
+
+.call-favorite{display:block;width:100%;min-height:72px;margin:14px 0 20px;padding:16px 20px;font-size:1.25rem;font-weight:700;border:2px solid #c79413;border-radius:12px;background:#fff8dc;color:#624700;cursor:pointer;touch-action:manipulation}.call-favorite[aria-pressed="true"]{background:#fff0b3;color:#624700;opacity:1}.call-favorite:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
