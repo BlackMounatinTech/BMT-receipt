@@ -67,10 +67,12 @@ def save_job(job_id, **fields):
                     (*fields.values(),store.now(),job_id))
 
 
-def public_job(job):
+def public_job(job, con=None):
+    if con is None:
+        with store.connect() as shared:
+            return public_job(job,shared)
     details = json.loads(job['payload'])
-    with store.connect() as con:
-        lead=con.execute('SELECT booking_version FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
+    lead=con.execute('SELECT booking_version FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
     calendar_recoverable = ((details.get('booking_mode') == 'phone' or bool(job['zoom_id'])) and job['state'] in ('creating_calendar','calendar_created')
                             and datetime.fromisoformat(job['updated_at']) <= datetime.now(timezone.utc)-timedelta(minutes=5))
     return {**{k:job[k] for k in ('id','lead_id','state','zoom_url','event_id','event_url','error','busy')},
@@ -533,7 +535,7 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
         con.execute('BEGIN IMMEDIATE')
         job = con.execute('SELECT * FROM crm_booking_jobs WHERE id=?',(job_id,)).fetchone()
         if not job: raise ValueError('Booking not found.')
-        if job['state']=='complete': return public_job(dict(job))
+        if job['state']=='complete': return public_job(dict(job),con)
         if job['state']=='abandoned': raise ValueError('This draft was abandoned. Start a new booking.')
         lead=con.execute('SELECT status FROM crm_leads WHERE id=?',(job['lead_id'],)).fetchone()
         if not lead or lead['status'] in ('Won','Lost'):
@@ -544,7 +546,7 @@ def resume(job_id, provider=None, sender=None, *, reviewed_sent_mail=False):
         if (job['busy'] and not recover_calendar) or job['state']=='review':
             raise ValueError('This booking needs provider review before another attempt. Check Calendar and Sent mail.')
         if job['state']=='confirmation_failed' and reviewed_sent_mail is not True:
-            return public_job({**dict(job),'error':'Check Sent mail and confirm this email was not delivered before retrying.'})
+            return public_job({**dict(job),'error':'Check Sent mail and confirm this email was not delivered before retrying.'},con)
         con.execute('UPDATE crm_booking_jobs SET busy=1,error=NULL,updated_at=? WHERE id=?',(store.now(),job_id))
     job = dict(job)
     details = json.loads(job['payload'])

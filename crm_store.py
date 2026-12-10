@@ -29,6 +29,10 @@ def connect():
         raise RuntimeError('The CRM requires the existing persistent disk at BMT_DATA_DIR.')
     root.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(root / 'bmt_crm.sqlite3', timeout=20)
+    # WAL lets readers and the booking/background writers share the CRM without
+    # a pending commit blocking other readers for the old 20-second timeout.
+    if con.execute('PRAGMA journal_mode').fetchone()[0].lower() != 'wal':
+        con.execute('PRAGMA journal_mode=WAL')
     con.row_factory = sqlite3.Row
     con.execute('PRAGMA foreign_keys=ON')
     con.executescript('''
@@ -104,9 +108,16 @@ def _lead_details(row):
     return lead
 
 
-def list_leads():
+def list_leads(view=None):
+    filters={
+        'prospects': " AND (l.stage='Prospect' OR l.status IN ('Won','Lost')) AND l.status!='Call booked'",
+        'customers': " AND l.status='Won'",
+        'calendar': " AND l.status='Call booked' AND l.call_start_utc IS NOT NULL",
+    }
+    if view is not None and view not in filters:raise ValueError('Choose a CRM section.')
     with connect() as con:
-        return [_lead_details(r) for r in con.execute(_LEADS_WITH_NOTE+" WHERE l.stage NOT IN ('Archived','Email research') ORDER BY l.created_at DESC,l.id DESC")]
+        return [_lead_details(r) for r in con.execute(_LEADS_WITH_NOTE+" WHERE l.stage NOT IN ('Archived','Email research')"+filters.get(view,'')+" ORDER BY l.created_at DESC,l.id DESC")]
+
 
 
 def get_lead(lead_id):

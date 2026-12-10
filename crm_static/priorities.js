@@ -292,7 +292,7 @@
  function bind(document = root.document) {
   const host = document?.querySelector('#vision-priorities'); if (!host) return null;
   if (bindings.has(host)) return bindings.get(host);
-  const ui = create({document,host}); bindings.set(host,ui); ui.load();
+  const ui = create({document,host}); bindings.set(host,ui); if(root.location?.hash==='#vision')ui.load();
   root.addEventListener?.('hashchange', () => { if (root.location?.hash === '#vision') ui.load(); });
   return ui;
  }

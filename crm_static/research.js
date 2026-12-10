@@ -34,8 +34,8 @@ if(typeof module!=='undefined')module.exports=BMTResearchHours;
  async function open(company,done){
   if(busy)return;const mine=++ticket;lead=null;onSaved=done;form.reset();form.inert=true;$('hours-error').textContent='';$('hours-state').textContent='Loading company hours…';$('hours-company').textContent=company.company;dialog.showModal();
   try{
-   const data=await api('/api/leads');if(mine!==ticket)return;
-   lead=data.leads.find(l=>l.id===company.id);if(!lead)throw Error('Company not found.');
+   const data=await api('/api/leads/'+company.id);if(mine!==ticket)return;
+   lead=data.lead;if(!lead)throw Error('Company not found.');
    let h={};try{h=JSON.parse(lead.business_hours||'{}');}catch{}
    $('hours-zone').textContent='Company time zone: '+(BMTLeadTime.labelFor(lead)||'Unverified');
    $('hours-source').value=h.source||'';$('hours-source-url').value=h.source_url||'';
