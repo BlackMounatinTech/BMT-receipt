@@ -160,7 +160,7 @@ def rows_from_file(file):
 
 def import_list(name, rows, commit=False, priority_schedule=''):
     from crm_company_timezone import canonical_zone
-    if priority_schedule not in ('','saturday','early-morning'):
+    if priority_schedule not in ('','saturday','early-morning','mobile-opening'):
         raise ValueError('Choose a supported priority schedule.')
     name = (name or 'Imported leads').strip()[:200]
     with store.connect() as con:
@@ -238,6 +238,8 @@ def lists(*, summary_only=False):
         scheduled=[dict(id='schedule:'+kind,name='BMT USA Marketing Leads '+name+' List 1',
                         total=None,scheduled=True,description=crm_schedules.DESCRIPTIONS[kind])
                    for kind,name in crm_schedules.NAMES.items()]
+        if any(l.get('priority_schedule')=='mobile-opening' for l in imported_lists):
+            scheduled.insert(0,dict(id='schedule:'+crm_schedules.MOBILE_KIND,name=crm_schedules.MOBILE_NAME,total=None,scheduled=True,description=crm_schedules.MOBILE_DESCRIPTION))
         extra=[dict(id=key,name=name,total=None,scheduled=True,description=description) for key,name,description in (
             ('dm-leads','DM leads','Companies that agreed to a phone call in outreach.'),
             ('warm-leads','Warm Leads','Companies selected from outreach for a phone call.'),

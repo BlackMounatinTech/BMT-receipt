@@ -6,6 +6,9 @@ import crm_store as store
 from crm_company_timezone import resolve
 
 HOME=ZoneInfo('Etc/GMT+7')  # Vancouver's permanent UTC-7, matching the calling clock.
+MOBILE_KIND='mobile-priority'
+MOBILE_NAME='New Mobile Leads — earliest opening first'
+MOBILE_DESCRIPTION='New mobile batch first, ordered by the next published weekday opening in Campbell River time. Unverified hours remain at the end of the batch.'
 NAMES={'early-morning':'Early Morning','morning':'Morning','daytime':'Daytime','evening':'Evening','saturday':'Saturday','sunday':'Sunday'}
 DESCRIPTIONS={
  'early-morning':'Published regular business hours overlapping 5–7 AM Campbell River time (UTC−7). Priority batch first, then earliest opening.',
@@ -16,7 +19,7 @@ DESCRIPTIONS={
  'sunday':'Published Sunday hours, converted to your time. Earliest opening first.'}
 
 def kind_for(list_id):
-    return list_id[9:] if list_id.startswith('schedule:') and list_id[9:] in (*NAMES,'research') else None
+    return list_id[9:] if list_id.startswith('schedule:') and list_id[9:] in (*NAMES,'research',MOBILE_KIND) else None
 
 def source_list(con,list_id,lead_id):
     if not list_id or not list_id.startswith('schedule:'):return list_id
@@ -54,6 +57,8 @@ def imported(include_unassigned=True):
         schema(con)
         membership="(l.stage='Cold' OR EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id NOT IN ('dm-leads','warm-leads')))" if include_unassigned else "EXISTS(SELECT 1 FROM crm_call_items i WHERE i.lead_id=l.id AND i.list_id NOT IN ('dm-leads','warm-leads'))"
         rows=[dict(r) for r in con.execute('''SELECT l.*,
+            EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
+                   WHERE pi.lead_id=l.id AND pl.priority_schedule='mobile-opening') AS mobile_priority,
             EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
                    WHERE pi.lead_id=l.id AND pl.priority_schedule='saturday') AS saturday_priority,
             EXISTS(SELECT 1 FROM crm_call_items pi JOIN crm_call_lists pl ON pl.id=pi.list_id
@@ -144,7 +149,41 @@ def early_morning_periods(lead,target):
     except (ValueError,TypeError,KeyError):return []
     return windows(lead,target)
 
+def mobile_queue(rows,instant=None):
+    """Keep the entire new batch before older leads without inventing unknown hours."""
+    today=(instant or datetime.now(timezone.utc)).astimezone(HOME).date()
+    target=today+timedelta(days=(7-today.weekday())%7 if today.weekday()>4 else 0)
+    picked=[]
+    for lead in rows:
+        if lead.get('last_called_at') or lead.get('is_test') or lead.get('status') in ('Won','Lost','Call booked') or lead.get('stage') in ('Outreach','Archived','Test'):continue
+        row=dict(lead,outcome=None,called_at=None,opening_minute=None,closing_minute=None,schedule_date=target.isoformat(),research_needed=True)
+        try:
+            from crm_research import researched_hours
+            hours=json.loads(lead.get('business_hours') or '{}')
+            if not resolve(lead) or not researched_hours(hours,require_weekly=True):raise ValueError('Unverified hours or time zone')
+            for delta in range(7):
+                day=target+timedelta(days=delta)
+                if day.weekday()>4:continue
+                if str(day.weekday()) not in hours['weekly']:break  # missing does not mean closed
+                periods=hours['weekly'][str(day.weekday())]
+                if not periods:continue
+                if any(a==0 or b==1440 or b<=a for a,b in periods):break  # no staffed opening established
+                converted=windows(lead,day)
+                if not converted:break
+                row.update(opening_minute=min(a for a,b in converted),closing_minute=max(b for a,b in converted),schedule_date=day.isoformat(),research_needed=False)
+                break
+        except (ValueError,TypeError,KeyError):pass
+        row['_opening_rank']=((date_from_iso(row['schedule_date'])-target).days*1440+row['opening_minute']) if row['opening_minute'] is not None else 999999
+        picked.append(row)
+    picked.sort(key=lambda r:(not bool(r.get('mobile_priority')),r['_opening_rank'],r['company'].casefold(),r['id']))
+    for i,row in enumerate(picked):row['position']=i;row.pop('_opening_rank',None)
+    return picked
+
+def date_from_iso(value):
+    return datetime.fromisoformat(value).date()
+
 def select(kind,rows,instant=None):
+    if kind==MOBILE_KIND:return mobile_queue(rows,instant)
     if kind not in NAMES:raise ValueError('Choose a calling list.')
     today=(instant or datetime.now(timezone.utc)).astimezone(HOME).date()
     if kind in ('saturday','sunday'):
@@ -170,13 +209,15 @@ def select(kind,rows,instant=None):
         row=dict(lead);row.update(outcome=lead.get('last_call_outcome'),called_at=lead.get('last_called_at'),
             opening_minute=min(p[0] for p in matches),closing_minute=max(p[1] for p in matches),schedule_date=target.isoformat())
         picked.append(row)
-    picked.sort(key=lambda r:(((0 if r.get('early_priority') else 1,) if kind=='early-morning' else saturday_hours_priority(r,target)+(0 if r.get('saturday_priority') else 1,) if kind=='saturday' else ())+
+    picked.sort(key=lambda r:((0 if r.get('mobile_priority') else 1,)+((0 if r.get('early_priority') else 1,) if kind=='early-morning' else saturday_hours_priority(r,target)+(0 if r.get('saturday_priority') else 1,) if kind=='saturday' else ())+
                              (r['opening_minute'],r['company'].casefold(),r['id'])))
     for i,row in enumerate(picked):row['position']=i
     return picked
 
 def lists():
     rows=imported();result=[]
+    if any(r.get('mobile_priority') for r in rows):
+        result.append(dict(id='schedule:'+MOBILE_KIND,name=MOBILE_NAME,total=len(mobile_queue(rows)),completed=0,kind=MOBILE_KIND,description=MOBILE_DESCRIPTION,scheduled=True))
     for kind,name in NAMES.items():
         selected=select(kind,rows)
         result.append(dict(id='schedule:'+kind,name='BMT USA Marketing Leads '+name+' List 1',
