@@ -86,7 +86,7 @@
     if(ticket!==listTicket)return;
     const data=listCatalog;
     const select = $('#call-list'); select.replaceChildren(new Option('Choose a list',''));
-    const visibleLists=data.lists.filter(l=>l.scheduled);
+    const visibleLists=data.lists;
     visibleLists.forEach(l=>select.append(new Option(l.total==null?l.name:`${l.name} · ${l.total} to call`,l.id)));
     if (!visibleLists.some(l => l.id===listId)) listId = visibleLists[0]?.id || '';
     select.value = listId;

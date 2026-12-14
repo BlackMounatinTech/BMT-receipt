@@ -94,6 +94,17 @@ async function callingHarness(){
  for(const file of ['booking_research.js','calling.js'])vm.runInContext(fs.readFileSync('crm_static/'+file,'utf8'),h.ctx);await tick();await tick();
  return {...h,storage,timers,outcomes,notInterested:outcomes.find(b=>b.dataset.outcome==='Not interested')};
 }
+test('imported lists without scheduled flag remain selectable in the calling picker',async()=>{
+ const h=await callingHarness();
+ h.state.callFetch=(p,o)=>{
+  if(p==='/api/calling/lists?summary=1')return h.response({lists:[{id:'fixture',name:'Fixture',scheduled:true},{id:'dec14',name:'December 14th leads'}]});
+  if(p==='/api/calling/lists/dec14?booking=1')return h.response({leads:[{...lead,id:14,company:'December list company'}]});
+ };
+ await h.get('#refresh-calls').onclick();
+ assert(h.get('#call-list').options.some(o=>o.value==='dec14'&&o.textContent==='December 14th leads'));
+ h.get('#call-list').value='dec14';await h.get('#call-list').onchange();
+ assert.equal(h.get('#call-company').textContent,'December list company');
+});
 test('failed note save keeps the draft and prevents the disposition and Next, without render retries',async()=>{
  const h=await callingHarness();let notes=0,outcomes=0;
  h.state.callFetch=(p,o)=>{if(p.endsWith('/notes')){notes++;return {ok:false,status:502,text:async()=>'<html>restarting</html>'};}if(p.endsWith('/outcome')){outcomes++;return h.response({ok:true});}};

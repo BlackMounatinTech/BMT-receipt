@@ -244,7 +244,9 @@ def lists(*, summary_only=False):
             ('dm-leads','DM leads','Companies that agreed to a phone call in outreach.'),
             ('warm-leads','Warm Leads','Companies selected from outreach for a phone call.'),
             ('schedule:research','Needs research','Companies with missing hours, sources or time zones.'))]
-        return scheduled+extra
+        custom=[dict(l,total=None,description='Imported calling list. Recorded calls are excluded across all lists.')
+                for l in imported_lists if l['id'] not in ('dm-leads','warm-leads','manual-leads')]
+        return scheduled+extra+custom
     queues=[]
     for list_id,name,description in (
         ('dm-leads','DM leads','Companies that agreed to a phone call in outreach. Newest handoffs first.'),

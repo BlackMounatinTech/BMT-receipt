@@ -105,6 +105,28 @@ class CallingTests(unittest.TestCase):
     def upload(self,raw,commit='false'):
         return self.client.post('/api/calling/import',data={'name':'Test list','file':(io.BytesIO(raw.encode()),'leads.csv'),'commit':commit},headers=self.headers)
 
+    def test_imported_list_is_in_fast_picker_without_building_schedules(self):
+        result=self.upload('Company,Phone\nPicker fixture,9165550100\n','true').json
+        with patch('crm_schedules.lists',side_effect=AssertionError('Do not build slow schedules')):
+            lists=self.client.get('/api/calling/lists?summary=1').json['lists']
+        self.assertEqual(next(x for x in lists if x['id']==result['list_id'])['name'],'Test list')
+        self.assertNotIn('manual-leads',{x['id'] for x in lists})
+
+    def test_every_recorded_outcome_removes_shared_lead_from_all_uncalled_lists(self):
+        for index,outcome in enumerate(('Called','No answer','Not interested','Follow up')):
+            with self.subTest(outcome=outcome):
+                raw=f'Company,Phone,Location,Time zone\nOutcome {index},916555010{index},Sacramento CA,Pacific (US)\n'
+                first=self.upload(raw,'true').json['list_id']
+                second=self.upload(raw,'true').json['list_id']
+                lead=self.client.get('/api/calling/lists/'+first).json['leads'][0]
+                response=self.client.post(f"/api/calling/lists/{first}/{lead['id']}/outcome",
+                    headers=self.headers,json={'revision':lead['revision'],'outcome':outcome,'note':'Test call outcome'})
+                self.assertEqual(response.status_code,200,response.json)
+                for list_id in (first,second):
+                    self.assertEqual(self.client.get('/api/calling/lists/'+list_id).json['leads'],[])
+                    self.assertEqual(len(self.client.get('/api/calling/lists/'+list_id+'?view=source').json['leads']),1)
+                self.assertIn(lead['id'],{x['id'] for x in self.client.get('/api/calling/called').json['leads']})
+
     def test_preview_import_dedupe_and_call_history(self):
         n=store.add_lead('Existing','Pat','+1 212 555 0100',need='Keep these notes')
         raw='Company,Location,Phone number,Notes\nExisting,NY,(212) 555-0100,Overwrite?\nNew Co,Boston,6175550101,Concrete patios\nNew Co,Boston,+1 617 555 0101,Duplicate\n'
