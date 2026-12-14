@@ -112,6 +112,22 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(next(x for x in lists if x['id']==result['list_id'])['name'],'Test list')
         self.assertNotIn('manual-leads',{x['id'] for x in lists})
 
+    def test_primary_list_is_the_only_picker_choice_and_keeps_archived_lists(self):
+        old=self.upload('Company,Phone\nOld company,9165550100\n','true').json['list_id']
+        new=self.upload('Company,Phone\nConcrete fixture,9165550101\n','true').json['list_id']
+        before=calling.call_counts()
+        response=self.client.post('/api/calling/primary-list',headers=self.headers,json={'list_id':new})
+        self.assertEqual(response.status_code,200,response.json)
+        for query in ('','?summary=1'):
+            self.assertEqual([x['id'] for x in self.client.get('/api/calling/lists'+query).json['lists']],[new])
+        self.assertIn(old,{x['id'] for x in self.client.get('/api/calling/lists?view=all').json['lists']})
+        self.assertEqual(len(calling.items(old)),1)
+        self.assertEqual(len(store.list_leads()),2)
+        self.assertEqual(calling.call_counts(),before)
+        current=self.client.get('/api/calling/cursor').json
+        self.assertEqual(current['list_id'],new)
+        self.assertEqual(current['lead_id'],calling.items(new)[0]['id'])
+
     def test_filter_list_preserves_contacts_other_lists_and_call_history(self):
         raw='Company,Phone\nConcrete fixture,9165550100\nFence fixture,9165550101\n'
         first=self.upload(raw,'true').json['list_id'];other=self.upload(raw,'true').json['list_id']

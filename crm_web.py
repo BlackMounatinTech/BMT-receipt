@@ -797,7 +797,15 @@ def call_cursor():
 @app.get('/api/calling/lists')
 def call_lists():
     import crm_calling
-    return jsonify(lists=crm_calling.lists(summary_only=request.args.get('summary')=='1'))
+    return jsonify(lists=crm_calling.lists(summary_only=request.args.get('summary')=='1',include_hidden=request.args.get('view')=='all'))
+
+
+@app.post('/api/calling/primary-list')
+def set_primary_call_list():
+    import crm_calling
+    p=request.get_json(silent=True)
+    try:return jsonify(crm_calling.set_primary_list(p.get('list_id') if isinstance(p,dict) else None))
+    except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
 
 
 @app.get('/api/calling/counts')

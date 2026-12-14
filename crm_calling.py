@@ -31,6 +31,7 @@ def schema(con):
         version INTEGER NOT NULL, updated_at TEXT NOT NULL)''')
     con.execute('CREATE INDEX IF NOT EXISTS crm_call_items_lead ON crm_call_items(lead_id)')
     con.execute('CREATE INDEX IF NOT EXISTS crm_call_events_lead ON crm_call_events(lead_id,created_at)')
+    con.execute('CREATE TABLE IF NOT EXISTS crm_call_list_display (id INTEGER PRIMARY KEY CHECK(id=1), primary_list_id TEXT NOT NULL)')
 
 
 def ensure_manual_membership(con, lead_id):
@@ -250,13 +251,34 @@ def filter_list(list_id, payload):
     return dict(ok=True,kept=len(keep),removed=len(removed))
 
 
-def lists(*, summary_only=False):
+def set_primary_list(list_id):
+    if not isinstance(list_id,str) or not list_id or list_id in ('dm-leads','warm-leads','manual-leads'):
+        raise ValueError('Choose a saved calling list.')
+    import crm_call_cursor as cursor
+    with store.connect() as con:
+        cursor.schema(con);con.commit();con.execute('BEGIN IMMEDIATE')
+        if not con.execute('SELECT 1 FROM crm_call_lists WHERE id=?',(list_id,)).fetchone():
+            raise ValueError('Choose a saved calling list.')
+        con.execute('INSERT OR REPLACE INTO crm_call_list_display VALUES(1,?)',(list_id,))
+        ids=[r[0] for r in con.execute('SELECT lead_id FROM crm_call_items WHERE list_id=? ORDER BY position',(list_id,))]
+        first=next((n for n in ids if cursor._eligible(con,list_id,n)),None)
+        cursor._write(con,list_id,first)
+    return dict(ok=True,list_id=list_id)
+
+
+def lists(*, summary_only=False, include_hidden=False):
     with store.connect() as con:
         schema(con)
         imported_lists = [dict(r) for r in con.execute('''SELECT l.*, COUNT(i.lead_id) AS total,
             SUM(CASE WHEN i.outcome IS NOT NULL THEN 1 ELSE 0 END) AS completed
             FROM crm_call_lists l LEFT JOIN crm_call_items i ON i.list_id=l.id
             GROUP BY l.id ORDER BY l.created_at DESC, l.rowid DESC''')]
+        display=con.execute('SELECT primary_list_id FROM crm_call_list_display WHERE id=1').fetchone()
+    if display and not include_hidden:
+        selected=next((l for l in imported_lists if l['id']==display['primary_list_id']),None)
+        if selected:
+            return [dict(selected,total=None if summary_only else len(items(selected['id'],uncalled_only=True)),
+                         description='Concrete and excavation. Earliest published opening in your time first; unverified hours last.')]
     import crm_schedules
     if summary_only:
         # Names for the picker; do not build every other calling queue just to show it.
