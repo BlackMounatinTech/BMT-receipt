@@ -178,6 +178,9 @@ def booking_message(lead, stamp, kind='confirmation', *, con=None, for_delivery=
     if kind not in ('confirmation', 'reminder'):
         raise ValueError('Choose a booking confirmation or a reminder.')
     lead = dict(lead)
+    if kind == 'confirmation' and lead.get('booking_mode') == 'zoom':
+        from crm_booking_email import confirmation
+        return confirmation(lead, stamp, for_delivery=for_delivery)
     contact = (str(lead.get('contact') or '').strip() or 'there').split()[0]
     host = public_phrase(lead.get('booking_host_name')) or 'Michael'
     day = stamp.split(',', 1)[0]

@@ -45,6 +45,9 @@ def preview(lead, kind='confirmation', *, con=None, for_delivery=False):
     if lead.get('booking_mode') == 'phone' or lead.get('booking_ad_preview'):
         from crm_phone_email import booking_message
         return booking_message(lead, stamp, kind, con=con, for_delivery=for_delivery)
+    if kind == 'confirmation':
+        from crm_booking_email import confirmation
+        return confirmation(lead, stamp, for_delivery=for_delivery)
     if not lead['zoom_url']:
         raise ValueError('Add the Zoom link before sending.')
     valid_zoom(lead['zoom_url'])

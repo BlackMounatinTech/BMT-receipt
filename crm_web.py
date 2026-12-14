@@ -57,6 +57,10 @@ def protect_email_research_contact():
 
 @app.after_request
 def headers(response):
+    if request.path.startswith('/booking-overview/assets/') and response.status_code in (200, 206, 304):
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
     response.headers['Cache-Control'] = ('public, max-age=86400, immutable'
         if request.path.startswith('/crm-assets/') and request.args.get('v') and request.path.endswith(('.js','.css'))
         else 'no-store')
@@ -79,6 +83,17 @@ def retired_story_assets():
 @app.get('/healthz')
 def health():
     return {'status': 'ok'}
+
+@app.get('/booking-overview')
+def booking_overview():
+    return render_template('booking_overview.html')
+
+@app.get('/booking-overview/assets/<filename>')
+def booking_overview_asset(filename):
+    from pathlib import Path
+    if filename not in {'booking-overview-20261214.mp4', 'booking-overview-20261214.jpg'}:
+        abort(404)
+    return send_from_directory(Path(__file__).with_name('booking_assets'), filename, conditional=True)
 
 @app.get('/closer-hiring')
 def closer_hiring():
