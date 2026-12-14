@@ -66,8 +66,8 @@ class SalesCallTests(unittest.TestCase):
   for line in ('$3,000 U.S. for each thirty-day period','$1,500 for launch','six qualified leads in each active, funded thirty-day period','more of their bread-and-butter jobs'):
    self.assertIn(line,html)
   section=html.split('id="sales-objections"',1)[1].split('id="sales-close-script"',1)[0]
-  self.assertEqual(section.count('<details class="sales-objection"'),13)
-  for line in ('What’s the biggest concern for you?','What happened last time?','What part do you want to think through?'):
+  self.assertEqual(section.count('<details class="sales-objection"'),14)
+  for line in ('What makes it feel too expensive for you?','What happened last time?','What part are you still weighing up?','What would be different for you in January?','What would be most useful for you to see?'):
    self.assertIn(line,section)
   self.assertIn('After they agree: payment and onboarding',html)
   self.assertIn('id="sales-extra-renewal_budget"',html)
