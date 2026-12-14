@@ -225,6 +225,31 @@ def import_list(name, rows, commit=False, priority_schedule=''):
     return dict(**summary, list_id=list_id if commit else None, name=name)
 
 
+def filter_list(list_id, payload):
+    """Narrow one imported list without deleting contacts or their call history."""
+    if not isinstance(payload,dict):raise ValueError('Supply the reviewed list membership.')
+    keep=payload.get('keep_ids');expected=payload.get('expected_ids')
+    for values in (keep,expected):
+        if not isinstance(values,list) or not 1<=len(values)<=5000 or any(type(i) is not int or i<=0 for i in values) or len(set(values))!=len(values):
+            raise ValueError('Use unique existing lead IDs and keep at least one company.')
+    import crm_call_cursor as cursor
+    with store.connect() as con:
+        cursor.schema(con);con.commit();con.execute('BEGIN IMMEDIATE')
+        if list_id in ('dm-leads','warm-leads','manual-leads') or not con.execute('SELECT 1 FROM crm_call_lists WHERE id=?',(list_id,)).fetchone():
+            raise ValueError('Choose an imported calling list.')
+        members=[dict(r) for r in con.execute('SELECT lead_id,position FROM crm_call_items WHERE list_id=? ORDER BY position',(list_id,))]
+        current={r['lead_id'] for r in members}
+        if current!=set(expected):raise store.Conflict('This list membership changed. Reload before filtering.')
+        if not set(keep)<=current:raise ValueError('Only keep companies already in this list.')
+        removed=current-set(keep)
+        con.executemany('DELETE FROM crm_call_items WHERE list_id=? AND lead_id=?',[(list_id,i) for i in removed])
+        state=cursor._row(con)
+        if state['list_id']==list_id and state['lead_id'] in removed:
+            next_id=next((r['lead_id'] for r in members if r['lead_id'] in keep and cursor._eligible(con,list_id,r['lead_id'])),None)
+            cursor._write(con,list_id,next_id)
+    return dict(ok=True,kept=len(keep),removed=len(removed))
+
+
 def lists(*, summary_only=False):
     with store.connect() as con:
         schema(con)

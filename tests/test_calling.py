@@ -112,6 +112,22 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(next(x for x in lists if x['id']==result['list_id'])['name'],'Test list')
         self.assertNotIn('manual-leads',{x['id'] for x in lists})
 
+    def test_filter_list_preserves_contacts_other_lists_and_call_history(self):
+        raw='Company,Phone\nConcrete fixture,9165550100\nFence fixture,9165550101\n'
+        first=self.upload(raw,'true').json['list_id'];other=self.upload(raw,'true').json['list_id']
+        rows=calling.items(first);ids=[x['id'] for x in rows]
+        calling.outcome(first,ids[1],rows[1]['revision'],'No answer')
+        before=calling.call_counts()
+        path='/api/calling/lists/'+first+'/filter'
+        self.assertEqual(self.client.post(path,headers=self.headers,json={'expected_ids':[ids[0]],'keep_ids':[ids[0]]}).status_code,409)
+        result=self.client.post(path,headers=self.headers,json={'expected_ids':ids,'keep_ids':[ids[0]]})
+        self.assertEqual(result.status_code,200,result.json)
+        self.assertEqual([x['id'] for x in calling.items(first)],[ids[0]])
+        self.assertEqual([x['id'] for x in calling.items(other)],ids)
+        self.assertEqual(len(store.list_leads()),2)
+        self.assertIn(ids[1],{x['id'] for x in calling.called()})
+        self.assertEqual(calling.call_counts(),before)
+
     def test_every_recorded_outcome_removes_shared_lead_from_all_uncalled_lists(self):
         for index,outcome in enumerate(('Called','No answer','Not interested','Follow up')):
             with self.subTest(outcome=outcome):

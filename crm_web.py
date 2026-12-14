@@ -827,6 +827,14 @@ def call_list(list_id):
     return jsonify(leads=rows)
 
 
+@app.post('/api/calling/lists/<list_id>/filter')
+def filter_call_list(list_id):
+    import crm_calling
+    try:return jsonify(crm_calling.filter_list(list_id,request.get_json(silent=True)))
+    except store.Conflict as e:return jsonify(error=str(e)),409
+    except (ValueError,TypeError) as e:return jsonify(error=str(e)),400
+
+
 @app.post('/api/calling/import')
 def import_call_sheet():
     import crm_calling
