@@ -63,6 +63,28 @@ class SharedCallingTests(unittest.TestCase):
         result=self.record();self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(result.json['cursor']['lead_id'],self.leads[2]['id'])
 
+    def test_large_mobile_batch_advances_and_peer_syncs_without_queue_reload(self):
+        # The production mobile queue has 2,281 leads. The former 2,000-ID
+        # validation cap rejected every disposition before saving anything.
+        with store.connect() as con:
+            first=con.execute('SELECT * FROM crm_leads WHERE id=?',(self.leads[2]['id'],)).fetchone()
+            columns=[k for k in first.keys() if k!='id']
+            values=[first[k] for k in columns]
+            for position in range(2500):
+                lead_id=con.execute('INSERT INTO crm_leads ('+','.join(columns)+') VALUES ('+','.join('?' for _ in columns)+')',values).lastrowid
+                con.execute('INSERT INTO crm_call_items(list_id,lead_id,position) VALUES(?,?,?)',(self.list_id,lead_id,position+3))
+        payload=self.payload()
+        payload['next_ids']=[row['id'] for row in calling.items(self.list_id) if row['id']!=self.leads[0]['id']]
+        self.assertGreater(len(payload['next_ids']),2500)
+        with patch.object(calling,'items',side_effect=AssertionError('Reloaded the entire queue')):
+            result=self.record(payload=payload)
+            self.assertEqual(result.status_code,200,result.json)
+            self.assertEqual(result.json['cursor']['lead_id'],self.leads[1]['id'])
+            peer=self.clients[1].get('/api/calling/cursor?after=1')
+            self.assertEqual(peer.json['lead_id'],self.leads[1]['id'])
+            self.assertEqual(self.record(1,payload).status_code,409)
+        self.assertEqual(calling.call_counts()['total'],1)
+
     def test_invalid_transition_rolls_back_outcome_and_cursor(self):
         payload=self.payload();payload['next_ids']=['invalid']
         self.assertEqual(self.record(payload=payload).status_code,400)

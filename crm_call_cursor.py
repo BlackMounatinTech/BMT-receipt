@@ -113,7 +113,7 @@ def check_outcome(con, payload, list_id, lead_id):
     if not _eligible(con,list_id,lead_id):
         raise store.Conflict('This company has already been called or moved out of this queue.')
     candidates=payload.get('next_ids',[])
-    if not isinstance(candidates,list) or len(candidates)>2000 or any(type(i) is not int or i<=0 for i in candidates):
+    if not isinstance(candidates,list) or len(candidates)>10000 or any(type(i) is not int or i<=0 for i in candidates):
         raise ValueError('Refresh the next calling company.')
 
 
