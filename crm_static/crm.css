@@ -202,4 +202,3 @@ header{height:auto;min-height:78px;flex-wrap:wrap;gap:14px;padding-top:14px;padd
 }
 
 
-.call-favorite{display:block;width:100%;min-height:72px;margin:14px 0 20px;padding:16px 20px;font-size:1.25rem;font-weight:700;border:2px solid #c79413;border-radius:12px;background:#fff8dc;color:#624700;cursor:pointer;touch-action:manipulation}.call-favorite[aria-pressed="true"]{background:#fff0b3;color:#624700;opacity:1}.call-favorite:focus-visible{outline:3px solid #2563eb;outline-offset:3px}

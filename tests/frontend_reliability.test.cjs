@@ -414,30 +414,6 @@ test('System preserves later typing when a successful write cannot refresh its r
  const make=values=>({dataset:{draftKey:'outcome:1'},fields:values.map(value=>({value})),querySelectorAll(selector){return selector==='button[type=submit]'?[]:this.fields;},closest:()=>({open:true})});const old=make(['Held','now','Submitted evidence']);forms=[old];await ctx.audit.write({op:'outcome',id:1},old);assert.equal(old.inert,false);old.fields[2].value='Typed after failed refresh';ctx.audit.captureDrafts();const next=make(['Held','now','']);forms=[next];ctx.audit.restoreDrafts();assert.equal(next.fields[2].value,'Typed after failed refresh');
 });
 
-test('star saves the same company once without switching leads or sending a call outcome',async()=>{
- const h=await callingHarness();h.state.callLeads[0].stage='Cold';await h.get('#refresh-calls').onclick();let writes=0;
- const pending=deferred();h.state.callFetch=(p,o)=>{if(p.endsWith('/favorite')){writes++;return pending.promise;}};
- h.get('#call-note').value='Interested; send details later';h.get('#call-note').oninput();
- const save=h.get('#call-favorite').onclick();await tick();
- await h.get('#call-favorite').onclick();await h.get('#call-next').onclick();
- assert.equal(writes,1);assert.equal(h.get('#call-favorite').disabled,true);
- pending.resolve(h.response({stage:'Prospect',status:'Contacted',revision:1,prospect_tier:2}));await save;
- assert.equal(h.get('#call-company').textContent,lead.company);
- assert.equal(h.get('#call-note').value,'Interested; send details later');
- assert.equal(h.get('#call-favorite').textContent,'★ Saved to Active prospects');
- assert.equal(h.get('#call-favorite').disabled,true);
- await h.get('#call-favorite').onclick();assert.equal(writes,1);
- assert(!h.state.intervals.some(fn=>fn.name==='pollSelection'));
- assert.doesNotMatch(fs.readFileSync('crm_static/calling.js','utf8'),/calling\/session|shareSelection|syncEnabled/);
-});
-test('failed star preserves the current company and notes and shows the error',async()=>{
- const h=await callingHarness();h.state.callLeads[0].stage='Cold';await h.get('#refresh-calls').onclick();h.state.callFetch=(p,o)=>{if(p.endsWith('/favorite'))return h.response({error:'Refresh before starring'},false);};
- await h.get('#call-favorite').onclick();
- assert.equal(h.get('#call-company').textContent,lead.company);
- assert.match(h.get('#call-error').textContent,/Refresh/);
- assert.equal(h.get('#call-favorite').disabled,false);
-});
-
 test('Calling boot and twenty returns from the dialer keep the company and avoid unrelated downloads',async()=>{
  const h=await callingHarness();
  assert(!h.state.requests.some(([p])=>p==='/api/leads'||p.startsWith('/api/leads?')||p==='/api/sales-close/appointments'||p.startsWith('/api/outreach-inbox')||p==='/api/booking/jobs'));

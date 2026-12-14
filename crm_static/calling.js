@@ -220,11 +220,6 @@
     }
     localStorage.setItem('bmt-call-position:'+listId,String(lead.id));
     $('#call-company').textContent = lead.company;
-    const favorite=$('#call-favorite'), saved=lead.stage==='Prospect';
-    favorite.textContent=saved?'★ Saved to Active prospects':'☆ Star for Active prospects';
-    favorite.setAttribute('aria-pressed',String(saved));
-    favorite.disabled=callBusy||saved||['Won','Lost','Call booked'].includes(lead.status);
-
     $('#call-location').textContent = lead.location || 'Location not recorded';
     updateCompanyClock();
     $('#call-status').textContent = lead.outcome || lead.status;
@@ -277,18 +272,6 @@
     catch(e){error('call-error',e.message);}
   };
   $('#call-details').onclick=()=>{if(current())openLead(current());};
-  $('#call-favorite').onclick=async()=>{
-    const lead=current();
-    if(callBusy||navigating||cursorBusy||cursorApplying||!lead||lead.stage==='Prospect')return;
-    callBusy=true;$('#call-favorite').disabled=true;
-    try{
-      await flushNotes();
-      const saved=await api(`/api/calling/leads/${lead.id}/favorite`,{method:'POST',body:JSON.stringify({revision:lead.revision})});
-      Object.assign(lead,saved);markCRMStale();
-    }catch(e){error('call-error',e.message+' Refresh to check the saved company.');}
-    finally{callBusy=false;if(current()?.id===lead.id){const message=$('#call-error').textContent;renderCard();error('call-error',message);}}
-  };
-
   async function record(outcome) {
     if(callBusy||cursorBusy||cursorApplying || $('#call-list').value!==listId || !current() || outcomeNeedsReview.has(current().id))return;
     callBusy=true;document.querySelectorAll('.call-outcomes button').forEach(b=>b.disabled=true);$('#call-note').disabled=true;$('#call-list').disabled=true;
