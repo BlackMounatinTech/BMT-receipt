@@ -266,6 +266,44 @@ def set_primary_list(list_id):
     return dict(ok=True,list_id=list_id)
 
 
+def archive_leads(payload):
+    """Remove an exact reviewed cohort from active CRM views, retaining a recovery record."""
+    import json
+    if not isinstance(payload,dict):raise ValueError('Supply the reviewed companies.')
+    entries=payload.get('leads');reason=payload.get('reason','')
+    if not isinstance(entries,list) or not 1<=len(entries)<=5000 or not isinstance(reason,str) or not 10<=len(reason.strip())<=1000:
+        raise ValueError('Supply 1–5,000 reviewed companies and a removal reason.')
+    expected={}
+    for item in entries:
+        if not isinstance(item,dict) or type(item.get('id')) is not int or item['id']<=0 or type(item.get('revision')) is not int or item['revision']<0 or item['id'] in expected:
+            raise ValueError('Use unique company IDs and current revisions.')
+        expected[item['id']]=item['revision']
+    import crm_call_cursor as cursor
+    import crm_booking
+    with store.connect() as con:
+        cursor.schema(con);crm_booking.schema(con)
+        con.execute('CREATE TABLE IF NOT EXISTS crm_archive_batches (id TEXT PRIMARY KEY,created_at TEXT NOT NULL,reason TEXT NOT NULL,previous_records TEXT NOT NULL)')
+        con.commit();con.execute('BEGIN IMMEDIATE')
+        rows=[dict(r) for r in con.execute('SELECT * FROM crm_leads') if r['id'] in expected]
+        if len(rows)!=len(expected) or any(r['revision']!=expected[r['id']] for r in rows):
+            raise store.Conflict('A company changed. Reload the reviewed cohort before removal.')
+        if any(r['stage']!='Cold' or r['is_test'] or r['status'] in ('Won','Lost','Call booked') for r in rows):
+            raise ValueError('Only remove the reviewed cold leads. Active prospects and closed companies are protected.')
+        busy={r[0] for r in con.execute("SELECT lead_id FROM crm_booking_jobs WHERE state!='abandoned'")}
+        if busy.intersection(expected):raise ValueError('A selected company has a booking to review.')
+        batch_id=uuid.uuid4().hex;stamp=store.now()
+        con.execute('INSERT INTO crm_archive_batches VALUES(?,?,?,?)',(batch_id,stamp,reason.strip(),json.dumps(rows)))
+        changed=con.executemany("UPDATE crm_leads SET stage='Archived',updated_at=?,revision=revision+1 WHERE id=? AND revision=?",
+                                [(stamp,r['id'],r['revision']) for r in rows]).rowcount
+        if changed!=len(rows):raise store.Conflict('Removal count changed. No partial removal was saved.')
+        state=cursor._row(con)
+        if state['lead_id'] in expected:
+            next_id=next((r[0] for r in con.execute('SELECT lead_id FROM crm_call_items WHERE list_id=? ORDER BY position',(state['list_id'],))
+                          if r[0] not in expected and cursor._eligible(con,state['list_id'],r[0])),None)
+            cursor._write(con,state['list_id'],next_id)
+    return dict(ok=True,removed=changed,batch_id=batch_id)
+
+
 def lists(*, summary_only=False, include_hidden=False):
     with store.connect() as con:
         schema(con)

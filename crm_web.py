@@ -808,6 +808,14 @@ def set_primary_call_list():
     except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
 
 
+@app.post('/api/calling/archive')
+def archive_calling_leads():
+    import crm_calling
+    try:return jsonify(crm_calling.archive_leads(request.get_json(silent=True)))
+    except store.Conflict as exc:return jsonify(error=str(exc)),409
+    except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
+
+
 @app.get('/api/calling/counts')
 def call_counts():
     import crm_calling

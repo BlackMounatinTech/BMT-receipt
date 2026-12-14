@@ -112,6 +112,26 @@ class CallingTests(unittest.TestCase):
         self.assertEqual(next(x for x in lists if x['id']==result['list_id'])['name'],'Test list')
         self.assertNotIn('manual-leads',{x['id'] for x in lists})
 
+    def test_archive_removes_only_reviewed_cohort_and_keeps_recovery_and_history(self):
+        result=self.upload('Company,Phone\nUnrelated fixture,9165550100\nConcrete fixture,9165550101\n','true').json
+        rows=calling.items(result['list_id']);selected,retained=rows
+        payload={'leads':[{'id':selected['id'],'revision':selected['revision']}],'reason':'Owner requested removal after spreadsheet backup.'}
+        before=calling.call_counts()
+        stale={**payload,'leads':[{'id':selected['id'],'revision':selected['revision']+1}]}
+        self.assertEqual(self.client.post('/api/calling/archive',headers=self.headers,json=stale).status_code,409)
+        self.assertEqual(len(store.list_leads()),2)
+        response=self.client.post('/api/calling/archive',headers=self.headers,json=payload)
+        self.assertEqual(response.status_code,200,response.json)
+        self.assertEqual(response.json['removed'],1)
+        self.assertEqual([x['id'] for x in store.list_leads()],[retained['id']])
+        self.assertEqual([x['id'] for x in calling.items(result['list_id'])],[retained['id']])
+        self.assertEqual(store.get_lead(selected['id'])['stage'],'Archived')
+        self.assertEqual(calling.call_counts(),before)
+        with store.connect() as con:
+            recovery=json.loads(con.execute('SELECT previous_records FROM crm_archive_batches').fetchone()[0])
+            self.assertEqual(recovery[0]['id'],selected['id'])
+            self.assertEqual(recovery[0]['stage'],'Cold')
+
     def test_primary_list_is_the_only_picker_choice_and_keeps_archived_lists(self):
         old=self.upload('Company,Phone\nOld company,9165550100\n','true').json['list_id']
         new=self.upload('Company,Phone\nConcrete fixture,9165550101\n','true').json['list_id']
