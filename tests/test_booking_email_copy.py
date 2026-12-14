@@ -29,11 +29,12 @@ class BookingEmailCopyTests(unittest.TestCase):
         self.assertEqual(results[0], results[1])
         result = results[0]
         self.assertEqual(result['subject'], 'Black Mountain Technologies - Zoom call')
-        for text in ('9:00 AM (Eastern time)', 'John & Sons', 'Watch the quick overview →',
+        for text in ('9:00 AM (Eastern time)', 'Watch the quick overview →',
                      'See you then,\n\nMichael MacKrell\nBlack Mountain Technologies\n',
                      'michael@blackmountaintechnologies.ca\n250-254-2377\nblackmountaintech.ca'):
             self.assertIn(text, result['body'])
-        self.assertIn('John &amp; Sons', result['html'])
+        self.assertNotIn('On our call,', result['body'])
+        self.assertIn('explaining what we’ll go over on the Zoom call.', result['body'])
         self.assertIn('v=1&amp;source=email', result['html'])
         self.assertEqual(result['inline_images'], [])
         self.assertNotIn('<strong>', result['html'])
