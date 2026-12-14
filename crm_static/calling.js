@@ -236,7 +236,9 @@
     $('#call-phone').textContent = lead.phone || 'No phone number';
     $('#call-phone').href = 'tel:'+lead.phone.replace(/[^+\d]/g,'');
     $('#call-contact').textContent = [lead.contact,lead.email].filter(Boolean).join(' · ');
-    $('#call-research').textContent = lead.need || 'No research notes yet.';
+    // Import provenance stays in the lead profile, not on the dialing card.
+    $('#call-research').textContent = '';
+    $('#call-research').hidden = true;
     $('#call-dm-context').hidden=!lead.dm_context;$('#call-dm-context').textContent=lead.dm_context?'Call context: '+lead.dm_context:'';
     const site=$('#call-website');site.hidden=!/^https?:\/\//.test(lead.website||'');
     if(!site.hidden)site.href=lead.website;else site.removeAttribute('href');

@@ -105,6 +105,13 @@ test('imported lists without scheduled flag remain selectable in the calling pic
  h.get('#call-list').value='dec14';await h.get('#call-list').onchange();
  assert.equal(h.get('#call-company').textContent,'December list company');
 });
+test('calling card hides import research and retains it in the full profile',async()=>{
+ const h=await callingHarness();const need='BATCH: Existing batch\nPHONE: Carrier lookup\nSOURCE TRADE: Fencing';
+ h.state.callLeads[0].need=need;await h.get('#refresh-calls').onclick();
+ assert.equal(h.get('#call-research').hidden,true);assert.equal(h.get('#call-research').textContent,'');
+ const opened=[];h.ctx.openLead=row=>opened.push(row);await h.get('#call-details').onclick();
+ assert.equal(opened[0].need,need);
+});
 test('failed note save keeps the draft and prevents the disposition and Next, without render retries',async()=>{
  const h=await callingHarness();let notes=0,outcomes=0;
  h.state.callFetch=(p,o)=>{if(p.endsWith('/notes')){notes++;return {ok:false,status:502,text:async()=>'<html>restarting</html>'};}if(p.endsWith('/outcome')){outcomes++;return h.response({ok:true});}};
