@@ -36,10 +36,9 @@ CLIENT_SECRET_PATH = CONFIG_DIR / "gmail_client_secret.json"
 TOKEN_PATH = CONFIG_DIR / "gmail_token.json"
 SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
 
-# Fallback SMTP creds so the tool sends on Render WITHOUT needing dashboard env vars.
-# (App Password, gmail-scoped, send-only. Env vars still override these if set.)
+# SMTP passwords must be supplied privately through environment configuration.
+# Google app passwords can grant mailbox access; never commit them to source.
 _FALLBACK_SMTP_USER = "michael@blackmountaintechnologies.ca"
-_FALLBACK_SMTP_PASSWORD = "[REMOVED_EXPOSED_CREDENTIAL]"
 
 
 def _smtp_user() -> str:
@@ -47,7 +46,7 @@ def _smtp_user() -> str:
 
 
 def _smtp_password() -> str:
-    return (os.environ.get("SMTP_PASSWORD") or _FALLBACK_SMTP_PASSWORD).strip()
+    return (os.environ.get("SMTP_PASSWORD") or "").strip()
 
 
 def _smtp_configured() -> bool:
