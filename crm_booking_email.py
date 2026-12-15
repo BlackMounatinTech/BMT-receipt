@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 SUBJECT = 'Black Mountain Technologies - Zoom call'
 SIGNATURE = ('Michael MacKrell\nBlack Mountain Technologies\n'
              'michael@blackmountaintechnologies.ca\n250-254-2377\nblackmountaintech.ca')
-VIDEO_URL = 'https://bmt-receipt.onrender.com/booking-overview'
+VIDEO_URL = 'https://blackmountaintech.ca/booking-overview/'
 VIDEO_INTRO = 'Before we meet, here’s a short video explaining what we’ll go over on the Zoom call.'
 
 
