@@ -21,6 +21,8 @@ def confirmation(lead, stamp, *, for_delivery=False):
     contact = (str(lead.get('contact') or '').strip() or 'there').split()[0]
     company = ' '.join(str(lead.get('company') or 'your business').split())
     video = os.environ.get('BMT_BOOKING_VIDEO_URL', VIDEO_URL).strip()
+    if video.rstrip('/') == 'https://bmt-receipt.onrender.com/booking-overview':
+        video = VIDEO_URL
     if video:
         parsed = urlsplit(video)
         if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password

@@ -86,7 +86,7 @@ def health():
 
 @app.get('/booking-overview')
 def booking_overview():
-    return render_template('booking_overview.html')
+    return redirect('https://blackmountaintech.ca/booking-overview/', code=302)
 
 @app.get('/booking-overview/assets/<filename>')
 def booking_overview_asset(filename):

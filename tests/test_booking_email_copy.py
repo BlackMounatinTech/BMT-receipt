@@ -20,6 +20,12 @@ class BookingEmailCopyTests(unittest.TestCase):
         self.assertIn(crm_booking_email.VIDEO_URL, result['body'])
         self.assertIn('Watch the quick overview', result['html'])
 
+    @patch.dict(os.environ, {'BMT_BOOKING_VIDEO_URL': 'https://bmt-receipt.onrender.com/booking-overview'})
+    def test_legacy_host_override_uses_the_branded_page(self):
+        result = crm_appointments.preview(self.lead)
+        self.assertIn('https://blackmountaintech.ca/booking-overview/', result['body'])
+        self.assertNotIn('bmt-receipt.onrender.com/booking-overview', result['html'])
+
     @patch.dict(os.environ, {'BMT_BOOKING_VIDEO_URL': 'https://example.com/watch?v=1&source=email'})
     def test_both_zoom_confirmation_paths_use_approved_copy(self):
         results = []

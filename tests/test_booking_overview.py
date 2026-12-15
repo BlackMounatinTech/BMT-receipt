@@ -16,10 +16,9 @@ class BookingOverviewTests(unittest.TestCase):
 
     def test_public_player_and_seekable_video(self):
         page = self.client.get('/booking-overview')
-        self.assertEqual(page.status_code, 200)
-        self.assertIn(b'controls playsinline', page.data)
-        self.assertIn(b'booking-overview-20261214.mp4', page.data)
-        self.assertNotIn(b'crm.js', page.data)
+        self.assertEqual(page.status_code, 302)
+        self.assertEqual(page.headers['Location'],
+                         'https://blackmountaintech.ca/booking-overview/')
         video = self.client.get('/booking-overview/assets/booking-overview-20261214.mp4',
                                 headers={'Range': 'bytes=0-127'})
         self.assertEqual(video.status_code, 206)
