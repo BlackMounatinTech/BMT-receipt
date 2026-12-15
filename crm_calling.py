@@ -226,6 +226,52 @@ def import_list(name, rows, commit=False, priority_schedule=''):
     return dict(**summary, list_id=list_id if commit else None, name=name)
 
 
+def reconcile_uncalled_membership(list_id, payload):
+    """Append and order reviewed uncalled contacts, retaining every saved outcome."""
+    if not isinstance(payload, dict):
+        raise ValueError('Supply reviewed membership and ordering.')
+    ordered = payload.get('ordered_ids')
+    expected = payload.get('expected_ids')
+    for values in (ordered, expected):
+        if (not isinstance(values, list) or not 1 <= len(values) <= 5000
+                or any(type(i) is not int or i <= 0 for i in values)
+                or len(set(values)) != len(values)):
+            raise ValueError('Supply unique existing company IDs.')
+    with store.connect() as con:
+        schema(con); con.commit(); con.execute('BEGIN IMMEDIATE')
+        if list_id in ('manual-leads', 'warm-leads', 'dm-leads') or not con.execute(
+                'SELECT 1 FROM crm_call_lists WHERE id=?', (list_id,)).fetchone():
+            raise ValueError('Choose an imported calling list.')
+        members = [dict(r) for r in con.execute(
+            'SELECT * FROM crm_call_items WHERE list_id=? ORDER BY position,lead_id', (list_id,))]
+        current = {r['lead_id'] for r in members}
+        visible = {r['lead_id'] for r in con.execute(
+            "SELECT i.lead_id FROM crm_call_items i JOIN crm_leads l ON l.id=i.lead_id "
+            "WHERE i.list_id=? AND l.stage!='Archived' AND NOT EXISTS "
+            "(SELECT 1 FROM crm_followup_removals f WHERE f.lead_id=l.id)", (list_id,))}
+        if visible != set(expected):
+            raise store.Conflict('List membership changed. Reload before reconciling.')
+        for lead_id in ordered:
+            row = con.execute('SELECT * FROM crm_leads WHERE id=?', (lead_id,)).fetchone()
+            if (not row or row['stage'] != 'Cold' or row['is_test']
+                    or row['status'] not in ('New', 'Contacted')):
+                raise ValueError('Only reviewed uncalled cold contacts can be ordered.')
+            if con.execute('SELECT 1 FROM crm_call_events WHERE lead_id=?', (lead_id,)).fetchone() or con.execute(
+                    'SELECT 1 FROM crm_call_items WHERE lead_id=? AND (called_at IS NOT NULL OR outcome IS NOT NULL)',
+                    (lead_id,)).fetchone() or con.execute(
+                    'SELECT 1 FROM crm_followup_removals WHERE lead_id=?', (lead_id,)).fetchone():
+                raise ValueError('A selected company has call history or a removed follow-up.')
+            if con.execute("SELECT 1 FROM crm_notes WHERE lead_id=? AND text LIKE 'Phone: %'", (lead_id,)).fetchone():
+                raise ValueError('A selected company has legacy call notes to review.')
+        # Retain all historical memberships after the reviewed queue. Never delete history.
+        full_order = ordered + [r['lead_id'] for r in members if r['lead_id'] not in set(ordered)]
+        for position, lead_id in enumerate(full_order, 1):
+            con.execute('INSERT INTO crm_call_items(list_id,lead_id,position) VALUES(?,?,?) '
+                        'ON CONFLICT(list_id,lead_id) DO UPDATE SET position=excluded.position',
+                        (list_id, lead_id, position))
+    return dict(ok=True, reviewed=len(ordered), added=len(set(ordered)-current), retained=len(current))
+
+
 def filter_list(list_id, payload):
     """Narrow one imported list without deleting contacts or their call history."""
     if not isinstance(payload,dict):raise ValueError('Supply the reviewed list membership.')
