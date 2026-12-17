@@ -8,8 +8,8 @@ function avatar(r){
  return '<div class="avatar" style="background:'+['#d9eae5','#f6e6d6','#e3e7f8','#ede3f3','#e7ecd8'][parseInt(r.id[0],16)%5]+'">'+esc((a[0][0]+(a[1]?.[0]||a[0][1]||'')).toUpperCase())+'<i style="background:'+color+'">'+mark+'</i></div>'
 }
 function date(t){if(!t)return '';if(/^\d{8}$/.test(t))t=t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6)+'T12:00:00';return /^\d{4}-/.test(t)?new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):t.split(';')[0]}
-function replyTime(r){
- const t=String(inbound(r).at(-1)?.stamp||'')
+function activityTime(r){
+ const t=String(r.messages.at(-1)?.stamp||'')
  if(/^\d{8}$/.test(t))return Date.parse(t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6)+'T00:00:00Z')
  return Date.parse(t)||0
 }
@@ -18,7 +18,7 @@ function list(){
  $('#all span').textContent=rows.length;$('#active span').textContent=rows.filter(r=>answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
  for(const tab of ['all','active','cold'])$('#'+tab).classList.toggle('on',view===tab)
  let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
- if(view==='active')shown.sort((a,b)=>replyTime(b)-replyTime(a))
+ if(view==='active')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1).side==='out'?'You: ':'')+esc(r.messages.at(-1).body)+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
