@@ -58,7 +58,7 @@ def change():
     try:
         with db() as c:
             if request.endpoint=='trades.change' and request.path.endswith('/queue'):queue(c,d)
-            elif not c.execute("delete from messages where id=? and status='Queued'",(d['id'],)).rowcount:raise ValueError('Already claimed.')
+            elif not c.execute("delete from messages where id=? and status in ('Queued','Waiting for Mac')",(d['id'],)).rowcount:raise ValueError('Already claimed.')
     except (KeyError,ValueError,TypeError,AttributeError) as e:return jsonify(str(e)),400
     return jsonify(True)
 
@@ -81,3 +81,43 @@ def worker():
             if not c.execute("update messages set status=?,proof=? where id=? and status='Sending'",('Sent' if op=='sent' else 'Needs review',d['proof'],d['id'])).rowcount:abort(409)
         elif op!='read':abort(400)
         return jsonify(snapshot(c))
+
+@bp.post('/dispatch')
+def dispatch():
+    if not authorized():abort(401)
+    ids=request.get_json().get('ids')
+    if not isinstance(ids,list) or not ids or not all(isinstance(x,str) for x in ids):return jsonify('No queued replies.'),400
+    with db() as c:
+        c.execute('begin immediate')
+        live=[r[0] for r in c.execute("select id from messages where status='Queued'")]
+        if sorted(ids)!=sorted(live):return jsonify('Queue changed. Review and press Send again.'),409
+        c.execute("update messages set status='Waiting for Mac' where status='Queued'")
+        return jsonify(len(live))
+
+@bp.get('/mac')
+def mac():
+    if not authorized():abort(401)
+    with db() as c:
+        r=c.execute("select v from settings where k='mac'").fetchone()
+        return jsonify(bool(r and time.time()-float(r[0])<90))
+
+@bp.get('/wake')
+def wake():
+    if not matches('worker',request.headers.get('X-Trades-Key')):abort(403)
+    session.setdefault('csrf',secrets.token_hex(24))
+    with db() as c:
+        c.execute("insert or replace into settings values('mac',?)",(time.time(),))
+        pending=c.execute("select 1 from messages where status='Waiting for Mac' limit 1").fetchone()
+        return jsonify(csrf=session['csrf'],pending=bool(pending))
+
+@bp.post('/next')
+def next_message():
+    if not matches('worker',request.headers.get('X-Trades-Key')):abort(403)
+    with db() as c:
+        c.execute('begin immediate')
+        r=c.execute("""select m.id,l.name,l.platform,l.profile,m.url,p.body as original,p.stamp as original_date,m.body as approved
+            from messages m join leads l on l.id=m.lead join messages p on p.id=m.parent and p.lead=m.lead and p.side='in'
+            where m.status='Waiting for Mac' and m.side='out' order by m.rowid limit 1""").fetchone()
+        if not r:return jsonify(None)
+        c.execute("update messages set status='Sending' where id=?",(r['id'],))
+        return jsonify(dict(r))
