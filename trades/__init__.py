@@ -121,3 +121,21 @@ def next_message():
         if not r:return jsonify(None)
         c.execute("update messages set status='Sending' where id=?",(r['id'],))
         return jsonify(dict(r))
+
+@bp.post('/stage')
+def stage():
+    if not authorized():abort(401)
+    d=request.get_json()
+    if not isinstance(d,dict) or not isinstance(d.get('lead'),str) or type(d.get('cold')) is not bool:
+        return jsonify('Invalid lead.'),400
+    with db() as c:
+        c.execute('begin immediate')
+        latest=c.execute("select id from messages where lead=? and side='in' order by rowid desc limit 1",(d['lead'],)).fetchone()
+        if not latest or latest['id']!=d.get('lastReply'):
+            return jsonify('Conversation changed. Review the latest reply first.'),409
+        k='cold:'+d['lead']
+        if d['cold']:
+            c.execute('insert or replace into settings values(?,?)',(k,latest['id']))
+        else:
+            c.execute('delete from settings where k=?',(k,))
+    return jsonify(True)

@@ -1,6 +1,6 @@
 const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
-let rows=[],active=true,id='',target='',last='',busy=false
+let rows=[],view='active',id='',target='',last='',busy=false
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
  let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
@@ -8,17 +8,23 @@ function avatar(r){
  return '<div class="avatar" style="background:'+['#d9eae5','#f6e6d6','#e3e7f8','#ede3f3','#e7ecd8'][parseInt(r.id[0],16)%5]+'">'+esc((a[0][0]+(a[1]?.[0]||a[0][1]||'')).toUpperCase())+'<i style="background:'+color+'">'+mark+'</i></div>'
 }
 function date(t){if(!t)return '';if(/^\d{8}$/.test(t))t=t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6)+'T12:00:00';return /^\d{4}-/.test(t)?new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):t.split(';')[0]}
+function replyTime(r){
+ const t=String(inbound(r).at(-1)?.stamp||'')
+ if(/^\d{8}$/.test(t))return Date.parse(t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6)+'T00:00:00Z')
+ return Date.parse(t)||0
+}
 function list(){
  updateSend()
- $('#all span').textContent=rows.length;$('#active span').textContent=rows.filter(answered).length
- $('#all').classList.toggle('on',!active);$('#active').classList.toggle('on',active)
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(!active||answered(r))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ $('#all span').textContent=rows.length;$('#active span').textContent=rows.filter(r=>answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
+ for(const tab of ['all','active','cold'])$('#'+tab).classList.toggle('on',view===tab)
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(view==='active')shown.sort((a,b)=>replyTime(b)-replyTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1).side==='out'?'You: ':'')+esc(r.messages.at(-1).body)+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 function render(){
  list();let r=rows.find(x=>x.id===id),panel=$('article')
- if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>Leads appear in Active Leads when a reply is recorded.</div>';$('main').classList.remove('open');return}
+ if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
  let ins=inbound(r),parent=ins.find(m=>m.id===target)||ins.at(-1);target=parent?.id||''
  let prev='',history=r.messages.map(m=>{
  let d=date(m.stamp),head=d!==prev?'<div class="date">'+esc(d)+'</div>':'';prev=d
@@ -27,10 +33,21 @@ function render(){
  return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1).url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Queue each reply, then tap Send at the top. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Queue each reply, then tap Send at the top. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
  let h=$('#history');h.scrollTop=h.scrollHeight
  if(!parent)return
+ $('#moveLead').onclick=async()=>{
+  if(busy)return
+  busy=true;$('#moveLead').disabled=true;updateSend()
+  try{
+   await post('/stage',{lead:r.id,cold:!r.cold,lastReply:ins.at(-1).id})
+   const pending=r.messages.some(m=>['Queued','Waiting for Mac','Sending'].includes(m.status))
+   feedback((r.cold?'Moved to Active Leads.':'Moved to Cold Leads.')+(pending?' Existing queued replies are unchanged.':''))
+   if(view!=='all')$('main').classList.remove('open')
+  }catch(e){feedback(e.message)}
+  finally{busy=false;await refresh(true)}
+ }
  const t=$('textarea'),draft='trades-draft:'+parent.id;t.value=sessionStorage.getItem(draft)||''
  t.oninput=()=>{sessionStorage.setItem(draft,t.value);$('.primary').disabled=!t.value.trim()||busy;t.style.height='50px';t.style.height=Math.min(140,t.scrollHeight+2)+'px'};t.oninput()
  $('form').onsubmit=async e=>{e.preventDefault();if(busy||!t.value.trim())return;busy=true;updateSend();t.disabled=true;$('.primary').disabled=true
@@ -40,7 +57,7 @@ function render(){
 async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json().catch(()=> 'Refresh and try again.'));return res.json()}
 async function refresh(force=false){let res=await fetch('/trades/api');if(res.status===401){location.reload();return}if(!res.ok)throw Error('Inbox unavailable');$('header small').textContent='Trades CRM';let raw=await res.text();if(force||last!==raw){last=raw;rows=JSON.parse(raw);render()}}
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(b.id==='active'||b.id==='all'){active=b.id==='active';id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['active','all','cold'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.cancel){try{await post('/cancel',{id:b.dataset.cancel});await refresh(true)}catch(err){alert(err.message)}}

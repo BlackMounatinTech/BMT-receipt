@@ -11,6 +11,11 @@ def db():
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
  for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
+ # A cold marker applies only until a distinct inbound message arrives.
+ cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
+ for lead in a.values():
+  last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
+  lead['cold']=bool(last and cold.get('cold:'+lead['id'])==last['id'])
  return list(a.values())
 def queue(c,d):
  c.execute('begin immediate')
