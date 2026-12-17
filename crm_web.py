@@ -1222,5 +1222,8 @@ def outreach_connect(token):
     session.permanent=True
     return redirect('/#system')
 
+from trades import bp as trades_blueprint
+app.register_blueprint(trades_blueprint)
+
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=int(os.environ.get('PORT', 5056)))

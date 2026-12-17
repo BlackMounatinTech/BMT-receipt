@@ -1,0 +1,50 @@
+const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
+let rows=[],active=true,id='',target='',last='',busy=false
+const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
+function avatar(r){
+ let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
+ let a=r.name.replace(/^@/,'').split(/[ ._/-]+/).filter(Boolean)
+ return '<div class="avatar" style="background:'+['#d9eae5','#f6e6d6','#e3e7f8','#ede3f3','#e7ecd8'][parseInt(r.id[0],16)%5]+'">'+esc((a[0][0]+(a[1]?.[0]||a[0][1]||'')).toUpperCase())+'<i style="background:'+color+'">'+mark+'</i></div>'
+}
+function date(t){if(!t)return '';if(/^\d{8}$/.test(t))t=t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6)+'T12:00:00';return /^\d{4}-/.test(t)?new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):t.split(';')[0]}
+function list(){
+ $('#all span').textContent=rows.length;$('#active span').textContent=rows.filter(answered).length
+ $('#all').classList.toggle('on',!active);$('#active').classList.toggle('on',active)
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(!active||answered(r))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
+ $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1).side==='out'?'You: ':'')+esc(r.messages.at(-1).body)+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
+}
+function render(){
+ list();let r=rows.find(x=>x.id===id),panel=$('article')
+ if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>Leads appear in Active Leads when a reply is recorded.</div>';$('main').classList.remove('open');return}
+ let ins=inbound(r),parent=ins.find(m=>m.id===target)||ins.at(-1);target=parent?.id||''
+ let prev='',history=r.messages.map(m=>{
+ let d=date(m.stamp),head=d!==prev?'<div class="date">'+esc(d)+'</div>':'';prev=d
+ let outgoing=m.side==='out',quoted=outgoing&&ins.find(x=>x.id===m.parent),pending=m.status==='Queued'
+ let label=/visibility unconfirmed|absent from public/i.test(m.status)?'Submitted · visibility unconfirmed':m.status
+ return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
+ }).join('')
+ let url=r.messages.at(-1).url||r.profile
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">To send, tell Codex “Send my queued BMT Trades replies.” <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
+ $('.back').onclick=()=>$('main').classList.remove('open')
+ let h=$('#history');h.scrollTop=h.scrollHeight
+ if(!parent)return
+ const t=$('textarea'),draft='trades-draft:'+parent.id;t.value=sessionStorage.getItem(draft)||''
+ t.oninput=()=>{sessionStorage.setItem(draft,t.value);$('.primary').disabled=!t.value.trim()||busy;t.style.height='50px';t.style.height=Math.min(140,t.scrollHeight+2)+'px'};t.oninput()
+ $('form').onsubmit=async e=>{e.preventDefault();if(busy||!t.value.trim())return;busy=true;t.disabled=true;$('.primary').disabled=true
+ try{await post('/queue',{lead:r.id,parent:parent.id,body:t.value});sessionStorage.removeItem(draft);busy=false;await refresh(true)}
+ catch(err){busy=false;t.disabled=false;t.oninput();$('#error').textContent=err.message}}
+}
+async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json())}
+async function refresh(force=false){let res=await fetch('/trades/api');if(res.status===401){location.reload();return}if(!res.ok)throw Error('Inbox unavailable');$('header small').textContent='Trades CRM';let raw=await res.text();if(force||last!==raw){last=raw;rows=JSON.parse(raw);render()}}
+document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
+ if(b.id==='active'||b.id==='all'){active=b.id==='active';id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
+ if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
+ if(b.dataset.cancel){try{await post('/cancel',{id:b.dataset.cancel});await refresh(true)}catch(err){alert(err.message)}}
+}
+$('input').oninput=render
+refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the local CRM.'});setInterval(()=>{if(!busy)refresh().catch(()=>{$('header small').textContent='Offline'})},6000)
+
+$('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await post('/logout',{});location.reload()}}

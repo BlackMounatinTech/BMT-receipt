@@ -1,0 +1,21 @@
+import os,sqlite3,datetime,secrets
+from pathlib import Path
+DB=Path(os.environ.get("BMT_DATA_DIR","/var/data" if os.environ.get("RENDER") else Path(__file__).parent / "data"))/"trades-inbox.sqlite"
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def db():
+ c=sqlite3.connect(DB,timeout=10);c.row_factory=sqlite3.Row
+ c.executescript("""CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY,name,platform,profile,trade,location);
+ CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,lead,side,body,stamp,status,url,parent,proof);
+ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v);""")
+ return c
+def snapshot(c):
+ a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
+ for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
+ return list(a.values())
+def queue(c,d):
+ c.execute('begin immediate')
+ r=c.execute("select * from messages where id=? and lead=? and side='in'",(d['parent'],d['lead'])).fetchone()
+ body=d['body'].strip()
+ if not r or not 0<len(body)<=5000:raise ValueError('Select an incoming message and enter a reply.')
+ if c.execute("select 1 from messages where parent=? and body=? and side='out' and status!='Cancelled'",(r['id'],body)).fetchone():raise ValueError('That reply is already recorded.')
+ c.execute('insert into messages values(?,?,?,?,?,?,?,?,?)',(secrets.token_hex(12),r['lead'],'out',body,now(),'Queued',r['url'],r['id'],''))
