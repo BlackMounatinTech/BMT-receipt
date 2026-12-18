@@ -30,10 +30,13 @@ function render(){
  let d=date(m.stamp),head=d!==prev?'<div class="date">'+esc(d)+'</div>':'';prev=d
  let outgoing=m.side==='out',quoted=outgoing&&ins.find(x=>x.id===m.parent),pending=['Queued','Waiting for Mac'].includes(m.status)
  let label=/visibility unconfirmed|absent from public/i.test(m.status)?'Submitted · visibility unconfirmed':m.status
- return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
+ const manual=m.status==='Manual reply'
+ const fallback=manual?'<button data-copy="'+m.id+'">Copy reply</button>'+link(m.url,'Open thread')+'<button data-confirmed="'+m.id+'">Mark sent</button>':pending?'<button data-take="'+m.id+'">Reply manually</button>':''
+ if(m.status==='Waiting for Mac'&&sender==='blocked')label='Chrome blocked · unsent'
+ return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1).url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Queue each reply, then tap Send at the top. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">'+(sender==='blocked'?'Background Chrome access blocked. Queue a reply, then choose Reply manually.':sender==='offline'?'Mac offline. Replies will wait for reconnect.':'Queue each reply, then tap Send at the top.')+' <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
  let h=$('#history');h.scrollTop=h.scrollHeight
  if(!parent)return
@@ -60,25 +63,48 @@ document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
  if(['active','all','cold'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
+ if(b.dataset.take||b.dataset.confirmed){
+  const take=!!b.dataset.take
+  if(!confirm(take?'Remove this reply from automatic sending and copy it for manual sending?':'Have you sent this exact reply in the original thread?'))return
+  const mid=b.dataset.take||b.dataset.confirmed
+  const m=rows.flatMap(r=>r.messages).find(m=>m.id===mid)
+  try{
+   await post('/manual',{action:take?'take':'confirm',id:mid})
+   if(take){try{await navigator.clipboard.writeText(m.body);feedback('Copied. Open thread and paste your reply.')}catch{feedback('Use Copy reply, then Open thread.')}}
+  }catch(e){feedback(e.message)}
+  await refresh(true)
+ }
+ if(b.dataset.copy){
+  const m=rows.flatMap(r=>r.messages).find(m=>m.id===b.dataset.copy)
+  try{await navigator.clipboard.writeText(m.body);feedback('Reply copied.')}catch{feedback('Select and copy the message text.')}
+ }
  if(b.dataset.cancel){try{await post('/cancel',{id:b.dataset.cancel});await refresh(true)}catch(err){alert(err.message)}}
 }
 $('input').oninput=render
-let dispatching=false,online=false,notice
+let dispatching=false,online=false,notice,sender='unknown'
 function feedback(msg){$('#feedback').textContent=msg;clearTimeout(notice);notice=setTimeout(()=>$('#feedback').textContent='',6500)}
 function updateSend(){
  const msgs=rows.flatMap(r=>r.messages),n=msgs.filter(m=>m.status==='Queued').length,waiting=msgs.filter(m=>m.status==='Waiting for Mac').length,sending=msgs.some(m=>m.status==='Sending')
  const b=$('#sendAll')
  b.disabled=dispatching||!n||busy
- b.innerHTML=dispatching?'Sending…':n?'Send<span>'+n+'</span>':sending?'Sending…':waiting?'Waiting…':'Send'
+ b.innerHTML=dispatching?'Sending…':n?'Send<span>'+n+'</span>':sending?'Sending…':waiting?(sender==='blocked'?'Blocked':'Waiting…'):'Send'
  b.title=n?'Send all '+n+' queued replies':waiting?'Waiting for your Mac':sending?'Processing replies':'No replies queued'
 }
-async function checkMac(){try{online=(await (await fetch('/trades/mac')).json())===true}catch{online=false}}
+async function checkMac(){
+ let next='offline'
+ try{const response=await fetch('/trades/sender');if(response.ok)next=await response.json()}catch{}
+ online=next!=='offline'
+ if(sender!==next){
+  sender=next
+  if(!busy&&rows.length&&!$('textarea:focus'))render()
+ }
+}
 $('#sendAll').onclick=async()=>{
  if(dispatching||busy)return
  const ids=rows.flatMap(r=>r.messages.filter(m=>m.status==='Queued').map(m=>m.id))
  if(!ids.length)return
  dispatching=true;updateSend()
- try{const n=await post('/dispatch',{ids});feedback(n+' '+(n===1?'reply':'replies')+(online?' released to your Mac.':' waiting for your Mac to connect.'))}
+ try{const n=await post('/dispatch',{ids});feedback(n+' '+(n===1?'reply':'replies')+(sender==='blocked'?' waiting. Chrome access is blocked.':online?' released for a browser check.':' waiting for your Mac to connect.'))}
  catch(e){feedback(e.message)}
  finally{dispatching=false;try{await refresh(true)}catch{feedback('Connection lost. Refresh to check status.')}updateSend()}
 }

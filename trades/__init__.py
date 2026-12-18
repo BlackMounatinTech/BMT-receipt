@@ -107,6 +107,9 @@ def wake():
     session.setdefault('csrf',secrets.token_hex(24))
     with db() as c:
         c.execute("insert or replace into settings values('mac',?)",(time.time(),))
+        browser=request.headers.get('X-Trades-Browser','unknown')
+        if browser in ('blocked','unknown','checking','ready'):
+            c.execute("insert or replace into settings values('browser',?)",(browser,))
         pending=c.execute("select 1 from messages where status='Waiting for Mac' limit 1").fetchone()
         return jsonify(csrf=session['csrf'],pending=bool(pending))
 
@@ -138,4 +141,28 @@ def stage():
             c.execute('insert or replace into settings values(?,?)',(k,latest['id']))
         else:
             c.execute('delete from settings where k=?',(k,))
+    return jsonify(True)
+
+@bp.get('/sender')
+def sender():
+    if not authorized():abort(401)
+    with db() as c:
+        state=dict(c.execute("select k,v from settings where k in ('mac','browser')"))
+        return jsonify(state.get('browser','unknown') if time.time()-float(state.get('mac',0))<90 else 'offline')
+
+@bp.post('/manual')
+def manual():
+    if not authorized():abort(401)
+    d=request.get_json()
+    if not isinstance(d,dict) or not isinstance(d.get('id'),str):abort(400)
+    with db() as c:
+        c.execute('begin immediate')
+        if d.get('action')=='take':
+            changed=c.execute("""update messages set status='Manual reply' where id=? and side='out'
+                and status in ('Waiting for Mac','Queued')""",(d['id'],)).rowcount
+        elif d.get('action')=='confirm':
+            changed=c.execute("""update messages set status='Sent manually',proof='Confirmed by owner' where id=?
+                and side='out' and status='Manual reply'""",(d['id'],)).rowcount
+        else:abort(400)
+        if not changed:return jsonify('Status changed. Check the original thread before sending.'),409
     return jsonify(True)
