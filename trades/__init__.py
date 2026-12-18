@@ -1,6 +1,6 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
-import hashlib,hmac,secrets,time
+import hashlib,hmac,secrets,time,re
 from .store import db,snapshot,queue,now
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
@@ -166,3 +166,45 @@ def manual():
         else:abort(400)
         if not changed:return jsonify('Status changed. Check the original thread before sending.'),409
     return jsonify(True)
+
+# Public education opt-in. No owner session or CRM credentials are exposed.
+EDUCATION_ORIGINS={'https://blackmountaintech.ca','https://www.blackmountaintech.ca'}
+CONSENT='Contact me about Black Mountain Education paid trade guides and help starting my business.'
+
+@bp.route('/interest',methods=['POST','OPTIONS'])
+def prospect_signup():
+    origin=request.headers.get('Origin','')
+    if origin not in EDUCATION_ORIGINS:abort(403)
+    def reply(data,code=200):
+        response=jsonify(data);response.status_code=code
+        response.headers['Access-Control-Allow-Origin']=origin
+        response.headers['Vary']='Origin'
+        response.headers['Access-Control-Allow-Methods']='POST, OPTIONS'
+        response.headers['Access-Control-Allow-Headers']='Content-Type'
+        return response
+    if request.method=='OPTIONS':return reply({'ok':True})
+    if request.content_length is None or request.content_length>6000:return reply({'error':'Please keep the form short.'},413)
+    d=request.get_json(silent=True)
+    if not isinstance(d,dict):return reply({'error':'Please check the form and try again.'},400)
+    if d.get('website'):return reply({'ok':True})
+    fields={k:d.get(k,'') for k in ('name','email','phone','trade')}
+    if not all(isinstance(v,str) for v in fields.values()):return reply({'error':'Please check the form.'},400)
+    fields={k:v.strip() for k,v in fields.items()};fields['email']=fields['email'].lower()
+    if not 1<=len(fields['name'])<=100 or not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',fields['email']) or len(fields['email'])>254 or len(fields['phone'])>40 or not 1<=len(fields['trade'])<=100 or d.get('consent') is not True:
+        return reply({'error':'Add your name, a valid email, your trade and permission to contact you.'},400)
+    if any(any(ord(ch)<32 for ch in v) for v in fields.values()):return reply({'error':'Please check your details.'},400)
+    # Persist throttling across workers without storing raw IP addresses.
+    bucket=str(int(time.time()//3600))+':'+hashlib.sha256((request.remote_addr or 'unknown').encode()).hexdigest()
+    with db() as c:
+        c.execute('begin immediate')
+        c.execute('delete from prospect_limits where bucket < ?', (str(int(time.time()//3600)-24)+':',))
+        hits=c.execute('select hits from prospect_limits where bucket=?',(bucket,)).fetchone()
+        if hits and hits[0]>=20:return reply({'error':'Too many submissions. Please try again later.'},429)
+        c.execute('insert into prospect_limits values(?,1) on conflict(bucket) do update set hits=hits+1',(bucket,))
+        c.execute('insert into prospects values(?,?,?,?,?,?,?) on conflict(email) do update set\n            name=excluded.name,phone=excluded.phone,trade=excluded.trade,stamp=excluded.stamp,consent=excluded.consent',(secrets.token_hex(12),fields['name'],fields['email'],fields['phone'],fields['trade'],now(),CONSENT))
+    return reply({'ok':True})
+
+@bp.get('/prospects')
+def prospects():
+    if not authorized():abort(401)
+    with db() as c:return jsonify([dict(r) for r in c.execute('select * from prospects order by stamp desc')])

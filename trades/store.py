@@ -6,7 +6,9 @@ def db():
  c=sqlite3.connect(DB,timeout=10);c.row_factory=sqlite3.Row
  c.executescript("""CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY,name,platform,profile,trade,location);
  CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,lead,side,body,stamp,status,url,parent,proof);
- CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v);""")
+ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v);
+ CREATE TABLE IF NOT EXISTS prospects(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,phone TEXT,trade TEXT,stamp TEXT,consent TEXT);
+ CREATE TABLE IF NOT EXISTS prospect_limits(bucket TEXT PRIMARY KEY,hits INTEGER);""")
  return c
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}

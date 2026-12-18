@@ -34,7 +34,7 @@ def database_error(exc):
 
 @app.before_request
 def protect():
-    if request.method in ('POST', 'PATCH'):
+    if request.method in ('POST', 'PATCH') and request.endpoint != 'trades.prospect_signup':
         token=session.get('csrf')
         if not token or not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), token):
             return jsonify(error='Refresh the page and try again.'), 403

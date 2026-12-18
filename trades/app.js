@@ -15,16 +15,21 @@ function activityTime(r){
 }
 function list(){
  updateSend()
- $('#all span').textContent=rows.length;$('#active span').textContent=rows.filter(r=>answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
- for(const tab of ['all','active','cold'])$('#'+tab).classList.toggle('on',view===tab)
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
- if(view==='active')shown.sort((a,b)=>activityTime(b)-activityTime(a))
+ $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(r=>!r.prospect).length;$('#active span').textContent=rows.filter(r=>!r.prospect&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
+ for(const tab of ['all','active','cold','prospects'])$('#'+tab).classList.toggle('on',view===tab)
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:!r.prospect&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1).side==='out'?'You: ':'')+esc(r.messages.at(-1).body)+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 function render(){
  list();let r=rows.find(x=>x.id===id),panel=$('article')
  if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
+ if(r.prospect){
+  const p=r.prospect
+  panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>Interested in the paid guide</small></div></div><div class="prospect-card"><h2>'+esc(p.name)+'</h2><dl><dt>Email</dt><dd>'+esc(p.email)+'</dd><dt>Phone</dt><dd>'+esc(p.phone||'Not provided')+'</dd><dt>Trade</dt><dd>'+esc(p.trade)+'</dd><dt>Submitted</dt><dd>'+esc(date(p.stamp))+'</dd><dt>Permission to contact</dt><dd>'+esc(p.consent)+'</dd></dl><p><a href="mailto:'+encodeURIComponent(p.email)+'">Email prospect ↗</a>'+(p.phone?'<a href="tel:'+encodeURIComponent(p.phone)+'">Call prospect ↗</a>':'')+'</p><p class="prospect-note">Submitted through the free guide. Interested prospect · no payment recorded. Replies happen in your email or phone app.</p></div>'
+  $('.back').onclick=()=>$('main').classList.remove('open');return
+ }
  let ins=inbound(r),parent=ins.find(m=>m.id===target)||ins.at(-1);target=parent?.id||''
  let prev='',history=r.messages.map(m=>{
  let d=date(m.stamp),head=d!==prev?'<div class="date">'+esc(d)+'</div>':'';prev=d
@@ -58,9 +63,16 @@ function render(){
  catch(err){busy=false;updateSend();t.disabled=false;t.oninput();$('#error').textContent=err.message}}
 }
 async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json().catch(()=> 'Refresh and try again.'));return res.json()}
-async function refresh(force=false){let res=await fetch('/trades/api');if(res.status===401){location.reload();return}if(!res.ok)throw Error('Inbox unavailable');$('header small').textContent='Trades CRM';let raw=await res.text();if(force||last!==raw){last=raw;rows=JSON.parse(raw);render()}}
+async function refresh(force=false){
+ let responses=await Promise.all([fetch('/trades/api'),fetch('/trades/prospects')]);
+ if(responses.some(r=>r.status===401)){location.reload();return}
+ if(responses.some(r=>!r.ok))throw Error('Inbox unavailable');
+ let [leads,prospects]=await Promise.all(responses.map(r=>r.json()));
+ const combined=[...leads,...prospects.map(p=>({id:p.id,name:p.name,platform:'Guide',trade:p.trade,location:'',profile:'',cold:false,prospect:p,messages:[{side:'in',body:'Interested in the paid '+p.trade+' guide',stamp:p.stamp}]}))]
+ const raw=JSON.stringify(combined);$('header small').textContent='Trades CRM';if(force||last!==raw){last=raw;rows=combined;render()}
+}
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(['active','all','cold'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['active','all','cold','prospects'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
