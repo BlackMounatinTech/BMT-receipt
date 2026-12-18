@@ -16,7 +16,7 @@ function activityTime(r){
 function list(){
  updateSend()
  $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(r=>!r.prospect).length;$('#active span').textContent=rows.filter(r=>!r.prospect&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
- for(const tab of ['all','active','cold','prospects'])$('#'+tab).classList.toggle('on',view===tab)
+ for(const tab of ['all','active','cold','prospects','analytics'])$('#'+tab).classList.toggle('on',view===tab)
  let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:!r.prospect&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
  if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
@@ -24,6 +24,11 @@ function list(){
 }
 function render(){
  list();let r=rows.find(x=>x.id===id),panel=$('article')
+ $('main').classList.toggle('analytics',view==='analytics')
+ if(view==='analytics'){
+  panel.innerHTML='<div class="analytics-card"><h1>Free Guide Analytics</h1><p>See how people use your free construction business guide.</p><a class="report-link" href="https://analytics.google.com/analytics/web/?authuser=7#/analysis/a403761847p548831579/edit/Sv12BpeNTDWlSiFlI0qCrw" target="_blank" rel="noopener noreferrer">Open analytics report</a><ul><li><b>Chapter drop-off:</b> see where readers stop progressing through the guide.</li><li><b>Section reading time:</b> compare estimated active reading time and reader counts.</li><li><b>Visits and engagement:</b> use Google Analytics reports for traffic sources, devices, countries, video events and successful interest submissions.</li></ul><p class="muted">Sign in with your Black Mountain Technologies Google account. Collection began December 18, 2026. Reports may take 24–48 hours to populate. Visitors are anonymous and reading time is an estimate.</p><p>People who submit their details appear in <button id="showProspects" style="color:#14644e;text-decoration:underline">Active Prospects</button>.</p></div>'
+  $('#showProspects').onclick=()=>{view='prospects';id=target='';render()};return
+ }
  if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
  if(r.prospect){
   const p=r.prospect
@@ -72,7 +77,7 @@ async function refresh(force=false){
  const raw=JSON.stringify(combined);$('header small').textContent='Trades CRM';if(force||last!==raw){last=raw;rows=combined;render()}
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(['active','all','cold','prospects'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['active','all','cold','prospects','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
