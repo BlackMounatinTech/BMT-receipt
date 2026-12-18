@@ -32,11 +32,11 @@ function render(){
  let label=/visibility unconfirmed|absent from public/i.test(m.status)?'Submitted · visibility unconfirmed':m.status
  const manual=m.status==='Manual reply'
  const fallback=manual?'<button data-copy="'+m.id+'">Copy reply</button>'+link(m.url,'Open thread')+'<button data-confirmed="'+m.id+'">Mark sent</button>':pending?'<button data-take="'+m.id+'">Reply manually</button>':''
- if(m.status==='Waiting for Mac'&&sender==='blocked')label='Chrome blocked · unsent'
+ if(m.status==='Waiting for Mac')label='Waiting for Mac · unsent'
  return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1).url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">'+(sender==='blocked'?'Background Chrome access blocked. Queue a reply, then choose Reply manually.':sender==='offline'?'Mac offline. Replies will wait for reconnect.':'Queue each reply, then tap Send at the top.')+' <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
  let h=$('#history');h.scrollTop=h.scrollHeight
  if(!parent)return
@@ -81,34 +81,23 @@ document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
  if(b.dataset.cancel){try{await post('/cancel',{id:b.dataset.cancel});await refresh(true)}catch(err){alert(err.message)}}
 }
 $('input').oninput=render
-let dispatching=false,online=false,notice,sender='unknown'
+let notice
 function feedback(msg){$('#feedback').textContent=msg;clearTimeout(notice);notice=setTimeout(()=>$('#feedback').textContent='',6500)}
 function updateSend(){
- const msgs=rows.flatMap(r=>r.messages),n=msgs.filter(m=>m.status==='Queued').length,waiting=msgs.filter(m=>m.status==='Waiting for Mac').length,sending=msgs.some(m=>m.status==='Sending')
- const b=$('#sendAll')
- b.disabled=dispatching||!n||busy
- b.innerHTML=dispatching?'Sending…':n?'Send<span>'+n+'</span>':sending?'Sending…':waiting?(sender==='blocked'?'Blocked':'Waiting…'):'Send'
- b.title=n?'Send all '+n+' queued replies':waiting?'Waiting for your Mac':sending?'Processing replies':'No replies queued'
+ const n=rows.flatMap(r=>r.messages).filter(m=>m.status==='Queued').length
+ $('#sendAll').innerHTML='Send'+(n?'<span>'+n+'</span>':'')
+ $('#sendAll').disabled=busy
 }
-async function checkMac(){
- let next='offline'
- try{const response=await fetch('/trades/sender');if(response.ok)next=await response.json()}catch{}
- online=next!=='offline'
- if(sender!==next){
-  sender=next
-  if(!busy&&rows.length&&!$('textarea:focus'))render()
+async function copyCommand(command){
+ try{
+  await navigator.clipboard.writeText(command)
+  feedback('Copied “'+command+'” · Paste it into ChatGPT and press Send.')
+ }catch{
+  window.prompt('Copy this command and send it in ChatGPT:',command)
  }
 }
-$('#sendAll').onclick=async()=>{
- if(dispatching||busy)return
- const ids=rows.flatMap(r=>r.messages.filter(m=>m.status==='Queued').map(m=>m.id))
- if(!ids.length)return
- dispatching=true;updateSend()
- try{const n=await post('/dispatch',{ids});feedback(n+' '+(n===1?'reply':'replies')+(sender==='blocked'?' waiting. Chrome access is blocked.':online?' released for a browser check.':' waiting for your Mac to connect.'))}
- catch(e){feedback(e.message)}
- finally{dispatching=false;try{await refresh(true)}catch{feedback('Connection lost. Refresh to check status.')}updateSend()}
-}
-checkMac();setInterval(checkMac,30000)
+$('#sendAll').onclick=()=>copyCommand('Send my queued BMT Trades CRM replies.')
+$('#checkReplies').onclick=()=>copyCommand('Check my BMT Trades CRM replies and update the inbox without sending anything.')
 refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the local CRM.'});setInterval(()=>{if(!busy)refresh().catch(()=>{$('header small').textContent='Offline'})},6000)
 
 $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await post('/logout',{});location.reload()}}
