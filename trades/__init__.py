@@ -208,3 +208,12 @@ def prospect_signup():
 def prospects():
     if not authorized():abort(401)
     with db() as c:return jsonify([dict(r) for r in c.execute('select * from prospects order by stamp desc')])
+
+@bp.post('/prospects/remove')
+def remove_prospect():
+    if not authorized():abort(401)
+    d=request.get_json(silent=True)
+    if not isinstance(d,dict) or not isinstance(d.get('id'),str):abort(400)
+    with db() as c:
+        if not c.execute('delete from prospects where id=?',(d['id'],)).rowcount:abort(404)
+    return jsonify(True)
