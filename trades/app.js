@@ -1,6 +1,7 @@
 const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
 let rows=[],view='active',id='',target='',last='',busy=false,affiliateView='partners'
+const ordinary=r=>!r.prospect&&(!r.category||r.category==='lead')
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
  let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
@@ -15,24 +16,23 @@ function activityTime(r){
 }
 function list(){
  updateSend()
- $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(r=>!r.prospect).length;$('#active span').textContent=rows.filter(r=>!r.prospect&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>r.cold).length
+ $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(ordinary).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
  for(const tab of ['all','active','cold','prospects','affiliates','analytics'])$('#'+tab).classList.toggle('on',view===tab)
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:!r.prospect&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
- if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
+ const cats=$('#affiliateCategories');cats.hidden=view!=='affiliates'
+ cats.innerHTML='<div class="affiliate-tabs" role="tablist" aria-label="Affiliate categories"><button role="tab" aria-selected="'+(affiliateView==='partners')+'" data-affiliate-view="partners">Referral Partners</button><button role="tab" aria-selected="'+(affiliateView==='adjacent')+'" data-affiliate-view="adjacent">Adjacent Contractors</button></div>'
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='affiliates'?r.category===(affiliateView==='adjacent'?'adjacent_contractor':'referral_partner'):view==='prospects'?r.prospect:ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(view==='active'||view==='prospects'||view==='affiliates')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
- $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1).side==='out'?'You: ':'')+esc(r.messages.at(-1).body)+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
+ $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 function render(){
  list();let r=rows.find(x=>x.id===id),panel=$('article')
- $('main').classList.toggle('analytics',view==='analytics'||view==='affiliates')
- if(view==='affiliates'){
-  const adjacent=affiliateView==='adjacent'
-  panel.innerHTML='<div class="analytics-card"><h1>Affiliates</h1><div class="affiliate-tabs" role="tablist" aria-label="Affiliate categories"><button role="tab" aria-selected="'+!adjacent+'" data-affiliate-view="partners">Referral Partners</button><button role="tab" aria-selected="'+adjacent+'" data-affiliate-view="adjacent">Adjacent Contractors</button></div><h2>'+(adjacent?'Adjacent Contractors':'Referral Partners')+'</h2><p>'+(adjacent?'Contractors we contact to pass the free guide along to people starting their own trades businesses.':'Audience partners and affiliate prospects for paid referrals.')+'</p><div class="empty"><strong>'+(adjacent?'No adjacent contractors added yet':'No referral partners added yet')+'</strong></div></div>';return
- }
+ $('main').classList.toggle('analytics',view==='analytics')
  if(view==='analytics'){
   panel.innerHTML='<div class="analytics-card"><h1>Free Guide Analytics</h1><p>See how people use your free construction business guide.</p><a class="report-link" href="https://analytics.google.com/analytics/web/?authuser=7#/analysis/a403761847p548831579/edit/Sv12BpeNTDWlSiFlI0qCrw" target="_blank" rel="noopener noreferrer">Open analytics report</a><ul><li><b>Chapter drop-off:</b> see where readers stop progressing through the guide.</li><li><b>Section reading time:</b> compare estimated active reading time and reader counts.</li><li><b>Visits and engagement:</b> use Google Analytics reports for traffic sources, devices, countries, video events and successful interest submissions.</li></ul><p class="muted">Sign in with your Black Mountain Technologies Google account. Collection began December 18, 2026. Reports may take 24–48 hours to populate. Visitors are anonymous and reading time is an estimate.</p><p>People who submit their details appear in <button id="showProspects" style="color:#14644e;text-decoration:underline">Active Prospects</button>.</p></div>'
   $('#showProspects').onclick=()=>{view='prospects';id=target='';render()};return
  }
+ if(!r&&view==='affiliates'){panel.innerHTML='<div class="analytics-card"><h1>'+ (affiliateView==='adjacent'?'Adjacent Contractors':'Referral Partners')+'</h1><p>No contacts in this category yet.</p></div>';$('main').classList.remove('open');return}
  if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
  if(r.prospect){
   const p=r.prospect
@@ -49,8 +49,8 @@ function render(){
  if(m.status==='Waiting for Mac')label='Waiting for Mac · unsent'
  return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
- let url=r.messages.at(-1).url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0].proof,'View source')+'</div>')
+ let url=r.messages.at(-1)?.url||r.profile
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
  let h=$('#history');h.scrollTop=h.scrollHeight
  if(!parent)return
@@ -81,7 +81,7 @@ async function refresh(force=false){
  const raw=JSON.stringify(combined);$('header small').textContent='Trades CRM';if(force||last!==raw){last=raw;rows=combined;render()}
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(b.dataset.affiliateView){affiliateView=b.dataset.affiliateView;render();return}
+ if(b.dataset.affiliateView){affiliateView=b.dataset.affiliateView;id=target='';$('main').classList.remove('open');render();return}
  if(['active','all','cold','prospects','affiliates','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}

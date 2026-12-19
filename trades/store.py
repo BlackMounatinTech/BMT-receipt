@@ -13,12 +13,20 @@ def db():
 def excluded(c,lid):
  return c.execute("select 1 from settings where k=?",("excluded:"+lid,)).fetchone() is not None
 
+CATEGORIES={'lead','referral_partner','adjacent_contractor'}
+def set_category(c,lid,category):
+ if category not in CATEGORIES:raise ValueError('Invalid category.')
+ if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
+ c.execute('insert or replace into settings values(?,?)',('category:'+lid,category))
+
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
  for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
  # A cold marker applies only until a distinct inbound message arrives.
+ categories=dict(c.execute("select k,v from settings where k like 'category:%'"))
  cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
  for lead in a.values():
+  lead['category']=categories.get('category:'+lead['id'],'lead')
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
   lead['cold']=bool(last and cold.get('cold:'+lead['id'])==last['id'])
  return [r for r in a.values() if not excluded(c,r['id'])]

@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now,excluded
+from .store import db,snapshot,queue,now,excluded,set_category
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -71,9 +71,15 @@ def worker():
         if op=='import':
             for r in d['rows']:
                 c.execute('insert or ignore into leads values(?,?,?,?,?,?)',tuple(r[k] for k in ('id','name','platform','profile','trade','location')))
+                if 'category' in r:
+                    try:set_category(c,r['id'],r['category'])
+                    except ValueError:abort(400)
                 for m in r['messages']:
                     if m['lead']!=r['id']:abort(400)
                     c.execute('insert or ignore into messages values(?,?,?,?,?,?,?,?,?)',tuple(m[k] for k in ('id','lead','side','body','stamp','status','url','parent','proof')))
+        elif op=='category':
+            try:set_category(c,d['id'],d['category'])
+            except (KeyError,ValueError):abort(400)
         elif op=='exclude':
             ids=d.get('ids');reason=d.get('reason','').strip()
             if not isinstance(ids,list) or not ids or not reason:abort(400)
