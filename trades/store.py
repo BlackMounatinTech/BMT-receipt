@@ -1,4 +1,4 @@
-import os,sqlite3,datetime,secrets
+import os,sqlite3,datetime,secrets,re
 from pathlib import Path
 DB=Path(os.environ.get("BMT_DATA_DIR","/var/data" if os.environ.get("RENDER") else Path(__file__).parent / "data"))/"trades-inbox.sqlite"
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -10,6 +10,9 @@ def db():
  CREATE TABLE IF NOT EXISTS prospects(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,phone TEXT,trade TEXT,stamp TEXT,consent TEXT);
  CREATE TABLE IF NOT EXISTS prospect_limits(bucket TEXT PRIMARY KEY,hits INTEGER);""")
  return c
+def excluded(c,lid):
+ return c.execute("select 1 from settings where k=?",("excluded:"+lid,)).fetchone() is not None
+
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
  for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
@@ -18,9 +21,10 @@ def snapshot(c):
  for lead in a.values():
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
   lead['cold']=bool(last and cold.get('cold:'+lead['id'])==last['id'])
- return list(a.values())
+ return [r for r in a.values() if not excluded(c,r['id'])]
 def queue(c,d):
  c.execute('begin immediate')
+ if excluded(c,d['lead']):raise ValueError('Lead excluded from outreach.')
  r=c.execute("select * from messages where id=? and lead=? and side='in'",(d['parent'],d['lead'])).fetchone()
  body=d['body'].strip()
  if not r or not 0<len(body)<=5000:raise ValueError('Select an incoming message and enter a reply.')

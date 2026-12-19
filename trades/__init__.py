@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now
+from .store import db,snapshot,queue,now,excluded
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -74,7 +74,17 @@ def worker():
                 for m in r['messages']:
                     if m['lead']!=r['id']:abort(400)
                     c.execute('insert or ignore into messages values(?,?,?,?,?,?,?,?,?)',tuple(m[k] for k in ('id','lead','side','body','stamp','status','url','parent','proof')))
+        elif op=='exclude':
+            ids=d.get('ids');reason=d.get('reason','').strip()
+            if not isinstance(ids,list) or not ids or not reason:abort(400)
+            for lid in ids:
+                if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():abort(404)
+                if c.execute("select 1 from messages where lead=? and status='Sending'",(lid,)).fetchone():abort(409)
+                c.execute('insert or replace into settings values(?,?)',('excluded:'+lid,reason))
+                c.execute("update messages set status='Cancelled',proof=? where lead=? and status in ('Queued','Waiting for Mac','Manual reply')",(reason,lid))
         elif op=='claim':
+            row=c.execute('select lead from messages where id=?',(d['id'],)).fetchone()
+            if row and excluded(c,row['lead']):abort(409)
             if not c.execute("update messages set status='Sending' where id=? and status='Queued'",(d['id'],)).rowcount:abort(409)
         elif op in ('sent','hold'):
             if not d['proof'].strip():abort(400)
@@ -120,7 +130,7 @@ def next_message():
         c.execute('begin immediate')
         r=c.execute("""select m.id,l.name,l.platform,l.profile,m.url,p.body as original,p.stamp as original_date,m.body as approved
             from messages m join leads l on l.id=m.lead join messages p on p.id=m.parent and p.lead=m.lead and p.side='in'
-            where m.status='Waiting for Mac' and m.side='out' order by m.rowid limit 1""").fetchone()
+            where m.status='Waiting for Mac' and m.side='out' and not exists (select 1 from settings where k='excluded:'||m.lead) order by m.rowid limit 1""").fetchone()
         if not r:return jsonify(None)
         c.execute("update messages set status='Sending' where id=?",(r['id'],))
         return jsonify(dict(r))
