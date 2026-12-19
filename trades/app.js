@@ -1,6 +1,6 @@
 const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
-let rows=[],view='active',id='',target='',last='',busy=false
+let rows=[],view='active',id='',target='',last='',busy=false,affiliateView='partners'
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
  let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
@@ -26,7 +26,8 @@ function render(){
  list();let r=rows.find(x=>x.id===id),panel=$('article')
  $('main').classList.toggle('analytics',view==='analytics'||view==='affiliates')
  if(view==='affiliates'){
-  panel.innerHTML='<div class="analytics-card"><h1>Affiliates</h1><p>Your referral partners and affiliate prospects.</p><div class="empty"><strong>No affiliates added yet</strong></div></div>';return
+  const adjacent=affiliateView==='adjacent'
+  panel.innerHTML='<div class="analytics-card"><h1>Affiliates</h1><div class="affiliate-tabs" role="tablist" aria-label="Affiliate categories"><button role="tab" aria-selected="'+!adjacent+'" data-affiliate-view="partners">Referral Partners</button><button role="tab" aria-selected="'+adjacent+'" data-affiliate-view="adjacent">Adjacent Contractors</button></div><h2>'+(adjacent?'Adjacent Contractors':'Referral Partners')+'</h2><p>'+(adjacent?'Contractors we contact to pass the free guide along to people starting their own trades businesses.':'Audience partners and affiliate prospects for paid referrals.')+'</p><div class="empty"><strong>'+(adjacent?'No adjacent contractors added yet':'No referral partners added yet')+'</strong></div></div>';return
  }
  if(view==='analytics'){
   panel.innerHTML='<div class="analytics-card"><h1>Free Guide Analytics</h1><p>See how people use your free construction business guide.</p><a class="report-link" href="https://analytics.google.com/analytics/web/?authuser=7#/analysis/a403761847p548831579/edit/Sv12BpeNTDWlSiFlI0qCrw" target="_blank" rel="noopener noreferrer">Open analytics report</a><ul><li><b>Chapter drop-off:</b> see where readers stop progressing through the guide.</li><li><b>Section reading time:</b> compare estimated active reading time and reader counts.</li><li><b>Visits and engagement:</b> use Google Analytics reports for traffic sources, devices, countries, video events and successful interest submissions.</li></ul><p class="muted">Sign in with your Black Mountain Technologies Google account. Collection began December 18, 2026. Reports may take 24–48 hours to populate. Visitors are anonymous and reading time is an estimate.</p><p>People who submit their details appear in <button id="showProspects" style="color:#14644e;text-decoration:underline">Active Prospects</button>.</p></div>'
@@ -80,6 +81,7 @@ async function refresh(force=false){
  const raw=JSON.stringify(combined);$('header small').textContent='Trades CRM';if(force||last!==raw){last=raw;rows=combined;render()}
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
+ if(b.dataset.affiliateView){affiliateView=b.dataset.affiliateView;render();return}
  if(['active','all','cold','prospects','affiliates','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
