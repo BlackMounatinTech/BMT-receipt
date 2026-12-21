@@ -22,37 +22,60 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 #callSheet{inset:12px 12px auto auto;margin:0;width:min(438px,100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;color:#183b31;background:white;border:1px solid #ccded4;border-radius:16px;padding:0 20px 18px;box-shadow:0 12px 48px #12352735;font-size:15px;line-height:1.45}
 #callSheet h2{position:sticky;top:0;margin:0;background:white;display:flex;align-items:center;justify-content:space-between;font-size:19px;padding:12px 0;border-bottom:1px solid #dce4df}
 #callSheet button{width:36px;height:36px;background:#eff5f1;border-radius:50%;font-size:22px}
-#callSheet h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#14644e;margin:17px 0 5px}
 #callSheet p,#callSheet li{margin:6px 0}
 #callSheet ol{padding-left:23px;font-weight:550}
 #callSheet li::marker{color:#16704d}
-#callSheet small{display:block;color:#49665a;font-size:13px}
 #callSheet details{padding:12px;background:#eff6f1;border-radius:10px;margin-top:14px;font-size:14px}
 #callSheet summary{cursor:pointer;font-weight:650}
 </style>
 <header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section popover id="callSheet" aria-labelledby="callTitle">
-<h2 id="callTitle">First call cheat sheet<button popovertarget="callSheet" popovertargetaction="hide" aria-label="Close call guide">×</button></h2>
-<h3>Free fit call · 5–10 minutes</h3>
-<p>“Hey, thanks for jumping on. You mentioned ___. Is that still the main thing you’d like help with?”</p>
-<small>Skip anything they’ve already told you. Ask before going past 10 minutes.</small>
-<h3>Find the problem</h3>
-<ol>
-<li>Where are you at with the business right now?</li>
-<li>Where would you like to be in six months?</li>
-<li>What’s the biggest thing getting in the way?</li>
-<li>What have you tried so far? How did it go?</li>
-<li>What’s that costing you in time, money or lost jobs?</li>
-</ol>
-<h3>Work through one example</h3>
-<p><b>Finding work</b> · Where did your last enquiry come from? What happened next?</p>
-<p><b>Pricing</b> · What did you quote on the last job? What was left after labour and materials?</p>
-<small>Sum up what you heard. Give them one thing they can try today.</small>
-<h3>If they’d benefit from ongoing help</h3>
-<p>“Want me to walk you through how we could tackle that together over the next 30 days?”</p>
-<details><summary>Trades Business Launch Mentorship · $1,199 CAD</summary>
-<p>Three private 30-minute calls at kickoff, two weeks and day 30. A written starting plan, adjustments at two weeks, weekly text support and a 90-day plan to take away.</p>
-<p>“Does that sound like the help you’re looking for?” If yes, agree on the next step and when to start.</p></details>
+<h2 id="callTitle">First call questions<button popovertarget="callSheet" popovertargetaction="hide" aria-label="Close call guide">×</button></h2>
+<p style="font-size:18px;font-weight:650;margin:18px 0">What part of running your business is giving you the most trouble right now?</p>
+<details name="callTopic"><summary>Finding customers</summary><ol>
+<li>How are you getting customers right now?</li>
+<li>Where did your last few jobs come from?</li>
+<li>What’s working best? What have you tried that hasn’t worked?</li>
+<li>How many enquiries did you get last month? How many turned into jobs?</li>
+<li>How many more jobs would you like to book each month?</li>
+</ol></details>
+<details name="callTopic"><summary>Quoting jobs</summary><ol>
+<li>Can you walk me through your last quote? How did you break it down?</li>
+<li>How did you estimate the hours and decide what to charge per hour?</li>
+<li>How did you work out materials, equipment, travel and disposal?</li>
+<li>How did you cover overhead and build in profit?</li>
+<li>How did the actual hours and costs compare with your estimate?</li>
+<li>Which part are you least confident about?</li>
+</ol></details>
+<details name="callTopic"><summary>Turning enquiries into jobs</summary><ol>
+<li>What happened with the last customer who asked for a quote?</li>
+<li>What do you ask before you give them a price?</li>
+<li>How do you present the quote and follow up?</li>
+<li>Where do people usually drop off?</li>
+<li>What have customers told you about why they went with someone else?</li>
+</ol></details>
+<details name="callTopic"><summary>Job costs and profit</summary><ol>
+<li>What did you charge for the last job?</li>
+<li>What did you spend on labour, materials and equipment?</li>
+<li>How many hours did you put in yourself?</li>
+<li>After paying yourself and covering overhead, what was left?</li>
+<li>Which costs surprised you?</li>
+</ol></details>
+<details name="callTopic"><summary>Going out on your own</summary><ol>
+<li>What kind of work do you want to take on first?</li>
+<li>What have you already got in place?</li>
+<li>What’s stopping you from taking your first paid job?</li>
+<li>How much would you need to take home each month to go full time?</li>
+<li>How many jobs would that take?</li>
+</ol></details>
+<details name="callTopic"><summary>Something else</summary><ol>
+<li>Can you walk me through the last time that happened?</li>
+<li>How often does it happen?</li>
+<li>What have you tried so far?</li>
+<li>What changed when you tried that?</li>
+<li>What’s it costing you in time, money or lost work?</li>
+<li>What would a good result look like for you?</li>
+</ol></details>
 </section>
 
 <div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><script src="/trades/app.js"></script></html>
