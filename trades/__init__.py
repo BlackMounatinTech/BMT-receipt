@@ -231,5 +231,39 @@ def remove_prospect():
     d=request.get_json(silent=True)
     if not isinstance(d,dict) or not isinstance(d.get('id'),str):abort(400)
     with db() as c:
+        c.execute('delete from strategy_calls where lead=?',(d['id'],))
         if not c.execute('delete from prospects where id=?',(d['id'],)).rowcount:abort(404)
     return jsonify(True)
+
+@bp.route('/calls',methods=['GET','POST'])
+def calls():
+    import datetime
+    if not authorized():abort(401)
+    with db() as c:
+        if request.method=='POST':
+            d=request.get_json(silent=True)
+            if not isinstance(d,dict) or not all(isinstance(d.get(k),str) for k in ('lead','stage','scheduled','note','updated')):
+                return jsonify('Invalid call record.'),400
+            lid,stage,stamp=d['lead'],d['stage'],d['scheduled']
+            if stage not in ('Offered','Booked','Completed','Declined','Cancelled','No show','Paid') or len(d['note'])>500:
+                return jsonify('Check the stage and note.'),400
+            if stamp:
+                try:
+                    dt=datetime.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+                    if dt.tzinfo is None:raise ValueError
+                    stamp=dt.astimezone(datetime.timezone.utc).isoformat()
+                except (ValueError,OverflowError):
+                    return jsonify('Choose a valid date and time.'),400
+            if stage=='Booked' and not stamp:return jsonify('Set the confirmed date and time.'),400
+            if stage in ('Offered','Declined'):stamp=''
+            c.execute('begin immediate')
+            if excluded(c,lid) or not c.execute("""select id from leads where id=? and not exists
+                (select 1 from settings where k='category:'||leads.id and v!='lead')
+                union select id from prospects where id=?""",(lid,lid)).fetchone():abort(404)
+            prior=c.execute('select updated from strategy_calls where lead=?',(lid,)).fetchone()
+            if d['updated']!=(prior[0] if prior else ''):return jsonify('Record changed. Reopen Calls to refresh.'),409
+            if stage=='Booked' and c.execute("select 1 from strategy_calls where stage='Booked' and lead!=? and abs(julianday(scheduled)-julianday(?))*1440 < 14.9999",(lid,stamp)).fetchone():
+                return jsonify('That 15-minute slot overlaps a booking.'),409
+            c.execute('insert or replace into strategy_calls values(?,?,?,?,?)',(lid,stage,stamp,d['note'].strip(),now()))
+        return jsonify([dict(r) for r in c.execute("""select * from strategy_calls where not exists
+            (select 1 from settings where k='excluded:'||lead or (k='category:'||lead and v!='lead')) order by scheduled""")])

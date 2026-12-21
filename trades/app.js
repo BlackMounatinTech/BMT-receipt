@@ -123,3 +123,84 @@ $('#checkReplies').onclick=()=>copyCommand('Check my BMT Trades CRM replies and 
 refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the local CRM.'});setInterval(()=>{if(!busy)refresh().catch(()=>{$('header small').textContent='Offline'})},6000)
 
 $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await post('/logout',{});location.reload()}}
+
+// The dialog edits a single buyer's current strategy call, independently of the message queue.
+{
+ const dialog=$('#callsPanel'),buyer=$('#callBuyer'),stage=$('#callStage'),time=$('#callTime'),note=$('#callNote'),result=$('#callResult')
+ let records=[],day=new Date(),people=new Map()
+ const pad=n=>String(n).padStart(2,'0')
+ const local=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
+ const item=()=>records.find(r=>r.lead===buyer.value)
+ function adjust(){
+  time.required=stage.value==='Booked'
+  time.disabled=['Offered','Declined'].includes(stage.value)
+ }
+ function edit(){
+  const r=item()
+  stage.value=r?.stage||'Offered'
+  time.value=r?.scheduled?local(new Date(r.scheduled)):''
+  note.value=r?.note||''
+  result.textContent=''
+  adjust()
+ }
+ function renderCalendar(){
+  const booked=records.filter(r=>r.stage==='Booked')
+  $('#callStats').textContent='Current stages · '+[...stage.options].map(o=>o.value+' '+records.filter(r=>r.stage===o.value).length).join(' · ')
+  $('#monthName').textContent=day.toLocaleDateString('en-US',{year:'numeric',month:'long'})
+  const year=day.getFullYear(),month=day.getMonth(),grid=$('#days')
+  grid.innerHTML='Su Mo Tu We Th Fr Sa'.split(' ').map(s=>'<span>'+s+'</span>').join('')+'<i></i>'.repeat(new Date(year,month,1).getDay())
+  const on=d=>booked.filter(r=>local(new Date(r.scheduled)).slice(0,10)===local(d).slice(0,10))
+  for(let i=1;i<=new Date(year,month+1,0).getDate();i++){
+   const d=new Date(year,month,i),b=document.createElement('button'),count=on(d).length
+   b.textContent=i
+   b.title=d.toDateString()+' · '+count+' booked'
+   b.classList.toggle('booked',count>0)
+   b.classList.toggle('selected',day.getDate()===i)
+   b.onclick=()=>{day=d;renderCalendar()}
+   grid.append(b)
+  }
+  function listing(el,items,empty){
+   el.textContent=items.length?'':empty
+   for(const r of items){
+    const b=document.createElement('button')
+    b.textContent=(r.scheduled?new Date(r.scheduled).toLocaleString()+' · ':'')+people.get(r.lead)+' · '+r.stage
+    b.onclick=()=>{buyer.value=r.lead;edit();if(r.scheduled)day=new Date(r.scheduled);renderCalendar()}
+    el.append(b)
+   }
+  }
+  listing($('#agenda'),on(day),'No calls booked for '+day.toDateString())
+  listing($('#allCalls'),records,'No calls recorded yet.')
+ }
+ $('#prevMonth').onclick=()=>{day=new Date(day.getFullYear(),day.getMonth()-1,1);renderCalendar()}
+ $('#nextMonth').onclick=()=>{day=new Date(day.getFullYear(),day.getMonth()+1,1);renderCalendar()}
+ $('#closeCalls').onclick=()=>dialog.close()
+ buyer.onchange=edit
+ stage.onchange=adjust
+ $('#calls').onclick=async()=>{
+  try{
+   const response=await fetch('/trades/calls')
+   if(!response.ok)throw Error()
+   records=await response.json()
+   people=new Map(rows.filter(r=>ordinary(r)||r.prospect).map(r=>[r.id,r.name+' · '+r.platform]).sort((a,b)=>a[1].localeCompare(b[1])))
+   buyer.replaceChildren(...Array.from(people,([key,label])=>new Option(label,key)))
+   if(people.has(id))buyer.value=id
+   day=new Date()
+   $('#callZone').textContent='15-minute slots · '+Intl.DateTimeFormat().resolvedOptions().timeZone+' · Gold marks bookings'
+   edit();renderCalendar();dialog.showModal()
+  }catch{feedback('Could not open calls. Refresh and try again.')}
+ }
+ $('#editCall').onsubmit=async e=>{
+  e.preventDefault()
+  const dt=time.disabled||!time.value?null:new Date(time.value)
+  if(dt&&local(dt)!==time.value){result.textContent='Invalid local time.';return}
+  const data={lead:buyer.value,stage:stage.value,scheduled:dt?dt.toISOString():'',note:note.value,updated:item()?.updated||''}
+  $('#saveCall').disabled=true
+  try{
+   records=await post('/calls',data)
+   if(dt)day=dt
+   renderCalendar()
+   if(buyer.value===data.lead)result.textContent='Saved'
+  }catch(err){result.textContent=err.message}
+  finally{$('#saveCall').disabled=false}
+ }
+}

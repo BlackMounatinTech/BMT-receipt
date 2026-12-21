@@ -6,6 +6,7 @@ def db():
  c=sqlite3.connect(DB,timeout=10);c.row_factory=sqlite3.Row
  c.executescript("""CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY,name,platform,profile,trade,location);
  CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY,lead,side,body,stamp,status,url,parent,proof);
+ CREATE TABLE IF NOT EXISTS strategy_calls(lead TEXT PRIMARY KEY, stage TEXT NOT NULL, scheduled TEXT, note TEXT, updated TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v);
  CREATE TABLE IF NOT EXISTS prospects(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,phone TEXT,trade TEXT,stamp TEXT,consent TEXT);
  CREATE TABLE IF NOT EXISTS prospect_limits(bucket TEXT PRIMARY KEY,hits INTEGER);""")

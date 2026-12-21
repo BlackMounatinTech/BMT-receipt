@@ -28,8 +28,23 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 #callSheet details{padding:12px;background:#eff6f1;border-radius:10px;margin-top:14px;font-size:14px}
 #callSheet #objections details{background:white;margin-top:8px;padding:10px}
 #callSheet summary{cursor:pointer;font-weight:650}
+#callsPanel{width:min(820px,94vw);max-height:90vh;border:none;border-radius:16px;margin:auto;padding:24px;color:#16382c;overflow:auto}
+#callsPanel::backdrop{background:#102c26a0}
+#callsPanel :is(p,h2,details){margin:10px 0}
+#callsPanel button,#callsPanel summary{cursor:pointer;padding:7px;border-radius:7px;color:inherit;background:#edf4ef}
+#callsPanel button:hover,#callsPanel button.selected,#callsPanel #saveCall{background:#155b46;color:white}
+#callsPanel button.booked{box-shadow:inset 0 -4px #d39a38;font-weight:bold}
+.callColumns{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+#days span,#callZone,#callStats,#editCall small{font-size:13px;color:#4b635b}
+.monthBar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#editCall{display:grid;gap:12px;align-content:start;min-width:0}
+#editCall :is(input,textarea,select){display:block;width:100%;max-width:100%;padding:9px;border:1px solid #c6d6cf;border-radius:8px;font:inherit;margin-top:4px;box-sizing:border-box}
+#editCall label{min-width:0;font-size:14px}
+#agenda button,#allCalls button{display:block;width:100%;margin-top:5px;text-align:left}
+@media(max-width:720px){.callColumns{grid-template-columns:1fr}#callsPanel{padding:14px}}
 </style>
-<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
+<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calls</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section popover id="callSheet" aria-labelledby="callTitle">
 <h2 id="callTitle">First call questions<button popovertarget="callSheet" popovertargetaction="hide" aria-label="Close call guide">×</button></h2>
 <p style="font-size:18px;font-weight:650;margin:18px 0">What part of running your business is giving you the most trouble right now?</p>
@@ -88,4 +103,21 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 </details>
 </section>
 
-<div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><script src="/trades/app.js"></script></html>
+<div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><dialog id="callsPanel" aria-labelledby="callsTitle">
+<button type="button" id="closeCalls" style="float:right">Close</button>
+<h2 id="callsTitle">Strategy calls</h2>
+<p id="callStats"></p>
+<div class="callColumns">
+<section><div class="monthBar"><button id="prevMonth" aria-label="Previous month">‹</button><strong id="monthName"></strong><button id="nextMonth" aria-label="Next month">›</button></div>
+<div id="days"></div><p id="callZone"></p><div id="agenda"></div></section>
+<form id="editCall">
+<label>Buyer<select id="callBuyer" required></select></label>
+<label>Current stage<select id="callStage"><option>Offered</option><option>Booked</option><option>Completed</option><option>Declined</option><option>Cancelled</option><option>No show</option><option>Paid</option></select></label>
+<label>Call date and time<input type="datetime-local" id="callTime"></label>
+<label>Contact method, goal or outcome<textarea maxlength="500" id="callNote" rows="3"></textarea></label>
+<small>Only book an agreed time. Saving does not send an invitation.</small>
+<button id="saveCall">Save call</button><output id="callResult" role="status"></output>
+</form></div>
+<details><summary>All tracked buyers</summary><div id="allCalls"></div></details>
+</dialog>
+<script src="/trades/app.js"></script></html>
