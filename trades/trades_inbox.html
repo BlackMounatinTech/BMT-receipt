@@ -26,6 +26,7 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 #callSheet ol{padding-left:23px;font-weight:550}
 #callSheet li::marker{color:#16704d}
 #callSheet details{padding:12px;background:#eff6f1;border-radius:10px;margin-top:14px;font-size:14px}
+#callSheet #objections details{background:white;margin-top:8px;padding:10px}
 #callSheet summary{cursor:pointer;font-weight:650}
 </style>
 <header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
@@ -76,6 +77,15 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 <li>What’s it costing you in time, money or lost work?</li>
 <li>What would a good result look like for you?</li>
 </ol></details>
+<details id="objections" name="callTopic"><summary>Objection handling</summary>
+<details name="callObjection"><summary>“It’s too expensive.”</summary><ol><li>Is it more than you can spend right now, or are you unsure what you’d get back?</li><li>What would have to change in your business for it to be worth the cost?</li></ol></details>
+<details name="callObjection"><summary>“I need to think about it.”</summary><ol><li>What part would you like to think over?</li><li>Is there anything I can clear up before we wrap up?</li></ol></details>
+<details name="callObjection"><summary>“I need to talk to my partner.”</summary><ol><li>What do you think they’ll want to know?</li><li>Would a short summary help you talk it through together?</li></ol></details>
+<details name="callObjection"><summary>“I’m too busy right now.”</summary><ol><li>What’s taking up most of your time at the moment?</li><li>Would you like to pick a better time to talk, or leave it with you?</li></ol></details>
+<details name="callObjection"><summary>“I’ll try the free guide first.”</summary><ol><li>Which part are you going to try first?</li><li>How will you know if it’s working?</li></ol></details>
+<details name="callObjection"><summary>“I’m not sure this will work for me.”</summary><ol><li>What’s different about your situation that you’re concerned about?</li><li>Would it help to walk through a real example from your business?</li></ol></details>
+<details name="callObjection"><summary>“I’ve already got someone helping me.”</summary><ol><li>What’s been most helpful so far?</li><li>Is there anything you still need a hand with, or are you covered?</li></ol></details>
+</details>
 </section>
 
 <div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><script src="/trades/app.js"></script></html>
