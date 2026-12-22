@@ -245,7 +245,7 @@ def calls():
             if not isinstance(d,dict) or not all(isinstance(d.get(k),str) for k in ('lead','stage','scheduled','note','updated')):
                 return jsonify('Invalid call record.'),400
             lid,stage,stamp=d['lead'],d['stage'],d['scheduled']
-            if stage not in ('Offered','Interested','Booked','Completed','Declined','Cancelled','No show','Paid') or len(d['note'])>500:
+            if stage not in ('Offered','Interested','Booked','Completed','Declined','Cancelled','No show','Paid','Helped client','Systems built') or len(d['note'])>500:
                 return jsonify('Check the stage and note.'),400
             if stamp:
                 try:

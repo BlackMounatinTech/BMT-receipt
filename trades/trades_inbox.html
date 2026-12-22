@@ -66,15 +66,18 @@ header .actions{flex:none}
  header nav{order:3;flex:0 0 100%;margin:0;gap:20px}
  header nav button{height:44px;min-height:44px}
 }
-#steps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+#steps{display:grid;grid-template-columns:repeat(11,minmax(0,1fr))}
 #steps li{line-height:1.25;text-wrap:balance}
 #steps b{margin-right:4px;color:inherit}
-@media(max-width:1260px){
+@media(max-width:1510px){
  #levels{flex-wrap:wrap;gap:10px;padding:10px 14px}
  #steps{order:3;flex:1 0 100%}
  #nextLevel{margin-left:auto}
 }
-@media(max-width:820px){
+@media(max-width:1080px){
+ #steps{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(max-width:680px){
  #steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 5px}
  #steps li{border-width:3px;padding-top:3px}
 }
@@ -88,6 +91,7 @@ header .actions{flex:none}
 }
 @media(max-width:460px){
  #steps li{font-size:11px}
+ #steps{grid-template-columns:repeat(3,minmax(0,1fr))}
  header .actions{gap:5px}
  #checkReplies,#sendAll{padding:0 8px}
 }
@@ -164,7 +168,8 @@ header .actions{flex:none}
 <div id="days"></div><p id="callZone"></p><div id="agenda"></div></section>
 <form id="editCall">
 <label>Buyer<select id="callBuyer" required></select></label>
-<label>Current stage<select id="callStage"><option>Offered</option><option>Interested</option><option>Booked</option><option>Completed</option><option>Declined</option><option>Cancelled</option><option>No show</option><option>Paid</option></select></label>
+<label>Current stage<select id="callStage"><option>Offered</option><option>Interested</option><option>Booked</option><option>Completed</option><option>Declined</option><option>Cancelled</option><option>No show</option><option>Paid</option><option>Helped client</option><option>Systems built</option></select></label>
+<small>For paying clients, advance from Paid to Helped client, then Systems built. Level 11 unlocks after Systems built when two different buyers have paid.</small>
 <label>Call date and time<input type="datetime-local" id="callTime"></label>
 <label>Contact method, goal or outcome<textarea maxlength="500" id="callNote" rows="3"></textarea></label>
 <small>Only book an agreed time. Saving does not send an invitation.</small>
