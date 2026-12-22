@@ -72,6 +72,32 @@ function render(){
  catch(err){busy=false;updateSend();t.disabled=false;t.oninput();$('#error').textContent=err.message}}
 }
 async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json().catch(()=> 'Refresh and try again.'));return res.json()}
+const milestones=['Outreach','First reply','Guide sent','Call offered','Interested','Booked','Completed','Paid client']
+const callLevels={Offered:4,Declined:4,Interested:5,Booked:6,'No show':6,Cancelled:4,Completed:7,Paid:8}
+let progressVersion=0,shownLevel=-1
+function showLevels(calls){
+ const buyers=rows.filter(ordinary)
+ const sent=buyers.flatMap(r=>r.messages.filter(m=>m.side==='out'&&!/queued|pending|waiting|manual reply|cancel|fail|hold|unconfirmed|sending|draft/i.test(m.status)))
+ const base=sent.some(m=>m.body.includes('blackmountaintech.ca/education/free-guide-7c42'))?3:buyers.some(answered)?2:sent.length?1:0
+ const level=calls.reduce((n,c)=>Math.max(n,callLevels[c.stage]||0),base)
+ if(level===shownLevel)return
+ shownLevel=level
+ $('#rank small').textContent='LEVEL '+level+' / '+milestones.length
+ $('#rank strong').textContent=level===5?'Call interest':milestones[level-1]||'Getting started'
+ $('#nextLevel').textContent=milestones[level]?'Next · '+milestones[level]:'All levels reached'
+ $('#steps').innerHTML=milestones.map((label,i)=>'<li '+(i+1===level?'aria-current="step"':i<level?'class="done"':'')+'>'+label+'</li>').join('')
+ $('#levels').hidden=false
+}
+$('#rank').onclick=()=>$('#calls').click()
+async function updateLevels(){
+ const version=++progressVersion
+ try{
+  const response=await fetch('/trades/calls')
+  if(!response.ok)return
+  const calls=await response.json()
+  if(version===progressVersion)showLevels(calls)
+ }catch{/* Keep the inbox usable if the calendar is offline. */}
+}
 async function refresh(force=false){
  let responses=await Promise.all([fetch('/trades/api'),fetch('/trades/prospects')]);
  if(responses.some(r=>r.status===401)){location.reload();return}
@@ -79,6 +105,7 @@ async function refresh(force=false){
  let [leads,prospects]=await Promise.all(responses.map(r=>r.json()));
  const combined=[...leads,...prospects.map(p=>({id:p.id,name:p.name,platform:'Guide',trade:p.trade,location:'',profile:'',cold:false,prospect:p,messages:[{side:'in',body:'Interested in the paid '+p.trade+' guide',stamp:p.stamp}]}))]
  const raw=JSON.stringify(combined);$('header small').textContent='Trades CRM';if(force||last!==raw){last=raw;rows=combined;render()}
+ updateLevels()
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
  if(b.dataset.affiliateView){affiliateView=b.dataset.affiliateView;id=target='';$('main').classList.remove('open');render();return}
@@ -133,7 +160,7 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
  const item=()=>records.find(r=>r.lead===buyer.value)
  function adjust(){
   time.required=stage.value==='Booked'
-  time.disabled=['Offered','Declined'].includes(stage.value)
+  time.disabled=['Offered','Interested','Declined'].includes(stage.value)
  }
  function edit(){
   const r=item()
@@ -197,6 +224,7 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
   $('#saveCall').disabled=true
   try{
    records=await post('/calls',data)
+   progressVersion++;showLevels(records)
    if(dt)day=dt
    renderCalendar()
    if(buyer.value===data.lead)result.textContent='Saved'

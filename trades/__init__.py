@@ -245,7 +245,7 @@ def calls():
             if not isinstance(d,dict) or not all(isinstance(d.get(k),str) for k in ('lead','stage','scheduled','note','updated')):
                 return jsonify('Invalid call record.'),400
             lid,stage,stamp=d['lead'],d['stage'],d['scheduled']
-            if stage not in ('Offered','Booked','Completed','Declined','Cancelled','No show','Paid') or len(d['note'])>500:
+            if stage not in ('Offered','Interested','Booked','Completed','Declined','Cancelled','No show','Paid') or len(d['note'])>500:
                 return jsonify('Check the stage and note.'),400
             if stamp:
                 try:
@@ -255,7 +255,7 @@ def calls():
                 except (ValueError,OverflowError):
                     return jsonify('Choose a valid date and time.'),400
             if stage=='Booked' and not stamp:return jsonify('Set the confirmed date and time.'),400
-            if stage in ('Offered','Declined'):stamp=''
+            if stage in ('Offered','Interested','Declined'):stamp=''
             c.execute('begin immediate')
             if excluded(c,lid) or not c.execute("""select id from leads where id=? and not exists
                 (select 1 from settings where k='category:'||leads.id and v!='lead')
