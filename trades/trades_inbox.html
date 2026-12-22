@@ -46,19 +46,26 @@ main.analytics{display:block}main.analytics aside{display:none}main.analytics ar
 body{height:100dvh;display:flex;flex-direction:column}
 header,#levels{flex:none}
 main{flex:1;min-height:0;margin-block:0 16px;height:auto}
-#levels{width:92%;max-width:1440px;margin:12px auto;display:flex;align-items:center;background:#103d32;color:white;border-radius:12px;padding:0 12px;gap:10px;white-space:nowrap}
+#levels{width:96%;max-width:1500px;margin:14px auto;display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px 8px;background:linear-gradient(112deg,#103d32,#124c3e);color:white;border-radius:16px;padding:16px 18px 19px}
 #levels[hidden]{display:none}
-#rank{display:flex;align-items:center;gap:7px;flex:none;color:#ffda85;padding:3px 11px 3px 0;border-right:1px solid #ffffff38}
-#rank svg{width:21px}
-#rank small{font-size:11px;letter-spacing:.5px;font-weight:750}
-#rank strong,#nextLevel{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-#steps{flex:1;min-width:0;display:flex;align-items:center;gap:9px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#649b89 transparent;list-style:none;margin:0;padding:10px 0}
-#steps li{display:flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;color:#c1d5ce;font-size:clamp(11px,.83vw,13px);line-height:28px}
-#steps b{display:grid;place-items:center;border:1px solid #71988c;border-radius:50%;min-width:18px;height:18px;font-size:10px;line-height:1}
-#steps .done{color:#f5fffa}
-#steps .done b{background:#88dfb9;border-color:transparent;color:#103d32}
-#steps [aria-current]{background:#ffda85;color:#17372e;border-radius:16px;padding:0 8px;font-weight:700}
-#steps [aria-current] b{background:#17372e;color:#ffda85;border-color:transparent}
+#rank{display:flex;align-items:center;gap:10px;justify-self:start;text-align:left}
+#rank svg{width:24px;color:#ffda85}
+#rank small{color:#ffda85;font-size:12px;letter-spacing:1px;font-weight:750}
+#rank strong{margin-left:12px;font-size:16px}
+#nextLevel{grid-area:1/2;color:#d8eee6;font-size:13px}
+#steps{grid-column:1/-1;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));margin:0;list-style:none;padding:0}
+#steps li{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;color:#c4dcd4;font-size:clamp(11px,1.13vw,14px);line-height:1.23;text-align:center;text-wrap:balance;padding-inline:2px}
+#steps li:not(:last-child)::after{content:"";position:absolute;top:16px;left:calc(50% + 22px);width:calc(100% - 44px);height:2px;background:#ffffff35}
+#steps b{display:grid;place-items:center;border:1px solid #82a89c;border-radius:50%;width:34px;height:34px;font-size:14px}
+#steps .done{color:white}
+#steps .done b,#steps .done:not(:last-child)::after{background:#88dfb9;border-color:transparent;color:#103d32}
+#steps [aria-current]{color:#ffda85;font-weight:700}
+#steps [aria-current] b{background:#ffda85;color:#17372e;border-color:transparent;box-shadow:0 0 0 4px #ffda8528}
+@media(max-width:980px){
+ #levels{padding:12px 6px 14px}
+ #rank{margin-left:6px}
+ #nextLevel{margin-right:6px}
+}
 header{height:auto;flex-wrap:wrap;row-gap:0}
 header nav{height:auto;min-width:0;flex-wrap:nowrap;overflow-x:auto}
 header nav button{white-space:nowrap;flex:none;height:54px}
@@ -71,12 +78,17 @@ header .actions{flex:none}
 @media(max-width:730px){
  header{padding:8px 10px 0;column-gap:4px}
  main{margin:0}
- #levels{margin:8px auto;width:96%;padding:0 8px;gap:6px}
- #rank{padding-right:7px}
- #rank svg{display:none}
- #steps{gap:12px;padding:7px 0}
+ #levels{margin:8px auto;gap:11px 4px}
+ #steps{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:10px}
+ #steps li{gap:4px}
+ #steps li::after{display:none}
+ #steps b{width:24px;height:24px;font-size:12px}
+ #rank strong{display:none}
+ #rank svg{width:19px}
+ #nextLevel{font-size:12px}
 }
 @media(max-width:460px){
+ #steps{grid-template-columns:repeat(4,minmax(0,1fr))}
  header .actions{gap:5px}
  #checkReplies,#sendAll{padding:0 8px}
 }
@@ -85,7 +97,7 @@ header .actions{flex:none}
 <header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calls</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
-<ol id="steps" tabindex="0" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
+<ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
 <section popover id="callSheet" aria-labelledby="callTitle">
 <h2 id="callTitle">First call questions<button popovertarget="callSheet" popovertargetaction="hide" aria-label="Close call guide">×</button></h2>
 <p style="font-size:18px;font-weight:650;margin:18px 0">What part of running your business is giving you the most trouble right now?</p>
