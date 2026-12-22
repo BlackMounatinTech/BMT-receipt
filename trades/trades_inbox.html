@@ -57,8 +57,41 @@ main{flex:1;min-height:0;margin-block:0 16px;height:auto}
 #steps .done{border-color:#74d9af;color:white}
 #steps [aria-current]{border-color:#ffda85;color:#ffda85;font-weight:700}
 #nextLevel{font-size:13px;color:#e3efe9}
-@media(max-width:1050px){ #steps li{font-size:0;padding:0}}
-@media(max-width:730px){main{margin:0}#levels{margin:8px auto;padding:10px 13px;flex-wrap:wrap;gap:9px;width:96%}#steps{order:3;flex:1 0 100%}#rank strong{font-size:14px}#rank svg{width:26px}#nextLevel{margin-left:auto;font-size:12px}}
+header{height:auto;flex-wrap:wrap;row-gap:0}
+header nav{height:auto;min-width:0;flex-wrap:nowrap;overflow-x:auto}
+header nav button{white-space:nowrap;flex:none;height:54px}
+header .actions{flex:none}
+@media(max-width:1480px){
+ header{padding:10px 4% 0;column-gap:10px}
+ header nav{order:3;flex:0 0 100%;margin:0;gap:20px}
+ header nav button{height:44px;min-height:44px}
+}
+#steps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+#steps li{line-height:1.25;text-wrap:balance}
+#steps b{margin-right:4px;color:inherit}
+@media(max-width:1260px){
+ #levels{flex-wrap:wrap;gap:10px;padding:10px 14px}
+ #steps{order:3;flex:1 0 100%}
+ #nextLevel{margin-left:auto}
+}
+@media(max-width:820px){
+ #steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 5px}
+ #steps li{border-width:3px;padding-top:3px}
+}
+@media(max-width:730px){
+ header{padding:8px 10px 0;column-gap:4px}
+ main{margin:0}
+ #levels{margin:8px auto;padding:10px;gap:9px;width:96%}
+ #rank strong{font-size:14px}
+ #rank svg{width:26px}
+ #nextLevel{font-size:12px}
+}
+@media(max-width:460px){
+ #steps li{font-size:11px}
+ header .actions{gap:5px}
+ #checkReplies,#sendAll{padding:0 8px}
+}
+@media(max-width:360px){header .brand{display:none}header .actions{margin:auto}}
 </style>
 <header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calls</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>

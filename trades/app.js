@@ -72,7 +72,7 @@ function render(){
  catch(err){busy=false;updateSend();t.disabled=false;t.oninput();$('#error').textContent=err.message}}
 }
 async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json().catch(()=> 'Refresh and try again.'));return res.json()}
-const milestones=['Outreach','First reply','Guide sent','Call offered','Interested','Booked','Completed','Paid client']
+const milestones=['Outreach','First reply','Guide sent','Call offered','Call interest','Call booked','Call held','Paid client']
 const callLevels={Offered:4,Declined:4,Interested:5,Booked:6,'No show':6,Cancelled:4,Completed:7,Paid:8}
 let progressVersion=0,shownLevel=-1
 function showLevels(calls){
@@ -85,7 +85,7 @@ function showLevels(calls){
  $('#rank small').textContent='LEVEL '+level+' / '+milestones.length
  $('#rank strong').textContent=level===5?'Call interest':milestones[level-1]||'Getting started'
  $('#nextLevel').textContent=milestones[level]?'Next · '+milestones[level]:'All levels reached'
- $('#steps').innerHTML=milestones.map((label,i)=>'<li '+(i+1===level?'aria-current="step"':i<level?'class="done"':'')+'>'+label+'</li>').join('')
+ $('#steps').innerHTML=milestones.map((label,i)=>'<li '+(i+1===level?'aria-current="step"':i<level?'class="done"':'')+'><b>'+(i+1)+'</b>'+label+'</li>').join('')
  $('#levels').hidden=false
 }
 $('#rank').onclick=()=>$('#calls').click()
