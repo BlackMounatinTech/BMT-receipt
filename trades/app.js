@@ -75,6 +75,13 @@ async function post(path,data){let res=await fetch('/trades'+path,{method:'POST'
 const milestones=['Outreach','First reply','Guide sent','Call offered','Call interest','Call booked','Call held','First paying client','Helped client','Systems built','Second client']
 const callLevels={Offered:4,Declined:4,Interested:5,Booked:6,'No show':6,Cancelled:4,Completed:7,Paid:8,'Helped client':9,'Systems built':10}
 let progressVersion=0,shownLevel=-1
+function centerLevel(){
+ const track=$('#steps'),current=track.querySelector('[aria-current]')
+ if(!current)return
+ const box=current.getBoundingClientRect()
+ track.scrollLeft+=box.left-track.getBoundingClientRect().left+(box.width-track.clientWidth)/2
+}
+new ResizeObserver(centerLevel).observe($('#steps'))
 function showLevels(calls){
  const buyers=rows.filter(ordinary)
  const sent=buyers.flatMap(r=>r.messages.filter(m=>m.side==='out'&&!/queued|pending|waiting|manual reply|cancel|fail|hold|unconfirmed|sending|draft/i.test(m.status)))
@@ -90,6 +97,7 @@ function showLevels(calls){
  $('#nextLevel').textContent=milestones[level]?'Next · '+milestones[level]:'All levels reached'
  $('#steps').innerHTML=milestones.map((label,i)=>'<li '+(i+1===level?'aria-current="step"':i<level?'class="done"':'')+'><b>'+(i+1)+'</b>'+label+'</li>').join('')
  $('#levels').hidden=false
+ centerLevel()
 }
 $('#rank').onclick=()=>$('#calls').click()
 async function updateLevels(){
