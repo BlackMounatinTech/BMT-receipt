@@ -111,6 +111,41 @@ header .actions{flex:none}
 #callStats{line-height:1.5}
 #editCall>*{min-width:0}
 #agenda button{overflow-wrap:anywhere}
+
+#callsPanel{width:min(910px,96vw);padding:18px 24px}
+.calendarTop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#callsTitle{font-size:21px;margin-right:10px}
+#monthName{font-size:18px}
+#callsPanel #period,#callsPanel #newCall,#cancelCall{margin-left:auto}
+#callsPanel #newCall{background:#14644e;color:white;padding:10px 16px;border-radius:22px}
+#callsPanel :is(#prevMonth,#nextMonth,#closeCalls,#cancelCall){font-size:22px;line-height:20px;width:34px;background:white}
+#callsPanel :is(#prevMonth,#nextMonth,#closeCalls,#cancelCall):hover{background:#edf4ef;color:#16382c}
+#days{gap:1px;border:1px solid #dfe6e3;background:#dfe6e3;border-radius:12px;overflow:hidden;margin:14px 0 20px}
+#days>span,#days>i{background:#f8faf9;padding:7px 0}
+#callsPanel #days button{display:flex;flex-direction:column;align-items:center;min-width:0;gap:4px;height:clamp(52px,8vh,80px);background:white;color:#213f35;border-radius:0;box-shadow:none;padding:5px 2px}
+#callsPanel #days button:hover,#callsPanel #days button.selected{background:#eaf5f0}
+#days b{font-weight:500;line-height:25px;width:25px;border-radius:50%}
+#days .today b{box-shadow:inset 0 0 0 1px #167451}
+#days .selected b{color:white;background:#14644e}
+#days em{font:600 12px/19px -apple-system,sans-serif;background:#d2ece1;color:#10593c;max-width:100%;padding:0 5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border-radius:5px}
+#callsPanel #days button.booked:after{display:none}
+#agenda{margin:12px 0 18px;color:#657971}
+#callsPanel #agenda button{padding:12px;border-left:4px solid #14644e}
+#callEditor{margin:auto;padding:20px;border:0;border-radius:16px;width:min(395px,94vw);max-height:90dvh;overflow:auto;color:inherit}
+#callEditor::backdrop{background:#102c2655}
+#callsPanel summary{background:white;border-top:1px solid #dde6e1;border-radius:0;color:#50685c}
+#callZone{margin-top:4px}
+@media(max-width:650px){
+ #callsPanel{padding:12px}
+ .calendarTop{gap:4px}
+ #monthName{order:4;flex-basis:100%;text-align:center;margin-top:8px;font-size:16px}
+ #callsPanel #period button{padding:6px}
+ #callsPanel #callsTitle{display:none}
+ #callsPanel #days button{height:55px;gap:2px}
+ #days em{font-size:0;padding:0 5px;line-height:15px}
+ #days em:after{content:"✓";font-size:12px}
+ #callsPanel #newCall{padding:8px 10px}
+}
 </style>
 <header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>
@@ -175,17 +210,19 @@ header .actions{flex:none}
 </section>
 
 <div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><dialog id="callsPanel" aria-labelledby="callsTitle">
-<button type="button" id="closeCalls" style="float:right">Close</button>
-<h2 id="callsTitle">Call calendar</h2>
-<div id="period"><button id="weekMode">Week</button> <button id="monthMode">Month</button> <button id="todayCalls">Today</button></div>
-<p id="callStats"></p>
-<div class="callColumns">
-<section><div class="monthBar"><button id="prevMonth" aria-label="Previous month">‹</button><strong id="monthName"></strong><button id="nextMonth" aria-label="Next month">›</button></div>
-<div id="days"></div><p id="callZone"></p><div id="agenda"></div></section>
-<form id="editCall">
+<div class="calendarTop"><h2 id="callsTitle">Calendar</h2>
+<button id="todayCalls">Today</button><button id="prevMonth" aria-label="Previous month">‹</button><button id="nextMonth" aria-label="Next month">›</button>
+<strong id="monthName"></strong>
+<div id="period"><button id="monthMode">Month</button><button id="weekMode">Week</button></div>
+<button id="closeCalls" aria-label="Close calendar">×</button></div>
+<div id="days"></div>
+<div class="calendarTop"><div><strong id="agendaDay"></strong><div id="callZone"></div></div><button id="newCall">+ Add call</button></div>
+<div id="agenda"></div>
+<dialog id="callEditor" aria-label="Call details">
+<form id="editCall"><div class="calendarTop"><strong>Call details</strong><button id="cancelCall" type="button" aria-label="Cancel changes">×</button></div>
 <label>Buyer<select id="callBuyer" required></select></label>
 <label>Current stage<select id="callStage"><option>Offered</option><option>Interested</option><option>Booked</option><option>Completed</option><option>Declined</option><option>Cancelled</option><option>No show</option><option>Paid</option><option>Helped client</option><option>Systems built</option></select></label>
-<small>For paying clients, advance from Paid to Helped client, then Systems built. Level 11 unlocks after Systems built when two different buyers have paid.</small>
+<small hidden>For paying clients, advance from Paid to Helped client, then Systems built. Level 11 unlocks after Systems built when two different buyers have paid.</small>
 <div id="pickCall">
 <label>Date <strong id="pickDateLabel"></strong><input id="pickDate" type="range" min="1" aria-label="Day of month"></label>
 <label>Time <strong id="pickHourLabel"></strong><input id="pickHour" type="range" min="0" max="1425" step="15" aria-label="Call time"></label>
@@ -194,7 +231,7 @@ header .actions{flex:none}
 <label>Contact method, goal or outcome<textarea maxlength="500" id="callNote" rows="3"></textarea></label>
 <small>Only book an agreed time. Saving does not send an invitation.</small>
 <button id="saveCall">Save call</button><output id="callResult" role="status"></output>
-</form></div>
-<details><summary>All tracked buyers</summary><div id="allCalls"></div></details>
+</form></dialog>
+<details><summary>All tracked buyers</summary><p id="callStats"></p><div id="allCalls"></div></details>
 </dialog>
-<script src="/trades/app.js?v=calendar24"></script></html>
+<script src="/trades/app.js?v=simple24"></script></html>
