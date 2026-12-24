@@ -267,3 +267,5 @@ def calls():
             c.execute('insert or replace into strategy_calls values(?,?,?,?,?)',(lid,stage,stamp,d['note'].strip(),now()))
         return jsonify([dict(r) for r in c.execute("""select * from strategy_calls where not exists
             (select 1 from settings where k='excluded:'||lead or (k='category:'||lead and v!='lead')) order by scheduled""")])
+
+from . import cycles

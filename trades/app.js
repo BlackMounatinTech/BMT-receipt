@@ -50,7 +50,7 @@ function render(){
  return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1)?.url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'<button id="cycleHistory">Reports</button>'+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
  let h=$('#history');h.scrollTop=h.scrollHeight
  if(!parent)return
@@ -307,3 +307,58 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
   finally{$('#saveCall').disabled=false}
  }
 }
+
+;(()=>{
+ const dlg=$('#cycles'), state=$('#cycleState'), reports=$('#cycleReports')
+ let lead='',data=[],seq=0
+ const stamp=s=>new Date(s).toLocaleString()
+ function draw(){
+  let rows=data.filter(r=>!$('#cycleFilter').value||r.phase===$('#cycleFilter').value)
+  reports.innerHTML=rows.map(r=>{
+   const d=r.details
+   return '<article><b>#'+r.cycle+' · '+esc(r.phase)+' · '+esc(r.result)+'</b><small>'+stamp(r.started)+' – '+stamp(r.finished)+'</small>'+
+   Object.entries({what:'Outcome',why:'Why',improve:'Improvement',next:'Next step',audit:'Playbook review'}).map(([k,v])=>d[k]?'<p><strong>'+v+'</strong> '+esc(String(d[k]))+'</p>':'').join('')+
+   '<small>CRM changes during stage · '+r.events.length+'</small>'+r.events.map(m=>'<div>'+esc(m.name)+' · '+esc(m.status)+'</div>').join('')+'</article>'
+  }).join('')||'<p>No matching stage reports yet.</p>'
+ }
+ const form=$('#stageForm'),audit=$('#stageAudit')
+ const fields={what:'What happened?',why:'Why?',improve:'What could improve?',next:'Next step',audit:'Evidence checked and gaps'}
+ $('#reportFields').innerHTML=Object.entries(fields).map(([k,v])=>'<label>'+v+'<textarea style="display:block;width:100%;margin:5px 0 10px;padding:8px;border:1px solid #ccd9d2;border-radius:8px" rows="2" maxlength="1200" required name="'+k+'"></textarea></label>').join('')
+ let current=null, before=null
+ async function update(op='status'){
+  let ticket=++seq
+  try{
+   const s=await post('/cycles',{op,lead,before,token:current?.token,events:current?.events,verified:audit.checked,report:Object.fromEntries(new FormData(form))})
+   if(ticket!==seq)return
+   if(current?.token!==s.token)form.reset()
+   if(JSON.stringify(current?.events)!==JSON.stringify(s.events))audit.checked=false
+   current=s
+   state.textContent=(s.running?'Awaiting manual work':'Stopped')+' · Cycle '+s.cycle+' · '+s.stage+(s.started?' · Started '+stamp(s.started):'')
+   $('#goCycle').disabled=s.running||!!lead
+   $('#stopCycle').disabled=!s.running
+   form.hidden=!s.running||!!lead
+   $('#eventCount').textContent=s.events.length+' CRM changes since stage start'
+   $('#eventList').innerHTML=s.events.map(m=>'<div>'+esc(m.name)+' · '+esc(m.status)+'</div>').join('')
+   data=s.reports;draw()
+   $('#olderCycles').disabled=data.length<30
+   $('#newCycles').disabled=!before
+  }catch(e){state.textContent=e.message+' Refresh changes to retry.';$('#goCycle').disabled=true}
+ }
+ function open(l=''){lead=l;before=null;$('#cycleFilter').value='';reports.textContent='';form.hidden=true;$('#goCycle').disabled=true;dlg.querySelector('h2').textContent=l?'Lead reports':'Automation';dlg.showModal();update()}
+ $('#cyclesOpen').onclick=()=>open()
+ document.addEventListener('click',e=>{if(e.target.id==='cycleHistory')open(id)})
+ $('#closeCycle').onclick=()=>dlg.close()
+ $('#cycleFilter').onchange=draw
+ $('#goCycle').onclick=()=>update('go')
+ $('#stopCycle').onclick=()=>update('stop')
+ $('#refreshCycle').onclick=()=>update()
+ $('#olderCycles').onclick=()=>{before=data.at(-1).id;update()}
+ $('#newCycles').onclick=()=>{before=null;update()}
+ $('#holdCycle').onclick=()=>{if(form.reportValidity())update('hold')}
+ form.onsubmit=e=>{e.preventDefault();before=null;update('finish')}
+ $('#briefCycle').onclick=async()=>{
+  const task={'Outreach':'45 minutes of new qualified Instagram then Facebook outreach only','Check':'Full Check including cold leads, requests and public replies. No sends','Follow-up':'Review active and cold follow-ups, prepare eligible replies for approval. No sending without separate authorization'}[current.stage]
+  const brief='BMT cycle '+current.cycle+' · '+task+'. Read handoff first and apply current guardrails. Use "BMT Trades CRM/cycle_digest.py" --stage first. Stop if inactive or stage/cycle differs. Use --lead ID for history, --index for local matching. Check STOP before each action. After syncing, recheck --stage, reconcile events and submit --report finish via stdin JSON {token,events,verified:true,report:{what,why,improve,next,audit}} using exact returned token and events. Use --report hold for gaps. Stop after this stage.'
+  try{await navigator.clipboard.writeText(brief);state.textContent='Brief copied. Paste into your active Codex chat.'}catch{window.prompt('Copy brief',brief)}
+ }
+})()

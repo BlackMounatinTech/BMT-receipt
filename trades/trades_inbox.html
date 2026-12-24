@@ -147,7 +147,7 @@ header .actions{flex:none}
  #callsPanel #newCall{padding:8px 10px}
 }
 </style>
-<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
+<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button><button id="cyclesOpen">Automation</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
 <ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
@@ -234,4 +234,28 @@ header .actions{flex:none}
 </form></dialog>
 <details><summary>All tracked buyers</summary><p id="callStats"></p><div id="allCalls"></div></details>
 </dialog>
-<script src="/trades/app.js?v=simple24"></script></html>
+<style>
+#cycles{width:min(730px,96vw);max-height:88dvh;padding:24px;border:0;border-radius:18px;background:#f5f8f6;color:#19392f;box-shadow:0 20px 70px #132d2940}
+#cycles::backdrop{background:#102b25aa}
+#cycles h2{margin:0 0 14px}#cycles button,#cycles select,#cycleHistory{background:white;border:1px solid #ccdad4;border-radius:9px;padding:9px 12px;font-weight:600}
+#cycles #goCycle{background:#106646;color:white}#cycles #stopCycle{color:#ab342e}#cycles button:disabled{opacity:.5}
+#cycles article{background:white;margin:12px 0;padding:16px;border-radius:12px;line-height:1.45;overflow-wrap:anywhere}
+#cycles small{display:block;color:#50685e;margin:5px 0}
+#cycleBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#cycleState{padding:14px;background:#e0eee6;border-radius:10px;margin-bottom:12px;line-height:1.55}
+header nav{overflow-x:auto;min-width:0}header nav button{flex-shrink:0}
+</style>
+<dialog id="cycles"><button id="closeCycle" style="float:right">Close</button><h2>Automation</h2>
+<div id="cycleState">Loading…</div>
+<div id="cycleBar"><button id="goCycle" disabled>GO</button><button id="stopCycle">STOP</button>
+<select id="cycleFilter" aria-label="Report type"><option value="">All reports</option><option>Outreach</option><option>Check</option><option>Follow-up</option></select></div>
+<p>Manual browser access · GO starts tracking only. STOP ends tracking. Stop any active browser task separately.</p>
+<form id="stageForm" hidden>
+<button type="button" id="briefCycle">Copy stage brief</button> <button type="button" id="refreshCycle">Refresh changes</button>
+<details><summary id="eventCount"></summary><div id="eventList"></div></details>
+<div id="reportFields"></div>
+<label><input id="stageAudit" type="checkbox"> I checked the playbook, thread history, permissions, duplicates and CRM evidence.</label>
+<p><button type="submit">Save &amp; advance</button> <button type="button" id="holdCycle">Hold &amp; stop</button></p>
+</form>
+<div id="cycleReports"></div><button id="olderCycles">Older reports</button><button id="newCycles">Latest</button></dialog>
+<script src="/trades/app.js?v=cycles1"></script></html>
