@@ -157,13 +157,44 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
 // The dialog edits a single buyer's current strategy call, independently of the message queue.
 {
  const dialog=$('#callsPanel'),buyer=$('#callBuyer'),stage=$('#callStage'),time=$('#callTime'),note=$('#callNote'),result=$('#callResult')
- let records=[],day=new Date(),people=new Map()
+ let records=[],day=new Date(),people=new Map(),week=true
+ const dateBar=$('#pickDate'),hourBar=$('#pickHour')
+ function sliders(){
+  const picked=time.value?new Date(time.value):day
+  const clock=time.value.split('T')[1]||'09:00'
+  const [h,m]=clock.split(':').map(Number)
+  dateBar.max=new Date(picked.getFullYear(),picked.getMonth()+1,0).getDate()
+  dateBar.value=picked.getDate()
+  hourBar.value=h*60+m
+  const label=picked.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})
+  const hour=(h%12||12)+':'+pad(m)+(h<12?' AM':' PM')
+  dateBar.setAttribute('aria-valuetext',label)
+  hourBar.setAttribute('aria-valuetext',hour)
+  $('#pickDateLabel').textContent=label
+  $('#pickHourLabel').textContent=hour
+  $('#pickCall').hidden=time.disabled
+ }
+ function choose(d,clock){
+  day=d
+  if(!time.disabled){
+   time.value=local(d).slice(0,11)+(clock||time.value.split('T')[1]||'09:00')
+   result.textContent='Save call to confirm changes'
+  }
+  renderCalendar()
+ }
+ dateBar.oninput=()=>{const d=time.value?new Date(time.value):day;choose(new Date(d.getFullYear(),d.getMonth(),+dateBar.value))}
+ hourBar.oninput=()=>choose(time.value?new Date(time.value):day,pad(Math.floor(hourBar.value/60))+':'+pad(hourBar.value%60))
+ time.oninput=()=>{if(time.value){day=new Date(time.value);renderCalendar()}}
+ $('#weekMode').onclick=()=>{week=true;renderCalendar()}
+ $('#monthMode').onclick=()=>{week=false;renderCalendar()}
+ $('#todayCalls').onclick=()=>{day=new Date();renderCalendar()}
  const pad=n=>String(n).padStart(2,'0')
  const local=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
  const item=()=>records.find(r=>r.lead===buyer.value)
  function adjust(){
   time.required=stage.value==='Booked'
   time.disabled=['Offered','Interested','Declined'].includes(stage.value)
+  sliders()
  }
  function edit(){
   const r=item()
@@ -171,22 +202,34 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
   time.value=r?.scheduled?local(new Date(r.scheduled)):''
   note.value=r?.note||''
   result.textContent=''
-  adjust()
+  if(r?.scheduled)day=new Date(r.scheduled)
+  adjust();renderCalendar()
  }
  function renderCalendar(){
   const booked=records.filter(r=>r.stage==='Booked')
   $('#callStats').textContent='Current stages · '+[...stage.options].map(o=>o.value+' '+records.filter(r=>r.stage===o.value).length).join(' · ')
-  $('#monthName').textContent=day.toLocaleDateString('en-US',{year:'numeric',month:'long'})
+  sliders()
   const year=day.getFullYear(),month=day.getMonth(),grid=$('#days')
-  grid.innerHTML='Su Mo Tu We Th Fr Sa'.split(' ').map(s=>'<span>'+s+'</span>').join('')+'<i></i>'.repeat(new Date(year,month,1).getDay())
+  const start=week?day.getDate()-day.getDay():1
+  const end=week?start+6:new Date(year,month+1,0).getDate()
+  const short=i=>new Date(year,month,i).toLocaleDateString('en-US',{month:'short',day:'numeric'})
+  $('#monthName').textContent=week?short(start)+' – '+short(end)+', '+new Date(year,month,end).getFullYear():day.toLocaleDateString('en-US',{year:'numeric',month:'long'})
+  for(const [sel,active] of [['#weekMode',week],['#monthMode',!week]]){
+   $(sel).classList.toggle('selected',active)
+   $(sel).setAttribute('aria-pressed',active)
+  }
+  for(const dir of ['prev','next'])$('#'+dir+'Month').setAttribute('aria-label',(dir==='prev'?'Previous ':'Next ')+(week?'week':'month'))
+  grid.classList.toggle('week',week)
+  grid.innerHTML='Su Mo Tu We Th Fr Sa'.split(' ').map(s=>'<span>'+s+'</span>').join('')+'<i></i>'.repeat(week?0:new Date(year,month,1).getDay())
   const on=d=>booked.filter(r=>local(new Date(r.scheduled)).slice(0,10)===local(d).slice(0,10))
-  for(let i=1;i<=new Date(year,month+1,0).getDate();i++){
+  for(let i=start;i<=end;i++){
    const d=new Date(year,month,i),b=document.createElement('button'),count=on(d).length
-   b.textContent=i
+   b.textContent=d.getDate()
    b.title=d.toDateString()+' · '+count+' booked'
+   b.setAttribute('aria-label',b.title)
    b.classList.toggle('booked',count>0)
    b.classList.toggle('selected',day.getDate()===i)
-   b.onclick=()=>{day=d;renderCalendar()}
+   b.onclick=()=>choose(d)
    grid.append(b)
   }
   function listing(el,items,empty){
@@ -201,11 +244,15 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
   listing($('#agenda'),on(day),'No calls booked for '+day.toDateString())
   listing($('#allCalls'),records,'No calls recorded yet.')
  }
- $('#prevMonth').onclick=()=>{day=new Date(day.getFullYear(),day.getMonth()-1,1);renderCalendar()}
- $('#nextMonth').onclick=()=>{day=new Date(day.getFullYear(),day.getMonth()+1,1);renderCalendar()}
+ function move(dir){
+  day=week?new Date(day.getFullYear(),day.getMonth(),day.getDate()+dir*7):new Date(day.getFullYear(),day.getMonth()+dir,1)
+  renderCalendar()
+ }
+ $('#prevMonth').onclick=()=>move(-1)
+ $('#nextMonth').onclick=()=>move(1)
  $('#closeCalls').onclick=()=>dialog.close()
  buyer.onchange=edit
- stage.onchange=adjust
+ stage.onchange=()=>{adjust();if(stage.value==='Booked'&&!time.value)choose(day)}
  $('#calls').onclick=async()=>{
   try{
    const response=await fetch('/trades/calls')
@@ -213,9 +260,11 @@ $('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await pos
    records=await response.json()
    people=new Map(rows.filter(r=>ordinary(r)||r.prospect).map(r=>[r.id,r.name+' · '+r.platform]).sort((a,b)=>a[1].localeCompare(b[1])))
    buyer.replaceChildren(...Array.from(people,([key,label])=>new Option(label,key)))
+   const upcoming=records.filter(r=>r.stage==='Booked'&&new Date(r.scheduled)>=new Date()).sort((a,b)=>Date.parse(a.scheduled)-Date.parse(b.scheduled))[0]
    if(people.has(id))buyer.value=id
-   day=new Date()
-   $('#callZone').textContent='15-minute slots · '+Intl.DateTimeFormat().resolvedOptions().timeZone+' · Gold marks bookings'
+   else if(upcoming)buyer.value=upcoming.lead
+   day=new Date();week=true
+   $('#callZone').textContent='15-minute slots · '+Intl.DateTimeFormat().resolvedOptions().timeZone+' · ✓ Booked'
    edit();renderCalendar();dialog.showModal()
   }catch{feedback('Could not open calls. Refresh and try again.')}
  }

@@ -93,8 +93,26 @@ header .actions{flex:none}
  #checkReplies,#sendAll{padding:0 8px}
 }
 @media(max-width:360px){header .brand{display:none}header .actions{margin:auto}}
+
+#callsPanel{width:min(940px,96vw)}
+#days{grid-template-columns:repeat(7,minmax(0,1fr))}
+#callsPanel #days button{position:relative;padding:8px 1px}
+#callsPanel #days.week button{padding:14px 0 24px;font-size:17px}
+#callsPanel #days button.booked:after{content:"✓";position:absolute;right:2px;top:0;font-size:11px;color:#985503}
+#callsPanel #days.week button.booked:after{inset:auto 0 4px;font-size:16px}
+#callsPanel #days button.booked:is(:hover,.selected):after{color:#ffdb87}
+#pickCall{background:#eef6f1;padding:12px;border-radius:10px}
+#pickCall strong{float:right}
+#editCall #pickCall input{accent-color:#14644e;padding:0;margin:4px 0;height:26px;cursor:pointer}
+#pickCall label{display:block}
+#pickCall label+label{margin-top:8px}
+#callsPanel .callColumns section{min-width:0}
+#callsPanel #period button{padding:7px 14px}
+#callStats{line-height:1.5}
+#editCall>*{min-width:0}
+#agenda button{overflow-wrap:anywhere}
 </style>
-<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calls</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
+<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
 <ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
@@ -158,7 +176,8 @@ header .actions{flex:none}
 
 <div id="feedback" role="status"></div><main><aside><div id="affiliateCategories" hidden></div><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><dialog id="callsPanel" aria-labelledby="callsTitle">
 <button type="button" id="closeCalls" style="float:right">Close</button>
-<h2 id="callsTitle">Strategy calls</h2>
+<h2 id="callsTitle">Call calendar</h2>
+<div id="period"><button id="weekMode">Week</button> <button id="monthMode">Month</button> <button id="todayCalls">Today</button></div>
 <p id="callStats"></p>
 <div class="callColumns">
 <section><div class="monthBar"><button id="prevMonth" aria-label="Previous month">‹</button><strong id="monthName"></strong><button id="nextMonth" aria-label="Next month">›</button></div>
@@ -167,11 +186,15 @@ header .actions{flex:none}
 <label>Buyer<select id="callBuyer" required></select></label>
 <label>Current stage<select id="callStage"><option>Offered</option><option>Interested</option><option>Booked</option><option>Completed</option><option>Declined</option><option>Cancelled</option><option>No show</option><option>Paid</option><option>Helped client</option><option>Systems built</option></select></label>
 <small>For paying clients, advance from Paid to Helped client, then Systems built. Level 11 unlocks after Systems built when two different buyers have paid.</small>
-<label>Call date and time<input type="datetime-local" id="callTime"></label>
+<div id="pickCall">
+<label>Date <strong id="pickDateLabel"></strong><input id="pickDate" type="range" min="1" aria-label="Day of month"></label>
+<label>Time <strong id="pickHourLabel"></strong><input id="pickHour" type="range" min="0" max="1425" step="15" aria-label="Call time"></label>
+</div>
+<label>Exact date and time<input type="datetime-local" id="callTime"></label>
 <label>Contact method, goal or outcome<textarea maxlength="500" id="callNote" rows="3"></textarea></label>
 <small>Only book an agreed time. Saving does not send an invitation.</small>
 <button id="saveCall">Save call</button><output id="callResult" role="status"></output>
 </form></div>
 <details><summary>All tracked buyers</summary><div id="allCalls"></div></details>
 </dialog>
-<script src="/trades/app.js"></script></html>
+<script src="/trades/app.js?v=calendar24"></script></html>
