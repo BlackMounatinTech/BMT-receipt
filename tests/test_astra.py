@@ -78,3 +78,17 @@ class Astra(Base):
   assert item['cycle'] is None and item['rows'][0]['finding']['coverage']=='CRM only'
   assert item['rows'][0]['status']=='Held'
   assert self.send('status','cycles').json==before
+ def test_native_instagram(self):
+  from unittest.mock import patch
+  self.auth()
+  url='https://www.instagram.com/direct/t/123/'
+  with store.db() as c:c.execute("insert into messages values('mid','a','out','Hello','today','Sent',?,'','')",(url,))
+  row=dict(lead='a',coverage='opened',thread=url,observed=store.now(),last_id='mid',new=[dict(id=x*24,body='🤔') for x in ('a','b')])
+  d=dict(id='igtest01',meta=dict(self.meta,kind='Check',platform='Instagram'),rows=[row])
+  assert self.send('instagram_check',**d).status_code==403
+  with patch('trades.matches',return_value=True):
+   assert self.send('instagram_check',**dict(d,rows=[row,row])).status_code==409
+   res=self.send('instagram_check',**d)
+   assert res.json['rows'][0]['finding']['messages']=='🤔\n🤔',res.data
+   assert self.send('instagram_check',**dict(d,id='igtest02')).status_code==409
+   with store.db() as c:assert c.execute("select count(*) from messages where side='in'").fetchone()[0]==2

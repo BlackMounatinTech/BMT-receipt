@@ -1,4 +1,4 @@
-"""Append-only report ledger. No message, booking or dispatch writes."""
+"""Append-only report ledger. Worker-authenticated Instagram inbound sync. No sends."""
 import json, re, datetime as dt, calendar
 from urllib.parse import urlsplit
 from flask import request,abort,jsonify,session,send_from_directory
@@ -53,7 +53,38 @@ def clean(row):
     check(isinstance(row,dict) and len(row)<=45 and all(len(k)<64 and isinstance(v,str) and len(v)<=6000 for k,v in row.items()))
     return {k:v.strip() for k,v in row.items()}
 
-def create(c,d):
+def instagram_check(c,d):
+    """Add only verified inbound deltas and the associated report atomically."""
+    from . import matches
+    if not matches('worker',request.headers.get('X-Trades-Key')):abort(403)
+    check(d['meta']['kind']=='Check' and d['meta']['platform']=='Instagram')
+    check(not any(d.get(k) for k in ('night','crm_snapshot','token')))
+    check(d['rows'] and len(d['rows'])<=2000)
+    for r in d['rows']:
+        lead=r['lead']
+        check(c.execute("select 1 from leads where id=? and platform='Instagram'",(lead,)).fetchone())
+        check(not excluded(c,lead))
+        incoming=r.pop('new',[])
+        check(isinstance(incoming,list) and not r.get('inbound'))
+        r['inbound']=''
+        if r.get('coverage')!='opened':
+            check(not incoming)
+            continue
+        check(re.fullmatch(r'https://www\.instagram\.com/direct/t/[0-9]+/',r['thread']))
+        check(c.execute("select 1 from messages where lead=? and rtrim(url,'/')=?",(lead,r['thread'][:-1])).fetchone())
+        last=c.execute("select id from messages where lead=? order by rowid desc limit 1",(lead,)).fetchone()
+        if not last or last[0]!=r['last_id']:abort(409)
+        ids=[]
+        for msg in incoming:
+            mid=msg['id']
+            check(re.fullmatch('[a-f0-9]{24}',mid) and isinstance(msg['body'],str) and 0<len(msg['body'])<=10000)
+            if c.execute('select 1 from messages where id=?',(mid,)).fetchone():abort(409)
+            c.execute('insert into messages values(?,?,?,?,?,?,?,?,?)',(mid,lead,'in',msg['body'],r['observed'],'Received',r['thread'],last[0],'Instagram native Check · observation time · '+mid))
+            ids.append(mid)
+        r['inbound']=' '.join(ids)
+    create(c,d,native=True)
+
+def create(c,d,native=False):
     meta=clean(d['meta'])
     rid=d['id']
     check(re.fullmatch('[a-zA-Z0-9_-]{6,80}',rid))
@@ -80,8 +111,8 @@ def create(c,d):
         meta['night_start']=current(c)['started']
     elif d.get('token'):
         if s['token']!=d['token'] or PHASES[s['phase']]!={'Qualification':'Outreach'}.get(kind,kind):abort(409)
-    elif s['token']:abort(409)
-    c.execute('insert into astra_runs values(?,?,?,?)',(rid,now(),s['cycle'] if s['token'] and not snapshot else None,json.dumps(meta)))
+    elif s['token'] and not native:abort(409)
+    c.execute('insert into astra_runs values(?,?,?,?)',(rid,now(),s['cycle'] if s['token'] and not snapshot and not native else None,json.dumps(meta)))
     known={key(l['profile'] or '') for l in c.execute('select profile from leads')}
     names={l[0].strip().casefold() for l in c.execute('select name from leads') if l[0]}
     seen=set()
@@ -211,7 +242,7 @@ def reports():
     try:
         with db() as c:
             ledger(c)
-            c.execute('begin immediate' if d['op'] in ('create','review') else 'begin')
+            c.execute('begin immediate' if d['op'] in ('create','review','instagram_check') else 'begin')
             if d['op']=='list':
                 runs=[]
                 for x in c.execute('select * from astra_runs order by rowid desc'):
@@ -220,7 +251,8 @@ def reports():
                     case when reason='' then 'Pending' else 'Held' end) status from astra_rows r where run=?) group by status""",(x['id'],)))
                     runs.append(dict(id=x['id'],meta=json.loads(x['meta']),stats=stats,cycle=x['cycle']))
                 return jsonify(runs)
-            if d['op']=='create':create(c,d)
+            if d['op']=='instagram_check':instagram_check(c,d)
+            elif d['op']=='create':create(c,d)
             elif d['op']=='review':review(c,d)
             elif d['op']!='read':abort(400)
             return jsonify(read(c,d['id']))
