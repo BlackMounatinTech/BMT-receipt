@@ -69,14 +69,19 @@ def create(c,d):
     if c.execute('select 1 from astra_runs where id=?',(rid,)).fetchone():abort(409)
     s=state(c)
     meta.pop('night_start',None)
-    if d.get('night'):
+    snapshot=d.get('crm_snapshot') is True
+    if snapshot:
+        check(kind=='Check' and not d.get('night') and not d.get('token'))
+        meta.update(method='CRM snapshot · private inboxes unchecked',scope='Hosted CRM only. No platform coverage.')
+        meta['snapshot']='yes'
+    elif d.get('night'):
         from .night import current
         if kind!='Qualification' or current(c)['token']!=d['night'] or s['token']:abort(409)
         meta['night_start']=current(c)['started']
     elif d.get('token'):
         if s['token']!=d['token'] or PHASES[s['phase']]!={'Qualification':'Outreach'}.get(kind,kind):abort(409)
     elif s['token']:abort(409)
-    c.execute('insert into astra_runs values(?,?,?,?)',(rid,now(),s['cycle'] if s['token'] else None,json.dumps(meta)))
+    c.execute('insert into astra_runs values(?,?,?,?)',(rid,now(),s['cycle'] if s['token'] and not snapshot else None,json.dumps(meta)))
     known={key(l['profile'] or '') for l in c.execute('select profile from leads')}
     names={l[0].strip().casefold() for l in c.execute('select name from leads') if l[0]}
     seen=set()
@@ -99,6 +104,10 @@ def create(c,d):
             r.update(name=l['name'],platform=l['platform'],profile=l['profile'] or '')
             p=key(r['profile'])
             if kind=='Check':
+                if snapshot:
+                    r['coverage']='CRM only'
+                    latest=c.execute('select id from messages where lead=? order by rowid desc limit 1',(lead,)).fetchone()
+                    if not latest or r.get('last_id')!=latest[0]:abort(409)
                 if r.get('coverage')!='opened':reason='Unverified coverage'
                 ids=r.get('inbound','').split()
                 if len(ids)!=len(set(ids)):abort(400)

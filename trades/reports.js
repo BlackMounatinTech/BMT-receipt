@@ -57,9 +57,10 @@
       card('Verified / screened',v+' / '+n);card('Pending review',count('Pending'));if(m.night_start)card('Research flags',m.research)
      }else{
       card('Rows / hour',(60*n/m.minutes).toFixed(1));card('Pending',count('Pending'))
-      if(m.kind==='Check')card('Opened / scope',x.rows.filter(y=>y.finding.coverage==='opened').length+' / '+n)
+      if(m.snapshot==='yes'){card('CRM threads',n);card('Native inboxes checked',0);card('Awaiting review',m.awaiting||0)}else if(m.kind==='Check')card('Opened / scope',x.rows.filter(y=>y.finding.coverage==='opened').length+' / '+n)
      }
      card('Recorded actions',count('Recorded'))
+     if(m.snapshot==='yes')el(ctx,'div',m.summary||'CRM only. Native inboxes unchecked.')
      el(ctx,'b',m.kind+' · '+m.method+' · '+m.minutes+' min · '+stamp(m.started)+' MST')
      const info=el(ctx,'details','');el(info,'summary','Session details and audit')
      for(const [k,v] of Object.entries({...m,session:x.id,cycle:x.cycle||'Standalone'}))el(info,'div',k+' · '+v)

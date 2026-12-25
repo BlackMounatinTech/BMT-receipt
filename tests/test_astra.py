@@ -68,3 +68,13 @@ class Astra(Base):
   assert self.client.post('/trades/dispatch',json={'ids':['a']}).status_code==403
   assert self.client.post('/trades/worker',json={'op':'read'}).status_code==403
   assert self.client.get('/trades/wake').status_code==403
+ def test_snapshot_does_not_change_active_cycle(self):
+  self.auth()
+  with store.db() as c:c.execute("insert into messages values('mid','a','in','Hello','today','Received','','','')")
+  before=self.send('go','cycles').json
+  d=dict(id='check02',meta=dict(self.meta,kind='Check'),rows=[dict(lead='a',coverage='opened',last_id='mid',inbound='mid')])
+  assert self.send('create',**d).status_code==409
+  item=self.send('create',crm_snapshot=True,**d).json
+  assert item['cycle'] is None and item['rows'][0]['finding']['coverage']=='CRM only'
+  assert item['rows'][0]['status']=='Held'
+  assert self.send('status','cycles').json==before
