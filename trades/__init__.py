@@ -68,6 +68,22 @@ def worker():
                 for m in r['messages']:
                     if m['lead']!=r['id']:abort(400)
                     c.execute('insert or ignore into messages values(?,?,?,?,?,?,?,?,?)',tuple(m[k] for k in ('id','lead','side','body','stamp','status','url','parent','proof')))
+        elif op=='repair_instagram_thread':
+            # Promote a verified sent-message proof URL only over its own profile link.
+            for mid in d['ids']:
+                row=c.execute("""select m.*,l.profile from messages m join leads l on l.id=m.lead
+                    where l.platform='Instagram' and m.side='out' and m.status='Sent' and m.id=?""",(mid,)).fetchone()
+                if not row or excluded(c,row['lead']):abort(409)
+                proof=re.match(r'^(https://www[.]instagram[.]com/direct/t/[0-9]+/)(?: |$)',row['proof'] or '')
+                if not proof:abort(409)
+                url=proof[1]
+                if row['url']==url:continue
+                if row['url'].rstrip('/')!=row['profile'].rstrip('/'):abort(409)
+                if c.execute("""select 1 from messages where
+                    (lead!=? and rtrim(url,'/')=?) or
+                    (lead=? and url like 'https://www.instagram.com/direct/t/%' and rtrim(url,'/')!=?)""",
+                    (row['lead'],url[:-1],row['lead'],url[:-1])).fetchone():abort(409)
+                c.execute('update messages set url=? where id=?',(url,mid))
         elif op=='category':
             try:set_category(c,d['id'],d['category'])
             except (KeyError,ValueError):abort(400)

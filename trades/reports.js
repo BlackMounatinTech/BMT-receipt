@@ -68,7 +68,8 @@
       await navigator.clipboard.writeText('Read the BMT handoff first. Review Astra report '+x.id+' using python3 "BMT Trades CRM/astra_bridge.py" read '+x.id+'. Inspect original evidence and history, verify or hold each pending row and explain the decision. No sending or browser automation authorized by this brief.')
       notice.textContent='Review brief copied.'
      })
-     records=x.rows.map(y=>({Name:y.finding.name,Status:y.status,Review:y.events.map(e=>stamp(e.stamp)+' '+e.decision+' · '+e.note+(e.message?' · '+e.message.body:'')).join('\n'),Hold:y.reason,...y.finding,Lead:y.lead,Row:y.n,_row:y}))
+     if(m.gap_summary)el(ctx,'div','Gaps · '+m.gap_summary)
+     records=x.rows.map(y=>({Name:y.finding.name,Status:y.status,...(m.prompt==='ig-native-v2'?{coverage:y.finding.coverage,step:y.finding.step,notes:y.finding.notes,observations:y.finding.observations,remedy:y.finding.remedy}:{}),Review:y.events.map(e=>stamp(e.stamp)+' '+e.decision+' · '+e.note+(e.message?' · '+e.message.body:'')).join('\n'),Hold:y.reason,...y.finding,Lead:y.lead,Row:y.n,_row:y}))
     }
    }
    fields=[...new Set(records.flatMap(x=>Object.keys(x)))].filter(k=>k!=='_row'&&k!=='name')

@@ -92,3 +92,16 @@ class Astra(Base):
    assert res.json['rows'][0]['finding']['messages']=='🤔\n🤔',res.data
    assert self.send('instagram_check',**dict(d,id='igtest02')).status_code==409
    with store.db() as c:assert c.execute("select count(*) from messages where side='in'").fetchone()[0]==2
+ def test_thread_repair(self):
+  from unittest.mock import patch
+  self.auth()
+  url='https://www.instagram.com/direct/t/123/'
+  profile='https://www.instagram.com/example/'
+  with store.db() as c:
+   c.execute('update leads set profile=? where id="a"',(profile,))
+   c.execute("insert into messages values('mid','a','out','Hello','today','Sent',?,'',?)",(profile,url+' Verified'))
+  with patch('trades.matches',return_value=True):
+   assert self.send('repair_instagram_thread','worker',ids=['mid','unknown']).status_code==409
+   with store.db() as c:assert c.execute('select url from messages where id="mid"').fetchone()[0]==profile
+   for _ in range(2):assert self.send('repair_instagram_thread','worker',ids=['mid']).status_code==200
+   with store.db() as c:assert tuple(c.execute('select url,body,status from messages where id="mid"').fetchone())==(url,'Hello','Sent')
