@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from flask import request,abort,jsonify,session,send_from_directory
 from . import bp,authorized,root
 from .store import db,now,excluded
+from .prospect_rules import cleaning_business
 from .cycles import setup,state,PHASES
 
 def key(s):
@@ -16,6 +17,7 @@ def valid_url(url,platform):
     except ValueError:return False
 
 def screen(r,today):
+    if cleaning_business(r):return 'Cleaning business excluded'
     month=today.month-6
     year=today.year-int(month<=0)
     month=month if month>0 else month+12
@@ -188,6 +190,7 @@ def review(c,d):
     if lead:check(not excluded(c,lead))
     evidence={}
     if decision=='Verified':
+        if not lead:check(not cleaning_business(json.loads(row['finding'])))
         check(d.get('audit') is True)
         if row['reason'] not in ('','Model hold'):
             check(not lead and row['reason'] not in ('Repeated profile','Existing CRM identity','Excluded or previous contact','Regional review required'))

@@ -9,6 +9,11 @@ class Astra(Base):
   self.row=dict(name='Example',platform='Instagram',profile='https://www.instagram.com/tester/',source='https://instagram.com/p/example',launch_url='https://instagram.com/p/post',country='USA',location='Texas',owner='I own it',trade='painting',launch=today.astimezone(dt.timezone(dt.timedelta(hours=-7))).date().isoformat(),pain_date=today.astimezone(dt.timezone(dt.timedelta(hours=-7))).date().isoformat(),pain='losing money',launch_evidence='opened yesterday',assessment='candidate')
  def send(self,op,path='reports',**d):
   return self.client.post('/trades/'+path,json=dict(op=op,**d),headers={'X-CSRF-Token':'x'})
+ def test_cleaning_exclusion(self):
+  from trades.astra import screen
+  self.auth()
+  for field,value in [('name','Central Cleaning'),('trade','maid service'),('profile','https://www.instagram.com/xyzcleaning/'),('pain','My cleaning business needs leads')]:
+   assert screen(dict(self.row,**{field:value}),dt.date.today())=='Cleaning business excluded'
  def test_reports(self):
   self.auth()
   assert self.client.post('/trades/reports',json={'op':'list'}).status_code==403
