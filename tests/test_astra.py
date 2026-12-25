@@ -109,6 +109,23 @@ class Astra(Base):
    assert res.json['rows'][0]['finding']['messages']=='🤔\n🤔',res.data
    assert self.send('facebook_check',**dict(d,id='igtest02')).status_code==409
    with store.db() as c:assert c.execute("select count(*) from messages where side='in'").fetchone()[0]==2
+ def test_public_threads(self):
+  from unittest.mock import patch
+  self.auth()
+  for n,(platform,source,url) in enumerate([('YouTube','https://www.youtube.com/watch?v=12345678901&lc=root.old','https://www.youtube.com/watch?v=12345678901&lc=root.new'),('X','https://x.com/MackrellMickey/status/12','https://x.com/test/status/22')]):
+   with store.db() as c:
+    c.execute("update leads set platform=?,profile='https://x.com/test' where id='a'",(platform,))
+    c.execute("insert into messages values(?,'a','out','Hello','today','Sent',?,'','')",('old'+str(n),source))
+   def send(link):
+    row=dict(lead='a',coverage='opened',thread=source,observed=store.now(),last_id='old'+str(n),new=[dict(id=str(n)*24,body='🤔',url=link)])
+    return self.send(platform.lower()+'_check',id='public'+str(n),meta=dict(self.meta,kind='Check',platform=platform),rows=[row])
+   assert send(url).status_code==403
+   with patch('trades.matches',return_value=True):
+    assert send(url.replace('root','other').replace('/test/','/wrong/')).status_code==400
+    res=send(url)
+    assert res.status_code==200,res.data
+    assert res.json['rows'][0]['finding']['messages']=='🤔'
+    assert send(url).status_code==409
  def test_thread_repair(self):
   from unittest.mock import patch
   self.auth()
