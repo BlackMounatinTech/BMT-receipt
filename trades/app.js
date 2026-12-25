@@ -1,6 +1,6 @@
 const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
-let rows=[],view='active',id='',target='',last='',busy=false,affiliateView='partners'
+let rows=[],view='active',id='',target='',last='',busy=false
 const ordinary=r=>!r.prospect&&(!r.category||r.category==='lead')
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
@@ -15,24 +15,24 @@ function activityTime(r){
  return Date.parse(t)||0
 }
 function list(){
- updateSend()
+
  $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(ordinary).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
- for(const tab of ['all','active','cold','prospects','affiliates','analytics'])$('#'+tab).classList.toggle('on',view===tab)
- const cats=$('#affiliateCategories');cats.hidden=view!=='affiliates'
- cats.innerHTML='<div class="affiliate-tabs" role="tablist" aria-label="Affiliate categories"><button role="tab" aria-selected="'+(affiliateView==='partners')+'" data-affiliate-view="partners">Referral Partners</button><button role="tab" aria-selected="'+(affiliateView==='adjacent')+'" data-affiliate-view="adjacent">Adjacent Contractors</button></div>'
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='affiliates'?r.category===(affiliateView==='adjacent'?'adjacent_contractor':'referral_partner'):view==='prospects'?r.prospect:ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
- if(view==='active'||view==='prospects'||view==='affiliates')shown.sort((a,b)=>activityTime(b)-activityTime(a))
+ for(const tab of ['all','active','cold','prospects','guide','analytics'])$('#'+tab).classList.toggle('on',view===tab)
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 function render(){
- list();let r=rows.find(x=>x.id===id),panel=$('article')
+ document.body.classList.toggle('guide-open',view==='guide')
+ $('#callSheet').hidden=view!=='guide'
+ list();if(view==='guide')return
+ let r=rows.find(x=>x.id===id),panel=$('article')
  $('main').classList.toggle('analytics',view==='analytics')
  if(view==='analytics'){
   panel.innerHTML='<div class="analytics-card"><h1>Free Guide Analytics</h1><p>See how people use your free construction business guide.</p><a class="report-link" href="https://analytics.google.com/analytics/web/?authuser=7#/analysis/a403761847p548831579/edit/Sv12BpeNTDWlSiFlI0qCrw" target="_blank" rel="noopener noreferrer">Open analytics report</a><ul><li><b>Chapter drop-off:</b> see where readers stop progressing through the guide.</li><li><b>Section reading time:</b> compare estimated active reading time and reader counts.</li><li><b>Visits and engagement:</b> use Google Analytics reports for traffic sources, devices, countries, video events and successful interest submissions.</li></ul><p class="muted">Sign in with your Black Mountain Technologies Google account. Collection began December 18, 2026. Reports may take 24–48 hours to populate. Visitors are anonymous and reading time is an estimate.</p><p>People who submit their details appear in <button id="showProspects" style="color:#14644e;text-decoration:underline">Active Prospects</button>.</p></div>'
   $('#showProspects').onclick=()=>{view='prospects';id=target='';render()};return
  }
- if(!r&&view==='affiliates'){panel.innerHTML='<div class="analytics-card"><h1>'+ (affiliateView==='adjacent'?'Adjacent Contractors':'Referral Partners')+'</h1><p>No contacts in this category yet.</p></div>';$('main').classList.remove('open');return}
  if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
  if(r.prospect){
   const p=r.prospect
@@ -56,7 +56,7 @@ function render(){
  if(!parent)return
  $('#moveLead').onclick=async()=>{
   if(busy)return
-  busy=true;$('#moveLead').disabled=true;updateSend()
+  busy=true;$('#moveLead').disabled=true;
   try{
    await post('/stage',{lead:r.id,cold:!r.cold,lastReply:ins.at(-1).id})
    const pending=r.messages.some(m=>['Queued','Waiting for Mac','Sending'].includes(m.status))
@@ -67,9 +67,9 @@ function render(){
  }
  const t=$('textarea'),draft='trades-draft:'+parent.id;t.value=sessionStorage.getItem(draft)||''
  t.oninput=()=>{sessionStorage.setItem(draft,t.value);$('.primary').disabled=!t.value.trim()||busy;t.style.height='50px';t.style.height=Math.min(140,t.scrollHeight+2)+'px'};t.oninput()
- $('form').onsubmit=async e=>{e.preventDefault();if(busy||!t.value.trim())return;busy=true;updateSend();t.disabled=true;$('.primary').disabled=true
+ $('form').onsubmit=async e=>{e.preventDefault();if(busy||!t.value.trim())return;busy=true;t.disabled=true;$('.primary').disabled=true
  try{await post('/queue',{lead:r.id,parent:parent.id,body:t.value});sessionStorage.removeItem(draft);busy=false;await refresh(true)}
- catch(err){busy=false;updateSend();t.disabled=false;t.oninput();$('#error').textContent=err.message}}
+ catch(err){busy=false;t.disabled=false;t.oninput();$('#error').textContent=err.message}}
 }
 async function post(path,data){let res=await fetch('/trades'+path,{method:'POST',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf]').content,'Content-Type':'application/json'},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.json().catch(()=> 'Refresh and try again.'));return res.json()}
 const milestones=['Outreach','First reply','Guide sent','Call offered','Call interest','Call booked','Call held','First paying client','Helped client','Systems built','Second client']
@@ -111,8 +111,7 @@ async function refresh(force=false){
  updateLevels()
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(b.dataset.affiliateView){affiliateView=b.dataset.affiliateView;id=target='';$('main').classList.remove('open');render();return}
- if(['active','all','cold','prospects','affiliates','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['active','all','cold','prospects','guide','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
@@ -135,21 +134,6 @@ document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
 $('input').oninput=render
 let notice
 function feedback(msg){$('#feedback').textContent=msg;clearTimeout(notice);notice=setTimeout(()=>$('#feedback').textContent='',6500)}
-function updateSend(){
- const n=rows.flatMap(r=>r.messages).filter(m=>m.status==='Queued').length
- $('#sendAll').innerHTML='Send'+(n?'<span>'+n+'</span>':'')
- $('#sendAll').disabled=busy
-}
-async function copyCommand(command){
- try{
-  await navigator.clipboard.writeText(command)
-  feedback('Copied “'+command+'” · Paste it into ChatGPT and press Send.')
- }catch{
-  window.prompt('Copy this command and send it in ChatGPT:',command)
- }
-}
-$('#sendAll').onclick=()=>copyCommand('Send my queued BMT Trades CRM replies.')
-$('#checkReplies').onclick=()=>copyCommand('Check my BMT Trades CRM replies and update the inbox without sending anything.')
 refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the local CRM.'});setInterval(()=>{if(!busy)refresh().catch(()=>{$('header small').textContent='Offline'})},6000)
 
 
