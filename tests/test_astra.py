@@ -1,0 +1,62 @@
+from test_trades_calls import Calls as Base
+from trades import store
+import datetime as dt
+class Astra(Base):
+ def auth(self):
+  with self.client.session_transaction() as s:s.update(trades_exp=9999999999,csrf='x')
+  today=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=1)
+  self.meta=dict(kind='Qualification',method='test',started=today.isoformat(),finished=(today+dt.timedelta(hours=1)).isoformat(),model='qwen',prompt='1')
+  self.row=dict(name='Example',platform='Instagram',profile='https://www.instagram.com/tester/',source='https://instagram.com/p/example',launch_url='https://instagram.com/p/post',country='USA',location='Texas',owner='I own it',trade='painting',launch=today.astimezone(dt.timezone(dt.timedelta(hours=-7))).date().isoformat(),pain_date=today.astimezone(dt.timezone(dt.timedelta(hours=-7))).date().isoformat(),pain='losing money',launch_evidence='opened yesterday',assessment='candidate')
+ def send(self,op,path='reports',**d):
+  return self.client.post('/trades/'+path,json=dict(op=op,**d),headers={'X-CSRF-Token':'x'})
+ def test_reports(self):
+  self.auth()
+  assert self.client.post('/trades/reports',json={'op':'list'}).status_code==403
+  d=dict(id='example',meta=self.meta,rows=[self.row,self.row])
+  res=self.send('create',**d)
+  assert res.status_code==200,res.data
+  assert [x['status'] for x in res.json['rows']]==["Pending","Held"],res.json
+  assert self.send('create',**d).status_code==409
+  review=dict(id='example',n=1,version=0,decision='Verified',note='test',audit=True)
+  assert self.send('review',**review).status_code==200
+  assert self.send('review',**review).status_code==409
+  with store.db() as c:
+   c.execute('update leads set profile=? where id="a"',(self.row['profile'],))
+   c.execute("insert into messages values('message','a','out','hello',?,'Queued','','','')",(store.now(),))
+  review.update(decision='Recorded',proof='message',body='hello',version=1)
+  assert self.send('review',**review).status_code==400
+  with store.db() as c:c.execute("update messages set status='Sent'")
+  assert len(self.send('read',id='example').json['rows'][0]['options'])==1
+  assert self.send('review',**review).json['rows'][0]['status']=='Recorded'
+  assert self.send('list').json[0]['stats']==dict(Recorded=1,Held=1)
+ def test_night(self):
+  self.auth()
+  d=dict(id='example',meta=self.meta,rows=[self.row])
+  s=self.send('on','night').json
+  assert self.send('go','cycles').status_code==409
+  assert self.send('create',night=s['token'],**d).status_code==200
+  assert self.send('off','night',changed=s['changed']).json['token']==None
+  d['id']='second'
+  assert self.send('create',night=s['token'],**d).status_code==409
+  assert self.send('go','cycles').status_code==200
+  assert self.send('on','night',changed=self.send('status','night').json['changed']).status_code==409
+ def test_checks(self):
+  self.auth()
+  with store.db() as c:c.execute("insert into messages values('mid','a','in','Hello','today','Received','','','')")
+  d=dict(id='check01',meta=dict(self.meta,kind='Check'),rows=[dict(lead='b',coverage='opened',inbound='mid')])
+  assert self.send('create',**d).status_code==400
+  d['rows'][0]['lead']='a'
+  assert self.send('create',**d).json['rows'][0]['finding']['messages']=='Hello'
+ def test_night_consent(self):
+  self.auth()
+  assert self.send('on','night',mode='social').status_code==400
+  assert self.send('on','night',mode='social',public_read_consent=True).json['mode']=='social'
+  assert self.send('history','night').json[0]['mode']=='social'
+ def test_add_evidence(self):
+  self.auth()
+  d=dict(id='example',meta=self.meta,rows=[dict(platform='Public trade feed',name='Example',assessment='research')])
+  assert self.send('create',**d).json['rows'][0]['status']=='Held'
+  review=dict(id='example',n=1,version=0,decision='Verified',note='test',audit=True)
+  assert self.send('review',**review).status_code==400
+  row=self.send('review',evidence=self.row,**review).json['rows'][0]
+  assert row['events'][0]['evidence']==self.row and row['finding']['platform']=='Public trade feed'

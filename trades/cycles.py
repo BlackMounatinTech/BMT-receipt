@@ -60,6 +60,8 @@ def cycles():
         c.execute('begin immediate' if op!='status' else 'begin')
         s=state(c)
         if op=='go' and not s['token']:
+            if c.execute("select 1 from sqlite_master where name='astra_night'").fetchone() and c.execute('select token from astra_night').fetchone()[0]:
+                return jsonify('Turn Night off before starting a manual cycle.'),409
             start(c,s['cycle']+1,0)
         elif op in ('finish','hold','stop') and s['token']:
             if op!='stop' and d.get('token')!=s['token']:return jsonify('Stage changed. Refresh first.'),409

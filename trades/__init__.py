@@ -269,3 +269,5 @@ def calls():
             (select 1 from settings where k='excluded:'||lead or (k='category:'||lead and v!='lead')) order by scheduled""")])
 
 from . import cycles
+from . import astra
+from . import night

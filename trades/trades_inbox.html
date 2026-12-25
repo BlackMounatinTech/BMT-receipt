@@ -147,7 +147,7 @@ header .actions{flex:none}
  #callsPanel #newCall{padding:8px 10px}
 }
 </style>
-<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button><button id="cyclesOpen">Automation</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
+<header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="all">Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="affiliates">Affiliates</button><button id="calls">Calendar</button><button id="analytics">Analytics</button><button id="openDesk">Reports</button><button id="cyclesOpen">Automation</button></nav><div class="actions"><button id="callHelp" popovertarget="callSheet">Call guide</button><button id="sendAll" title="Copy the Send command for ChatGPT">Send</button><button id="checkReplies" title="Copy the Check command for ChatGPT">Check</button></div><button class="me" id="signout" title="Sign out" aria-label="Sign out">MM</button></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
 <ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
@@ -258,4 +258,34 @@ header nav{overflow-x:auto;min-width:0}header nav button{flex-shrink:0}
 <p><button type="submit">Save &amp; advance</button> <button type="button" id="holdCycle">Hold &amp; stop</button></p>
 </form>
 <div id="cycleReports"></div><button id="olderCycles">Older reports</button><button id="newCycles">Latest</button></dialog>
-<script src="/trades/app.js?v=cycles1"></script></html>
+<style>
+#desk{width:min(1300px,97vw);height:92dvh;max-height:94dvh;border:0;border-radius:18px;background:#f3f7f4;color:#143d34;padding:clamp(12px,2vw,28px);font:14px/1.5 system-ui}
+#desk::backdrop{background:#09241fc4}#desk h2{margin:0;font-size:26px;letter-spacing:-.8px}
+#desk .tools,#desk .numbers{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0}
+#desk button,#desk select,#desk input{width:auto;max-width:100%;padding:9px 12px;border:1px solid #ccdcd4;background:white;color:#164b3c;border-radius:9px;font:inherit}
+#desk button{font-weight:600;cursor:pointer}#desk button:hover,#desk .primary{background:#126248;color:white}
+#desk .numbers div{flex:1;min-width:130px;border:1px solid #dce6df;padding:14px;background:white;border-radius:12px}
+#desk .numbers div:first-child{background:#123f34;color:#e1fbe8}#desk strong{display:block;font-size:25px}
+#desk .sheet{overflow:auto;max-height:51vh;background:white;border:1px solid #dae5de;border-radius:12px}
+#desk table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;font:inherit}
+#desk th,#desk td{padding:10px 14px;border-bottom:1px solid #e5ece8;vertical-align:top;white-space:pre-wrap;min-width:105px;max-width:380px;overflow-wrap:anywhere}
+#desk th{position:sticky;top:0;color:#44685c;background:#e6efe9;cursor:pointer;white-space:nowrap}
+#desk tr:hover{background:#f3faf6}#desk details{margin:10px 0}#desk summary{cursor:pointer;font-weight:600}
+#desk a{color:#096e55}#desk .log{white-space:pre-wrap;overflow-wrap:anywhere;min-width:250px}
+#desk small{display:block;color:#577268}#desk #notice{color:#9d381e}
+</style>
+<dialog id="desk">
+<button id="exitDesk" style="float:right">Close</button>
+<h2>Reports</h2>
+<div class="tools"><select id="nightMode" aria-label="Night sources"><option value="feeds">Public trade feeds</option><option value="social">Instagram + Facebook · public only</option></select><button id="nightSwitch" role="switch" aria-checked="false" disabled>☾ Night</button><span id="nightState">Checking Mac…</span></div>
+<small>Astra Local · Public collection only during Night · Reviews never send messages</small>
+<div class="tools"><button id="allRuns">All sessions</button><select id="kindFilter"><option value="">All types</option><option>Qualification</option><option>Check</option><option>Follow-up</option></select>
+<button id="actionView">Action history</button><button id="syncDesk">Refresh</button><button id="exportDesk">Export CSV</button></div>
+<details><summary>Historical benchmark · Dec 22–24, 2026</summary>
+Two timed sessions produced 7 Facebook and 2 Instagram first contacts in two hours (4.5/hour combined). Qualification criteria varied. Verified leads per hour will be measured from reviewed sessions.
+<br>Instagram 11 replies / 36 new contacts · Facebook 4 / 13 · X 0 / 11 · Follow-ups 7 / 178. Snapshot Dec 24, 5:51 pm Creston. Response windows vary.</details>
+<div id="notice" role="status"></div><div id="metrics" class="numbers"></div><div id="context"></div>
+<div class="tools"><input id="searchDesk" type="search" placeholder="Filter rows…"><select id="statusDesk"><option value="">All decisions</option><option>Pending</option><option>Verified</option><option>Recorded</option><option>Held</option><option>Rejected</option></select><span id="countDesk"></span></div>
+<div class="sheet"><table><thead id="heads"></thead><tbody id="cells"></tbody></table></div>
+</dialog>
+<script src="/trades/app.js?v=astra1"></script><script src="/trades/reports.js"></script></html>
