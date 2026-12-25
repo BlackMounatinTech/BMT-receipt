@@ -14,7 +14,11 @@ def db():
 def excluded(c,lid):
  return c.execute("select 1 from settings where k=?",("excluded:"+lid,)).fetchone() is not None
 
-CATEGORIES={'lead','referral_partner','adjacent_contractor'}
+# to_contact leads carry a side='note' message. Any real message makes them ordinary leads.
+CATEGORIES={'lead','referral_partner','adjacent_contractor','to_contact'}
+def promote(c):
+ c.execute("""update settings set v='lead' where k like 'category:%' and v='to_contact'
+  and exists(select 1 from messages where 'category:'||lead=k and side in ('in','out'))""")
 def set_category(c,lid,category):
  if category not in CATEGORIES:raise ValueError('Invalid category.')
  if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
@@ -28,6 +32,7 @@ def snapshot(c):
  cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
  for lead in a.values():
   lead['category']=categories.get('category:'+lead['id'],'lead')
+  if lead['category']=='to_contact' and any(m['side'] in ('in','out') for m in lead['messages']):lead['category']='lead'
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
   lead['cold']=bool(last and cold.get('cold:'+lead['id'])==last['id'])
  return [r for r in a.values() if not excluded(c,r['id'])]

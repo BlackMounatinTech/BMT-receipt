@@ -27,7 +27,7 @@ def start(c,number,phase):
 def events(c,s):
     if not s['token']:return []
     a=[dict(m) for m in c.execute("""select m.id,m.lead,m.side,l.name,m.status from messages m
-        join leads l on m.lead=l.id where m.rowid>? and l.platform!='YouTube'
+        join leads l on m.lead=l.id where m.rowid>? and l.platform!='YouTube' and m.side!='note'
         and not exists(select 1 from settings where k='excluded:'||l.id)""",(s['cursor'],))]
     a.extend(dict(m) for m in c.execute("""select lead,'call' side,l.name,stage status from strategy_calls
         join leads l on lead=l.id where updated>=? and platform!='YouTube'

@@ -2,6 +2,8 @@ const $=q=>document.querySelector(q),esc=s=>String(s||'').replace(/[&<>"']/g,c=>
 const link=(url,text)=>/^https:\/\//.test(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+' ↗</a>':''
 let rows=[],view='active',id='',target='',last='',busy=false
 const ordinary=r=>!r.prospect&&(!r.category||r.category==='lead')
+const toContact=r=>r.category==='to_contact',noteOf=r=>r.messages.find(m=>m.side==='note')
+const posted=r=>noteOf(r)?.body.match(/posted (\d{4}-\d\d-\d\d)/)?.[1]||'9999',firstDM=r=>noteOf(r)?.body.split('FIRST MESSAGE READY TO SEND:\n')[1]?.trim()||''
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
  let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
@@ -16,12 +18,13 @@ function activityTime(r){
 }
 function list(){
 
- $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(ordinary).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
- for(const tab of ['all','active','cold','prospects','guide','analytics'])$('#'+tab).classList.toggle('on',view===tab)
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(ordinary).length;$('#tocontact span').textContent=rows.filter(toContact).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
+ for(const tab of ['tocontact','all','active','cold','prospects','guide','analytics'])$('#'+tab).classList.toggle('on',view===tab)
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:view==='tocontact'?toContact(r):ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ if(view==='tocontact')shown.sort((a,b)=>posted(a).localeCompare(posted(b)))
  if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
- $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
+ $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(view==='tocontact'?[r.trade,r.location].filter(Boolean).join(' · '):r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 function render(){
  document.body.classList.toggle('guide-open',view==='guide')
@@ -33,7 +36,7 @@ function render(){
   panel.innerHTML='<div class="analytics-card"><h1>Free Guide Analytics</h1><p>See how people use your free construction business guide.</p><a class="report-link" href="https://analytics.google.com/analytics/web/?authuser=7#/analysis/a403761847p548831579/edit/Sv12BpeNTDWlSiFlI0qCrw" target="_blank" rel="noopener noreferrer">Open analytics report</a><ul><li><b>Chapter drop-off:</b> see where readers stop progressing through the guide.</li><li><b>Section reading time:</b> compare estimated active reading time and reader counts.</li><li><b>Visits and engagement:</b> use Google Analytics reports for traffic sources, devices, countries, video events and successful interest submissions.</li></ul><p class="muted">Sign in with your Black Mountain Technologies Google account. Collection began December 18, 2026. Reports may take 24–48 hours to populate. Visitors are anonymous and reading time is an estimate.</p><p>People who submit their details appear in <button id="showProspects" style="color:#14644e;text-decoration:underline">Active Prospects</button>.</p></div>'
   $('#showProspects').onclick=()=>{view='prospects';id=target='';render()};return
  }
- if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
+ if(!r){panel.innerHTML='<div class="empty"><strong>No conversations here</strong>'+(view==='tocontact'?'Researched leads waiting for a first message appear here.':view==='cold'?'Leads you move here return to Active Leads when a new reply is recorded.':'Leads appear in Active Leads when a reply is recorded.')+'</div>';$('main').classList.remove('open');return}
  if(r.prospect){
   const p=r.prospect
   panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>Interested in the paid guide</small></div></div><div class="prospect-card"><h2>'+esc(p.name)+'</h2><dl><dt>Email</dt><dd>'+esc(p.email)+'</dd><dt>Phone</dt><dd>'+esc(p.phone||'Not provided')+'</dd><dt>Trade</dt><dd>'+esc(p.trade)+'</dd><dt>Submitted</dt><dd>'+esc(date(p.stamp))+'</dd><dt>Permission to contact</dt><dd>'+esc(p.consent)+'</dd></dl><p><a href="mailto:'+encodeURIComponent(p.email)+'">Email prospect ↗</a>'+(p.phone?'<a href="tel:'+encodeURIComponent(p.phone)+'">Call prospect ↗</a>':'')+'</p><p class="prospect-note">Submitted through the free guide. Interested prospect · no payment recorded. Replies happen in your email or phone app.</p></div>'
@@ -47,12 +50,12 @@ function render(){
  const manual=m.status==='Manual reply'
  const fallback=manual?'<button data-copy="'+m.id+'">Copy reply</button>'+link(m.url,'Open thread')+'<button data-confirmed="'+m.id+'">Mark sent</button>':pending?'<button data-take="'+m.id+'">Reply manually</button>':''
  if(m.status==='Waiting for Mac')label='Waiting for Mac · unsent'
- return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
+ return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(m.side==='note'?'Research note · not a reply':outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1)?.url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'<button id="cycleHistory">Reports</button>'+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">No reply recorded yet. '+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'<button id="cycleHistory">Reports</button>'+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">'+(toContact(r)?'Not contacted yet. '+(firstDM(r)?'<button class="copydm" data-firstdm="'+r.id+'">Copy first message</button> ':''):'No reply recorded yet. ')+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
- let h=$('#history');h.scrollTop=h.scrollHeight
+ let h=$('#history');h.scrollTop=toContact(r)?0:h.scrollHeight
  if(!parent)return
  $('#moveLead').onclick=async()=>{
   if(busy)return
@@ -111,7 +114,7 @@ async function refresh(force=false){
  updateLevels()
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(['active','all','cold','prospects','guide','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['tocontact','active','all','cold','prospects','guide','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
@@ -124,6 +127,9 @@ document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
    if(take){try{await navigator.clipboard.writeText(m.body);feedback('Copied. Open thread and paste your reply.')}catch{feedback('Use Copy reply, then Open thread.')}}
   }catch(e){feedback(e.message)}
   await refresh(true)
+ }
+ if(b.dataset.firstdm){
+  try{await navigator.clipboard.writeText(firstDM(rows.find(r=>r.id===b.dataset.firstdm)));feedback('First message copied.')}catch{feedback('Select and copy the message text.')}
  }
  if(b.dataset.copy){
   const m=rows.flatMap(r=>r.messages).find(m=>m.id===b.dataset.copy)

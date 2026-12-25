@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now,excluded,set_category
+from .store import db,snapshot,queue,now,excluded,set_category,promote
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -68,6 +68,16 @@ def worker():
                 for m in r['messages']:
                     if m['lead']!=r['id']:abort(400)
                     c.execute('insert or ignore into messages values(?,?,?,?,?,?,?,?,?)',tuple(m[k] for k in ('id','lead','side','body','stamp','status','url','parent','proof')))
+            promote(c)
+        elif op=='to_contact':
+            # Turn stored research notes into notes so they never count as replies.
+            ids=d.get('ids')
+            if not isinstance(ids,list) or not ids:abort(400)
+            for mid in ids:
+                row=c.execute("select lead from messages where id=? and status='Note: not contacted yet' and side in ('in','note')",(mid,)).fetchone()
+                if not row or c.execute("select 1 from messages where lead=? and id!=?",(row['lead'],mid)).fetchone():abort(409)
+                c.execute("update messages set side='note' where id=?",(mid,))
+                set_category(c,row['lead'],'to_contact')
         elif op=='repair_instagram_thread':
             # Promote a verified sent-message proof URL only over its own profile link.
             for mid in d['ids']:
