@@ -152,7 +152,6 @@ $('#sendAll').onclick=()=>copyCommand('Send my queued BMT Trades CRM replies.')
 $('#checkReplies').onclick=()=>copyCommand('Check my BMT Trades CRM replies and update the inbox without sending anything.')
 refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the local CRM.'});setInterval(()=>{if(!busy)refresh().catch(()=>{$('header small').textContent='Offline'})},6000)
 
-$('#signout').onclick=async()=>{if(confirm('Sign out of Trades CRM?')){await post('/logout',{});location.reload()}}
 
 // The dialog edits a single buyer's current strategy call, independently of the message queue.
 {

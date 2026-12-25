@@ -13,6 +13,7 @@ def authorized():
 
 @bp.after_request
 def private(r):
+    r.headers['X-Robots-Tag']='noindex, nofollow, noarchive'
     r.headers['Cache-Control']='private,no-store'
     r.headers['X-Frame-Options']='DENY'
     r.headers['Referrer-Policy']='no-referrer'
@@ -22,23 +23,13 @@ def private(r):
 @bp.get('/')
 def index():
     session.setdefault('csrf',secrets.token_hex(24))
-    return render_template('trades_inbox.html' if authorized() else 'trades_login.html',csrf=session['csrf'])
+    session['trades_exp']=time.time()+86400*7
+    return render_template('trades_inbox.html',csrf=session['csrf'])
 
 @bp.get('/app.js')
 def script():
     if not authorized():abort(401)
     return send_from_directory(root,'app.js')
-
-@bp.get('/login.js')
-def loginjs():return send_from_directory(root,'login.js')
-
-@bp.post('/login')
-def login():
-    code=request.get_json().get('code')
-    if not isinstance(code,str) or not matches('access_code',code):return jsonify('Invalid access code'),401
-    session['trades_exp']=time.time()+86400*7
-    session.permanent=True
-    return jsonify(True)
 
 @bp.post('/logout')
 def logout():
@@ -100,7 +91,7 @@ def worker():
 
 @bp.post('/dispatch')
 def dispatch():
-    if not authorized():abort(401)
+    if not matches('worker',request.headers.get('X-Trades-Key')):abort(403)
     ids=request.get_json().get('ids')
     if not isinstance(ids,list) or not ids or not all(isinstance(x,str) for x in ids):return jsonify('No queued replies.'),400
     with db() as c:

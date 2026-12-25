@@ -60,3 +60,10 @@ class Astra(Base):
   assert self.send('review',**review).status_code==400
   row=self.send('review',evidence=self.row,**review).json['rows'][0]
   assert row['events'][0]['evidence']==self.row and row['finding']['platform']=='Public trade feed'
+ def test_open_trades(self):
+  page=self.client.get('/trades/')
+  assert b'openDesk' in page.data and b'Access code' not in page.data
+  assert self.client.get('/trades/api').status_code==200
+  assert self.client.post('/trades/dispatch',json={'ids':['a']}).status_code==403
+  assert self.client.post('/trades/worker',json={'op':'read'}).status_code==403
+  assert self.client.get('/trades/wake').status_code==403
