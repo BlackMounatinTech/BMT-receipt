@@ -49,6 +49,7 @@ class Astra(Base):
   assert self.send('create',**d).json['rows'][0]['finding']['messages']=='Hello'
  def test_night_consent(self):
   self.auth()
+  assert self.send('on','night',mode='x').status_code==400
   assert self.send('on','night',mode='social').status_code==400
   assert self.send('on','night',mode='social',public_read_consent=True).json['mode']=='social'
   assert self.send('history','night').json[0]['mode']=='social'

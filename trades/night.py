@@ -34,7 +34,7 @@ def night():
             if op=='on' and not s['token']:
                 if state(c)['token']:return jsonify('Stop the manual cycle first.'),409
                 mode=d.get('mode','feeds')
-                if mode not in ('feeds','social') or (mode=='social' and d.get('public_read_consent') is not True):abort(400)
+                if mode not in ('feeds','social','x') or (mode in ('social','x') and d.get('public_read_consent') is not True):abort(400)
                 c.execute("update astra_night set mode=?",(mode,))
                 c.execute("update astra_night set token=?,started=?,changed=?,detail='Start requested',worker=NULL",(secrets.token_hex(16),now(),now()))
                 c.execute('insert into astra_shifts(started,mode) select started,mode from astra_night')

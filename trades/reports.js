@@ -144,8 +144,8 @@
   try{
    const choice=$('#nightMode')
    const mode=choice.value
-   const consent=op==='on'&&mode==='social'&&confirm('Allow Astra Local to use Playwright independently for this Night run to read public Instagram and Facebook pages? No signed-in sessions, inbox access or messaging. Collection pauses at login prompts, restrictions or challenges.')
-   if(op==='on'&&mode==='social'&&!consent){toggle.disabled=false;return}
+   const consent=op==='on'&&mode!=='feeds'&&confirm('Allow Astra Local to use Playwright independently for this Night run to read public '+(mode==='x'?'X':'Instagram and Facebook')+' pages? No signed-in sessions, inbox access or messaging. Collection pauses at login prompts, restrictions or challenges.')
+   if(op==='on'&&mode!=='feeds'&&!consent){toggle.disabled=false;return}
    last=await post('/night',{op,changed:last?.changed,mode,public_read_consent:consent})
    choice.disabled=!!last.token
    if(last.token)choice.value=last.mode
