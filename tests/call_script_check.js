@@ -24,7 +24,7 @@ assert.deepEqual(x.points.map(c=>c.id),['p0','p1','l0','l1']);assert.deepEqual(x
 assert.deepEqual(x.questions.know,['Hey, how\'s it going?','How do I say your name?','How was your Christmas?'])
 assert.deepEqual(x.questions.business,[...PLAN.check,...[...PLAN.pains,...PLAN.levers].map(c=>c.ask)])
 assert.equal(x.offer.ask,PLAN.offer);assert.equal(x.offer.price,cs.PRICE+' We’d build it around getting your prices right before launch.')
-assert.ok(x.offer.notes.some(t=>/\$299 CAD/.test(t)));assert.ok(x.offer.notes.some(t=>/verified process/.test(t)));assert.ok(x.offer.notes.some(t=>/Do not push/.test(t)));assert.ok(x.offer.notes.some(t=>/Ask before going past 15 minutes/.test(t)))
+assert.ok(x.offer.notes.some(t=>/\$399 CAD/.test(t)));assert.ok(x.offer.notes.some(t=>/verified process/.test(t)));assert.ok(x.offer.notes.some(t=>/Do not push/.test(t)));assert.ok(x.offer.notes.some(t=>/Ask before going past 15 minutes/.test(t)))
 assert.deepEqual(x.objections.map(o=>o.key),['price','think','partner','busy','guide','works','someone']);assert.ok(x.objections.every(o=>o.ask.length===2))
 assert.equal(x.objections[0].ammo,PLAN.objections.price);assert.equal(x.objections[2].ammo,'')
 // Offer facts match the playbook.
