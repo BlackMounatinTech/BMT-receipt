@@ -52,7 +52,7 @@
  function parts(lead){
   const p=planOf(lead),o=(p&&p.objections)||{}
   return {
-   info:p?{about:p.about,unsure:list(p.watch),open:list(p.owed),ready:list(p.ready),videos:list(p.videos)}:null,
+   info:p?{about:p.about,chat:list(p.chat),unsure:list(p.watch),open:list(p.owed),ready:list(p.ready),videos:list(p.videos)}:null,
    points:p?[...p.pains.map((c,i)=>({id:'p'+i,title:c.title,ammo:c.ammo})),...p.levers.map((c,i)=>({id:'l'+i,title:c.title,ammo:c.ammo}))]:GENERIC_POINTS.map(t=>({id:'',title:t,ammo:''})),
    offer:{ask:p&&p.offer||GENERIC_OFFER,price:PRICE+(p&&p.build?' We’d build it '+sentence(p.build):''),notes:[ONE_CALL,ENROL,DECLINE,OVER]},
    questions:{know:p?p.rapport.filter(t=>/\?\s*$/.test(t)):GENERIC_KNOW,business:p?[...p.check,...p.pains.map(c=>c.ask),...p.levers.map(c=>c.ask)]:GENERIC_ASK},
@@ -86,7 +86,7 @@
   const p=planOf(lead),x=parts(lead),tm=times(call,p,env),set=new Set((env&&env.ticks)||[]),g=gate(lead,[...set])
   const when=tm.mine?'<div class="cs-times"><b>'+esc(tm.mine)+'</b> your time'+(tm.theirs?'<span>'+esc(tm.theirs)+' their time</span>':'')+'</div>':tm.stage?'<div class="cs-times"><b>'+esc(tm.stage)+'</b></div>':''
   const part=(k,title,body,extra)=>'<section class="cs-part" data-part="'+k+'"><h3>'+esc(title)+(extra||'')+'</h3>'+body+'</section>'
-  const info=x.info?'<div class="cs-pre">'+bullets('',x.info.about)+bullets('Not sure yet, find out',x.info.unsure)+bullets('Still open from your chats',x.info.open)+bullets('Have handy',x.info.ready)+videos(x.info.videos)+'</div>':'<p class="cs-none">No tailored plan saved yet. Their profile is above.</p>'
+  const info=x.info?'<div class="cs-pre">'+bullets('',x.info.about)+bullets('What you two have said so far',x.info.chat)+bullets('Not sure yet, find out',x.info.unsure)+bullets('Still open from your chats',x.info.open)+bullets('Have handy',x.info.ready)+videos(x.info.videos)+'</div>':'<p class="cs-none">No tailored plan saved yet. Their profile is above.</p>'
   const text=c=>'<span class="cs-ct"><b>'+esc(c.title)+'</b>'+(c.ammo?'<span>'+esc(c.ammo)+'</span>':'')+'</span>'
   const points='<ul class="cs-checks">'+x.points.map(c=>'<li>'+(c.id?'<label class="cs-check"><input type="checkbox" data-tick="'+c.id+'"'+(set.has(c.id)?' checked':'')+'>'+text(c)+'</label>':'<div class="cs-check plain">'+text(c)+'</div>')+'</li>').join('')+'</ul>'
    +'<div class="cs-offer"><b>Then ask</b><p>'+esc(x.offer.ask)+'</p><details class="cs-price"><summary>Price, if they want it</summary><p>'+esc(x.offer.price)+'</p><ul>'+x.offer.notes.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details></div>'

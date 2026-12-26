@@ -19,7 +19,7 @@ assert.deepEqual(cs.BLOCKS.map(b=>b.title),['Niceties','Into the problem','Work 
 
 // A plan fills the four parts: info, key points, questions, objections.
 const x=cs.parts(lead())
-assert.deepEqual(x.info,{about:PLAN.about,unsure:PLAN.watch,open:PLAN.owed,ready:PLAN.ready,videos:PLAN.videos})
+assert.deepEqual(x.info,{about:PLAN.about,chat:[],unsure:PLAN.watch,open:PLAN.owed,ready:PLAN.ready,videos:PLAN.videos})
 assert.deepEqual(x.points.map(c=>c.id),['p0','p1','l0','l1']);assert.deepEqual(x.points.map(c=>c.title),[...PLAN.pains,...PLAN.levers].map(c=>c.title));assert.ok(x.points.every(c=>!('ask' in c)))
 assert.deepEqual(x.questions.know,['Hey, how\'s it going?','How do I say your name?','How was your Christmas?'])
 assert.deepEqual(x.questions.business,[...PLAN.check,...[...PLAN.pains,...PLAN.levers].map(c=>c.ask)])
@@ -73,6 +73,7 @@ assert.equal(cs.times(CALL,Object.assign({},PLAN,{zone:'Not/AZone'}),{zone:'Amer
 assert.equal(cs.times(CALL,PLAN,{zone:'Not/AZone'}).mine,'')
 assert.equal(cs.times(Object.assign({},CALL,{stage:'Completed'}),PLAN,{}).mine,'');assert.match(cs.html(lead(),Object.assign({},CALL,{stage:'Completed'}),{}),/<b>Completed<\/b>/)
 assert.equal(cs.times(null,PLAN,{}).mine,'');assert.ok(cs.html(lead(),null,{}).includes('cs-head'))
+const chat=text(cs.html(lead({plan:Object.assign(clone(PLAN),{chat:['You offered the call.','They said yes.']})}),CALL,{}));assert.match(chat,/What you two have said so far You offered the call\. They said yes\./);assert.ok(!flat.includes('What you two have said'))
 // Empty optional lists leave their boxes out.
 const quiet=cs.html(lead({plan:Object.assign(clone(PLAN),{watch:[],ready:[],owed:[],videos:[]})}),CALL,{});assert.ok(!quiet.includes('Not sure yet')&&!quiet.includes('Have handy')&&!quiet.includes('Still open from your chats')&&!quiet.includes('cs-videos'))
 console.log('call script checks passed')

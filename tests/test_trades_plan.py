@@ -23,12 +23,15 @@ class PlanTest(Base):
    pains=[dict(title='T%d'%i,ask='A%d?'%i,ammo='M%d'%i) for i in range(8)],levers=[dict(title='L%d'%i,ask='B%d?'%i,ammo='N%d'%i) for i in range(8)],
    videos=[dict(title='V%d'%i,channel='Chan',url='https://www.youtube.com/watch?v=abcdefghi%02d'%i,why='Why') for i in range(6)])
   self.assertEqual(self.worker(op='plan',id='abc',plan=full).status_code,200);self.assertEqual(self.lead()['plan'],full)
+ def test_chat_overview_is_optional_and_saved(self):
+  self.worker(op='import',rows=[self.row()]);told=tweak(chat=['You offered a call.','They said yes.'])
+  self.assertEqual(self.worker(op='plan',id='abc',plan=told).status_code,200);self.assertEqual(self.lead()['plan'],told)
  def test_bad_plans_are_refused_and_nothing_changes(self):
   self.worker(op='import',rows=[self.row()]);self.worker(op='plan',id='abc',plan=PLAN)
   card=PLAN['pains'][0];video=PLAN['videos'][0]
   bad=[{},'x',[],tweak(extra='x'),without('build'),without('rapport'),without('pains'),without('videos'),without('objections'),
    tweak(confirm=''),tweak(confirm=5),tweak(confirm='x'*701),tweak(offer=' '),tweak(build=None),tweak(example=['x']),
-   tweak(rapport=['a','b']),tweak(rapport=['a']*11),tweak(check=[]),tweak(steps=[]),tweak(recap=[]),tweak(about=[]),tweak(check='one'),tweak(steps=[1]),tweak(watch=['']),tweak(owed=['a']*4),tweak(ready=['a']*4),tweak(watch=['a']*7),tweak(about=['a']*9),
+   tweak(rapport=['a','b']),tweak(rapport=['a']*11),tweak(check=[]),tweak(steps=[]),tweak(recap=[]),tweak(about=[]),tweak(check='one'),tweak(steps=[1]),tweak(watch=['']),tweak(owed=['a']*4),tweak(ready=['a']*4),tweak(watch=['a']*7),tweak(about=['a']*9),tweak(chat=[]),tweak(chat='x'),tweak(chat=['']),tweak(chat=['a']*9),
    tweak(pains=[]),tweak(levers=[]),tweak(pains=[card]*9),tweak(pains=['x']),tweak(pains=[dict(card,extra='x')]),tweak(pains=[{k:v for k,v in card.items() if k!='ammo'}]),
    tweak(pains=[dict(card,title='')]),tweak(pains=[dict(card,title='x'*121)]),tweak(pains=[dict(card,ask='x'*401)]),tweak(levers=[dict(card,ammo='x'*701)]),tweak(levers=[dict(card,ask=3)]),
    tweak(videos=[video]*7),tweak(videos='none'),tweak(videos=[dict(video,url='http://www.youtube.com/watch?v=abcdefghijk')]),tweak(videos=[dict(video,url='https://evil.example/watch?v=abcdefghijk')]),
