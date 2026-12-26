@@ -17,7 +17,7 @@ def private(r):
     r.headers['Cache-Control']='private,no-store'
     r.headers['X-Frame-Options']='DENY'
     r.headers['Referrer-Policy']='no-referrer'
-    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src http://127.0.0.1:4318; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     return r
 
 @bp.get('/')
@@ -40,6 +40,17 @@ def logout():
 def api():
     if not authorized():abort(401)
     with db() as c:return jsonify(snapshot(c))
+
+@bp.get('/practice/<lid>')
+def practice(lid):
+    # One Active Prospect for the phone practice app on Michael's Mac.
+    if not authorized():abort(401)
+    with db() as c:
+        lead=next((r for r in snapshot(c) if r['id']==lid and r.get('brief')),None)
+        if not lead:abort(404)
+        call=c.execute('select stage,scheduled from strategy_calls where lead=?',(lid,)).fetchone()
+        return jsonify(id=lid,name=lead['name'],brief=lead['brief'],call=dict(call) if call else None,
+            messages=[{k:m[k] for k in ('side','body','status')} for m in lead['messages']])
 
 @bp.post('/queue')
 @bp.post('/cancel')

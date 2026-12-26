@@ -20,19 +20,38 @@ function activityTime(r){
 function list(){
 
  $('#prospects span').textContent=rows.filter(r=>r.prospect||booked(r)).length;$('#all span').textContent=rows.filter(ordinary).length;$('#tocontact span').textContent=rows.filter(toContact).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold&&!r.brief).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
- for(const tab of ['tocontact','all','active','cold','prospects','guide','analytics'])$('#'+tab).classList.toggle('on',view===tab)
+ for(const tab of ['tocontact','all','active','cold','prospects','sales','analytics'])$('#'+tab).classList.toggle('on',view===tab)
  let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect||booked(r):view==='tocontact'?toContact(r):ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold&&!r.brief)))&&[r.name,r.platform,r.trade,r.location,...Object.values(r.brief||{}),...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
  if(view==='tocontact')shown.sort((a,b)=>posted(a).localeCompare(posted(b)))
  if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(view==='tocontact'?[r.trade,r.location].filter(Boolean).join(' · '):r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
+// Sales Calls: practise with an Active Prospect. The phone runs on Michael's Mac and is only reloaded when he picks someone else.
+const PHONE='http://127.0.0.1:4318'
+let callRecords=[],salesId='',practising=false
+addEventListener('message',e=>{if(e.origin===PHONE&&e.source===$('#practicePhone').contentWindow)practising=e.data?.bmtPractice==='live'})
+function renderSales(){
+ const call=r=>callRecords.find(c=>c.lead===r.id),when=r=>call(r)?.stage==='Booked'?Date.parse(call(r).scheduled):NaN
+ const order=r=>{const t=when(r);return !t?Infinity:t<Date.now()-36e5?1e15-t:t}
+ const people=rows.filter(booked).sort((a,b)=>order(a)-order(b)||a.name.localeCompare(b.name))
+ const label=r=>when(r)?new Date(when(r)).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' your time':call(r)?.stage||'No call booked'
+ if(!people.some(r=>r.id===salesId)&&!practising)salesId=people[0]?.id||''
+ $('#salesList').innerHTML=people.map(r=>'<button data-sales="'+esc(r.id)+'" aria-pressed="'+(r.id===salesId)+'"><b>'+esc(r.name)+'</b><small>'+esc(label(r))+'</small></button>').join('')||'<p class="empty">Nobody in Active Prospects yet.</p>'
+ const r=people.find(r=>r.id===salesId),frame=$('#practicePhone')
+ $('#salesProfile').innerHTML=r?briefCard(r):''
+ $('#salesPhone').hidden=!salesId
+ if(salesId&&frame.dataset.lead!==salesId){
+  const url=PHONE+'/phone.html?lead='+encodeURIComponent(salesId)
+  practising=false;frame.dataset.lead=salesId;frame.src=url;$('#phoneWindow').href=url
+ }
+}
 const briefFields=[['location','Location'],['timezone','Time zone'],['trade','Trade'],['pain','Pain point'],['help','Helping with first']]
 const briefCard=r=>r.brief?'<dl class="brief" aria-label="Prospect profile">'+briefFields.map(([k,label])=>'<div class="'+k+'"><dt>'+label+'</dt><dd>'+esc(r.brief[k])+'</dd></div>').join('')+'</dl>':''
 function render(){
- document.body.classList.toggle('guide-open',view==='guide')
- $('#callSheet').hidden=view!=='guide'
- list();if(view==='guide')return
+ document.body.classList.toggle('sales-open',view==='sales')
+ $('#salesCalls').hidden=view!=='sales'
+ list();if(view==='sales'){renderSales();return}
  let r=rows.find(x=>x.id===id),panel=$('article')
  $('main').classList.toggle('analytics',view==='analytics')
  if(view==='analytics'){
@@ -105,7 +124,7 @@ async function updateLevels(){
   const response=await fetch('/trades/calls')
   if(!response.ok)return
   const calls=await response.json()
-  if(version===progressVersion)showLevels(calls)
+  if(version===progressVersion){showLevels(calls);const changed=JSON.stringify(calls)!==JSON.stringify(callRecords);callRecords=calls;if(changed&&view==='sales')renderSales()}
  }catch{/* Keep the inbox usable if the calendar is offline. */}
 }
 async function refresh(force=false){
@@ -118,7 +137,8 @@ async function refresh(force=false){
  updateLevels()
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(['tocontact','active','all','cold','prospects','guide','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['tocontact','active','all','cold','prospects','sales','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(b.dataset.sales&&b.dataset.sales!==salesId&&(!practising||confirm('Hang up this practice call and switch?'))){salesId=b.dataset.sales;practising=false;renderSales()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
