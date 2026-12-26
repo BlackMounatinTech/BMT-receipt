@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief,set_plan
+from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief,set_plan,set_client
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -115,6 +115,9 @@ def worker():
             except (KeyError,ValueError):abort(400)
         elif op=='brief':
             try:set_brief(c,d['id'],d['brief'])
+            except (KeyError,ValueError):abort(400)
+        elif op=='client':
+            try:set_client(c,d['id'],d['client'])
             except (KeyError,ValueError):abort(400)
         elif op=='plan':
             try:set_plan(c,d['id'],d['plan'])

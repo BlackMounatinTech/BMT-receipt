@@ -32,6 +32,13 @@ def set_brief(c,lid,brief):
  if not isinstance(brief,dict) or set(brief)!=set(BRIEF) or not all(isinstance(v,str) and 0<len(v.strip())<=1000 for v in brief.values()):raise ValueError('Invalid brief.')
  c.execute('insert or replace into settings values(?,?)',('brief:'+lid,json.dumps({k:brief[k].strip() for k in BRIEF})))
 
+# A client keeps the category 'lead' so calls still work. Clients sit in their own tab and are never cold.
+def set_client(c,lid,client):
+ if type(client) is not bool:raise ValueError('Invalid client.')
+ if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
+ if client:c.execute('insert or ignore into settings values(?,?)',('client:'+lid,now()))
+ else:c.execute('delete from settings where k=?',('client:'+lid,))
+
 # A plan is Michael's script for the 15 minute call with an Active Prospect. It stays on the CRM and is never given to the practice buyer.
 PLAN_TEXT=('confirm','example','offer','build')
 PLAN_LISTS={'about':(1,8),'watch':(0,6),'ready':(0,3),'owed':(0,3),'rapport':(3,10),'check':(1,5),'steps':(1,8),'recap':(1,5)}
@@ -82,13 +89,15 @@ def snapshot(c):
  cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
  briefs=dict(c.execute("select k,v from settings where k like 'brief:%'"))
  plans=dict(c.execute("select k,v from settings where k like 'plan:%'"))
+ clients={r[0] for r in c.execute("select k from settings where k like 'client:%'")}
  for lead in a.values():
   if 'brief:'+lead['id'] in briefs:lead['brief']=json.loads(briefs['brief:'+lead['id']])
   if 'plan:'+lead['id'] in plans:lead['plan']=json.loads(plans['plan:'+lead['id']])
   lead['category']=categories.get('category:'+lead['id'],'lead')
   if lead['category']=='to_contact' and any(m['side'] in ('in','out') for m in lead['messages']):lead['category']='lead'
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
-  lead['cold']=bool(last and cold.get('cold:'+lead['id'])==last['id'])
+  lead['client']='client:'+lead['id'] in clients
+  lead['cold']=bool(not lead['client'] and last and cold.get('cold:'+lead['id'])==last['id'])
  return [r for r in a.values() if not excluded(c,r['id'])]
 def queue(c,d):
  c.execute('begin immediate')
