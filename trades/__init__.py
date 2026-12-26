@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief
+from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief,set_plan
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -30,6 +30,11 @@ def index():
 def script():
     if not authorized():abort(401)
     return send_from_directory(root,'app.js')
+
+@bp.get('/call_script.js')
+def call_script():
+    if not authorized():abort(401)
+    return send_from_directory(root,'call_script.js')
 
 @bp.post('/logout')
 def logout():
@@ -110,6 +115,9 @@ def worker():
             except (KeyError,ValueError):abort(400)
         elif op=='brief':
             try:set_brief(c,d['id'],d['brief'])
+            except (KeyError,ValueError):abort(400)
+        elif op=='plan':
+            try:set_plan(c,d['id'],d['plan'])
             except (KeyError,ValueError):abort(400)
         elif op=='exclude':
             ids=d.get('ids');reason=d.get('reason','').strip()

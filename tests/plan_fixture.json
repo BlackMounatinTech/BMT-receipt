@@ -1,0 +1,23 @@
+{
+ "zone": "America/Chicago",
+ "about": ["Launching on February 20 and has no paid jobs yet.", "Keeps the regular price and offers a one-time opening discount."],
+ "watch": ["Ask where they are based."],
+ "ready": ["Time, supplies and price for one job."],
+ "owed": ["Ask what would help them most. You asked for their feedback."],
+ "videos": [{"title": "How To Price Jobs (Step by Step)", "channel": "Test Channel", "url": "https://www.youtube.com/watch?v=abcdefghijk", "why": "9 min. Pricing basics."}],
+ "rapport": ["Hey, how's it going?", "How do I say your name?", "I'm Michael. Nice to meet you.", "How was your Christmas?", "Okay, sweet. Let's jump into the problem you're having."],
+ "confirm": "So you launch on February 20 and want the opening prices to make money.",
+ "check": ["What would a good first month look like?", "What did you base your prices on?"],
+ "example": "One job at the opening price",
+ "steps": ["How long will it take you?", "What do supplies cost?", "What is left per hour?"],
+ "pains": [
+  {"title": "Prices are untested", "ask": "Which numbers are you least sure of?", "ammo": "No paid jobs yet, so every number is an estimate."},
+  {"title": "Travel eats the margin", "ask": "How far is a typical job?", "ammo": "You told them to check travel and fuel."}],
+ "levers": [
+  {"title": "Fix it before the first customer", "ask": "How many jobs would you want to find out on?", "ammo": "Launch is about 8 weeks away."},
+  {"title": "A written plan", "ask": "What goes in a 30 day plan first?", "ammo": "Sets up the coaching ask."}],
+ "recap": ["Check each price against your time and costs.", "Start with the Quoting chapter."],
+ "offer": "Do you want continued coaching and support with this? I think we could get you ready for a strong launch.",
+ "build": "around getting your prices right before launch.",
+ "objections": {"price": "They have no income yet. Ask if it is the amount or the timing.", "think": "Ask which part. Offer a time to check back."}
+}

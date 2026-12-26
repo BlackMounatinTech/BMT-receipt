@@ -28,24 +28,90 @@ function list(){
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(view==='tocontact'?[r.trade,r.location].filter(Boolean).join(' · '):r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
 // Sales Calls: practise with an Active Prospect. The phone runs on Michael's Mac and is only reloaded when he picks someone else.
+// The script beside it comes from call_script.js. It follows the phone's call clock and keeps his ticks for the pain points and levers.
 const PHONE='http://127.0.0.1:4318'
-let callRecords=[],salesId='',practising=false
-addEventListener('message',e=>{if(e.origin===PHONE&&e.source===$('#practicePhone').contentWindow)practising=e.data?.bmtPractice==='live'})
+let callRecords=[],salesId='',practising=false,callSeconds=NaN,scriptSig='',pickSig=''
+// Ticks are the pain points and levers he has hit on this call. Kept per person for 12 hours so a refresh does not lose them.
+const tickMem={},tickKey=lid=>'bmt-ticks-'+lid
+function getTicks(lid){
+ if(tickMem[lid])return tickMem[lid]
+ let a=[]
+ try{const o=JSON.parse(localStorage.getItem(tickKey(lid))||'null');if(o&&Array.isArray(o.ids)&&Date.now()-o.t<432e5)a=o.ids.filter(x=>/^[pl]\d$/.test(x))}catch{/* nothing saved */}
+ return tickMem[lid]=a
+}
+function setTicks(lid,a){
+ tickMem[lid]=a
+ try{a.length?localStorage.setItem(tickKey(lid),JSON.stringify({t:Date.now(),ids:a})):localStorage.removeItem(tickKey(lid))}catch{/* storage is off: ticks last until the page reloads */}
+}
+// Brings the checkboxes, counts and the line before the ask in step with the saved ticks, without rebuilding the script.
+function syncTicks(){
+ const r=rows.find(x=>x.id===salesId);if(!r||!window.callScript)return
+ const set=new Set(getTicks(salesId)),g=callScript.gate(r,[...set])
+ for(const c of document.querySelectorAll('#script [data-tick]'))c.checked=set.has(c.dataset.tick)
+ for(const k of ['pains','levers'])for(const el of document.querySelectorAll('#script [data-count="'+k+'"]'))el.textContent=g[k][0]+' of '+g[k][1]
+ const gate=$('#script [data-gate]'),open=$('#script [data-gate-open]')
+ if(gate){gate.textContent=g.text;gate.classList.toggle('done',!g.open.length)}
+ if(open){open.hidden=!g.open.length;open.textContent=g.open.length?'Still open: '+g.open.join(' · '):''}
+}
+addEventListener('message',e=>{
+ if(e.origin!==PHONE||e.source!==$('#practicePhone').contentWindow||!e.data||e.data.lead!==salesId)return
+ const was=practising
+ practising=e.data.bmtPractice==='live'
+ const s=e.data.seconds;callSeconds=practising&&typeof s==='number'&&s>=0&&s<=7200?s:NaN
+ if(!was&&practising&&callSeconds<=3){setTicks(salesId,[]);syncTicks()}// a new practice call starts with a clean checklist
+ markNow()
+})
+// Highlights the block of the script the call clock is in. It never scrolls by itself.
+function markNow(){
+ const st=window.callScript?.status(callSeconds)||{index:-1,clock:'0:00',pct:0,over:false,text:''},bar=$('#nowBar'),here=Math.min(st.index,4)
+ bar.classList.toggle('idle',st.index<0);bar.classList.toggle('over',st.over)
+ $('#nowClock').textContent=st.clock;$('#nowFill').style.width=st.pct+'%';$('#nowText').textContent=st.text;$('#nowGo').hidden=st.index<0
+ for(const el of document.querySelectorAll('#script .cs-step')){const i=+el.dataset.step;el.classList.toggle('now',i===here);el.classList.toggle('past',here>=0&&i<here)}
+}
+// The iPhone is drawn at its real size and scaled to the room it has. Side by side the height decides and the column hugs the phone; stacked, the width decides.
+function fitPhone(){
+ const stage=$('#phoneStage'),wide=matchMedia('(min-width:1001px)').matches
+ const k=Math.max(.4,Math.min(1,(stage.clientHeight-24)/880,wide?1:(stage.clientWidth-24)/421))
+ $('#salesCalls').style.setProperty('--phoneCol',wide?Math.max(360,Math.round(421*k+56))+'px':'')
+ $('#phoneScale').style.width=421*k+'px';$('#phoneScale').style.height=880*k+'px';$('#iphone').style.transform='scale('+k+')'
+}
+new ResizeObserver(fitPhone).observe($('#phoneStage'))
 function renderSales(){
  const call=r=>callRecords.find(c=>c.lead===r.id),when=r=>call(r)?.stage==='Booked'?Date.parse(call(r).scheduled):NaN
  const order=r=>{const t=when(r);return !t?Infinity:t<Date.now()-36e5?1e15-t:t}
  const people=rows.filter(booked).sort((a,b)=>order(a)-order(b)||a.name.localeCompare(b.name))
- const label=r=>when(r)?new Date(when(r)).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' your time':call(r)?.stage||'No call booked'
+ const label=r=>when(r)?new Date(when(r)).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):call(r)?.stage||'No call booked'
  if(!people.some(r=>r.id===salesId)&&!practising)salesId=people[0]?.id||''
- $('#salesList').innerHTML=people.map(r=>'<button data-sales="'+esc(r.id)+'" aria-pressed="'+(r.id===salesId)+'"><b>'+esc(r.name)+'</b><small>'+esc(label(r))+'</small></button>').join('')||'<p class="empty">Nobody in Active Prospects yet.</p>'
+ // The drop-down is rebuilt only when its choices change, so it is not closed under his finger by a background refresh.
+ const pick=$('#salesPick'),opts=people.map(r=>[r.id,r.name+' · '+label(r)]),osig=JSON.stringify(opts)
+ if(osig!==pickSig){pickSig=osig;pick.innerHTML=opts.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join('')||'<option value="">Nobody in Active Prospects yet</option>'}
+ pick.value=salesId;pick.disabled=!people.length
  const r=people.find(r=>r.id===salesId),frame=$('#practicePhone')
- $('#salesProfile').innerHTML=r?briefCard(r):''
+ // Rebuild the script only when something it shows has changed, so scroll position and open sections survive a refresh.
+ const sig=r?JSON.stringify([r.id,r.name,r.brief,r.plan,call(r)?.stage,call(r)?.scheduled]):''
+ if(sig!==scriptSig){
+  scriptSig=sig;$('#salesProfile').innerHTML=r?'<details class="profile"><summary><b>Their profile</b><span>'+esc([r.brief.trade,r.brief.location].join(' · '))+'</span></summary>'+briefCard(r)+'</details>':''
+  $('#script').innerHTML=!r?'':window.callScript?callScript.html(r,call(r),{zone:Intl.DateTimeFormat().resolvedOptions().timeZone,ticks:getTicks(r.id)}):'<p class="empty">The call script did not load. Reload the page.</p>'
+  markNow()
+ }
  $('#salesPhone').hidden=!salesId
  if(salesId&&frame.dataset.lead!==salesId){
   const url=PHONE+'/phone.html?lead='+encodeURIComponent(salesId)
-  practising=false;frame.dataset.lead=salesId;frame.src=url;$('#phoneWindow').href=url
+  practising=false;callSeconds=NaN;markNow();frame.dataset.lead=salesId;frame.src=url;$('#phoneWindow').href=url
  }
 }
+$('#salesPick').onchange=e=>{
+ const v=e.target.value
+ if(!v||v===salesId)return
+ if(practising&&!confirm('Hang up this practice call and switch?')){e.target.value=salesId;return}
+ salesId=v;practising=false;callSeconds=NaN;renderSales()
+}
+document.addEventListener('change',e=>{
+ const c=e.target
+ if(!c.matches||!c.matches('#script [data-tick]')||!salesId)return
+ const set=new Set(getTicks(salesId));c.checked?set.add(c.dataset.tick):set.delete(c.dataset.tick)
+ setTicks(salesId,[...set]);syncTicks()
+})
 const briefFields=[['location','Location'],['timezone','Time zone'],['trade','Trade'],['pain','Pain point'],['help','Helping with first']]
 const briefCard=r=>r.brief?'<dl class="brief" aria-label="Prospect profile">'+briefFields.map(([k,label])=>'<div class="'+k+'"><dt>'+label+'</dt><dd>'+esc(r.brief[k])+'</dd></div>').join('')+'</dl>':''
 function render(){
@@ -138,7 +204,8 @@ async function refresh(force=false){
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
  if(['tocontact','active','all','cold','prospects','sales','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
- if(b.dataset.sales&&b.dataset.sales!==salesId&&(!practising||confirm('Hang up this practice call and switch?'))){salesId=b.dataset.sales;practising=false;renderSales()}
+ if(b.hasAttribute('data-clear')&&salesId){setTicks(salesId,[]);syncTicks()}
+ if(b.id==='nowGo')document.querySelector('#script .cs-step.now')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){

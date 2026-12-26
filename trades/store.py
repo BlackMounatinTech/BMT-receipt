@@ -32,6 +32,45 @@ def set_brief(c,lid,brief):
  if not isinstance(brief,dict) or set(brief)!=set(BRIEF) or not all(isinstance(v,str) and 0<len(v.strip())<=1000 for v in brief.values()):raise ValueError('Invalid brief.')
  c.execute('insert or replace into settings values(?,?)',('brief:'+lid,json.dumps({k:brief[k].strip() for k in BRIEF})))
 
+# A plan is Michael's script for the 15 minute call with an Active Prospect. It stays on the CRM and is never given to the practice buyer.
+PLAN_TEXT=('confirm','example','offer','build')
+PLAN_LISTS={'about':(1,8),'watch':(0,6),'ready':(0,3),'owed':(0,3),'rapport':(3,10),'check':(1,5),'steps':(1,8),'recap':(1,5)}
+PLAN_CARDS=('pains','levers')   # each item: {title, ask, ammo}
+CARD={'title':120,'ask':400,'ammo':700}
+VIDEO={'title':200,'channel':100,'url':200,'why':500}
+OBJECTIONS=('price','think','partner','busy','guide','works','someone')
+PLAN=('zone',)+PLAN_TEXT+tuple(PLAN_LISTS)+PLAN_CARDS+('videos','objections')
+YOUTUBE=re.compile(r'https://www[.]youtube[.]com/watch[?]v=[A-Za-z0-9_-]{11}')
+def clean_plan(plan):
+ bad=ValueError('Invalid plan.')
+ def text(v,n=700):
+  if not isinstance(v,str) or not 0<len(v.strip())<=n:raise bad
+  return v.strip()
+ def many(v,low,high,one):
+  if not isinstance(v,list) or not low<=len(v)<=high:raise bad
+  return [one(i) for i in v]
+ def fields(sizes):
+  def one(i):
+   if not isinstance(i,dict) or set(i)!=set(sizes):raise bad
+   return {k:text(i[k],n) for k,n in sizes.items()}
+  return one
+ if not isinstance(plan,dict) or set(plan)!=set(PLAN):raise bad
+ if not isinstance(plan['zone'],str) or not re.fullmatch(r'[A-Za-z]+(?:/[A-Za-z_+-]+){1,2}',plan['zone']):raise bad
+ out={'zone':plan['zone']}
+ for k in PLAN_TEXT:out[k]=text(plan[k])
+ for k,(low,high) in PLAN_LISTS.items():out[k]=many(plan[k],low,high,text)
+ for k in PLAN_CARDS:out[k]=many(plan[k],1,8,fields(CARD))
+ out['videos']=many(plan['videos'],0,6,fields(VIDEO))
+ if not all(YOUTUBE.fullmatch(v['url']) for v in out['videos']):raise bad
+ o=plan['objections']
+ if not isinstance(o,dict) or not set(o)<=set(OBJECTIONS):raise bad
+ out['objections']={k:text(v) for k,v in o.items()}
+ return out
+def set_plan(c,lid,plan):
+ if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
+ if plan is None:c.execute('delete from settings where k=?',('plan:'+lid,));return
+ c.execute('insert or replace into settings values(?,?)',('plan:'+lid,json.dumps(clean_plan(plan))))
+
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
  for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
@@ -39,8 +78,10 @@ def snapshot(c):
  categories=dict(c.execute("select k,v from settings where k like 'category:%'"))
  cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
  briefs=dict(c.execute("select k,v from settings where k like 'brief:%'"))
+ plans=dict(c.execute("select k,v from settings where k like 'plan:%'"))
  for lead in a.values():
   if 'brief:'+lead['id'] in briefs:lead['brief']=json.loads(briefs['brief:'+lead['id']])
+  if 'plan:'+lead['id'] in plans:lead['plan']=json.loads(plans['plan:'+lead['id']])
   lead['category']=categories.get('category:'+lead['id'],'lead')
   if lead['category']=='to_contact' and any(m['side'] in ('in','out') for m in lead['messages']):lead['category']='lead'
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)
