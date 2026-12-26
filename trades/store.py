@@ -1,4 +1,4 @@
-import os,sqlite3,datetime,secrets,re
+import os,sqlite3,datetime,secrets,re,json
 from pathlib import Path
 DB=Path(os.environ.get("BMT_DATA_DIR","/var/data" if os.environ.get("RENDER") else Path(__file__).parent / "data"))/"trades-inbox.sqlite"
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -24,13 +24,23 @@ def set_category(c,lid,category):
  if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
  c.execute('insert or replace into settings values(?,?)',('category:'+lid,category))
 
+# A brief puts an ordinary lead under Active Prospects. The category stays 'lead' so calls and cohorts still work.
+BRIEF=('location','timezone','trade','pain','help')
+def set_brief(c,lid,brief):
+ if not c.execute('select 1 from leads where id=?',(lid,)).fetchone():raise ValueError('Unknown lead.')
+ if brief is None:c.execute('delete from settings where k=?',('brief:'+lid,));return
+ if not isinstance(brief,dict) or set(brief)!=set(BRIEF) or not all(isinstance(v,str) and 0<len(v.strip())<=1000 for v in brief.values()):raise ValueError('Invalid brief.')
+ c.execute('insert or replace into settings values(?,?)',('brief:'+lid,json.dumps({k:brief[k].strip() for k in BRIEF})))
+
 def snapshot(c):
  a={r['id']:dict(r,messages=[]) for r in c.execute('select * from leads order by rowid desc')}
  for r in c.execute('select * from messages order by rowid'):a[r['lead']]['messages'].append(dict(r))
  # A cold marker applies only until a distinct inbound message arrives.
  categories=dict(c.execute("select k,v from settings where k like 'category:%'"))
  cold=dict(c.execute("select k,v from settings where k like 'cold:%'"))
+ briefs=dict(c.execute("select k,v from settings where k like 'brief:%'"))
  for lead in a.values():
+  if 'brief:'+lead['id'] in briefs:lead['brief']=json.loads(briefs['brief:'+lead['id']])
   lead['category']=categories.get('category:'+lead['id'],'lead')
   if lead['category']=='to_contact' and any(m['side'] in ('in','out') for m in lead['messages']):lead['category']='lead'
   last=next((m for m in reversed(lead['messages']) if m['side']=='in'),None)

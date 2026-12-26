@@ -1,7 +1,7 @@
 from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
-from .store import db,snapshot,queue,now,excluded,set_category,promote
+from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief
 bp=Blueprint('trades',__name__,url_prefix='/trades',template_folder='.')
 root=Path(__file__).parent
 
@@ -96,6 +96,9 @@ def worker():
                 c.execute('update messages set url=? where id=?',(url,mid))
         elif op=='category':
             try:set_category(c,d['id'],d['category'])
+            except (KeyError,ValueError):abort(400)
+        elif op=='brief':
+            try:set_brief(c,d['id'],d['brief'])
             except (KeyError,ValueError):abort(400)
         elif op=='exclude':
             ids=d.get('ids');reason=d.get('reason','').strip()

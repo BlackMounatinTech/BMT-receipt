@@ -4,6 +4,7 @@ let rows=[],view='active',id='',target='',last='',busy=false
 const ordinary=r=>!r.prospect&&(!r.category||r.category==='lead')
 const toContact=r=>r.category==='to_contact',noteOf=r=>r.messages.find(m=>m.side==='note')
 const posted=r=>noteOf(r)?.body.match(/posted (\d{4}-\d\d-\d\d)/)?.[1]||'9999',firstDM=r=>noteOf(r)?.body.split('FIRST MESSAGE READY TO SEND:\n')[1]?.trim()||''
+const booked=r=>ordinary(r)&&!!r.brief&&!r.cold,home=r=>r.brief?'Active Prospects':'Active Leads'
 const inbound=r=>r.messages.filter(m=>m.side==='in'),answered=r=>inbound(r).length>0
 function avatar(r){
  let [color,mark]=({YouTube:['#e33232','▶'],Instagram:['#bb3c8f','◎'],Facebook:['#2374ea','f'],Skool:['#e59125','s']})[r.platform]||['#647675','•']
@@ -18,14 +19,16 @@ function activityTime(r){
 }
 function list(){
 
- $('#prospects span').textContent=rows.filter(r=>r.prospect).length;$('#all span').textContent=rows.filter(ordinary).length;$('#tocontact span').textContent=rows.filter(toContact).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
+ $('#prospects span').textContent=rows.filter(r=>r.prospect||booked(r)).length;$('#all span').textContent=rows.filter(ordinary).length;$('#tocontact span').textContent=rows.filter(toContact).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold&&!r.brief).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
  for(const tab of ['tocontact','all','active','cold','prospects','guide','analytics'])$('#'+tab).classList.toggle('on',view===tab)
- let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect:view==='tocontact'?toContact(r):ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold)))&&[r.name,r.platform,r.trade,r.location,...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
+ let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect||booked(r):view==='tocontact'?toContact(r):ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold&&!r.brief)))&&[r.name,r.platform,r.trade,r.location,...Object.values(r.brief||{}),...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
  if(view==='tocontact')shown.sort((a,b)=>posted(a).localeCompare(posted(b)))
  if(view==='active'||view==='prospects')shown.sort((a,b)=>activityTime(b)-activityTime(a))
  if(!shown.some(r=>r.id===id)){id=shown[0]?.id||'';target=''}
  $('#list').innerHTML=shown.map(r=>'<button class="contact '+(r.id===id?'chosen':'')+'" data-lead="'+r.id+'">'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc(r.messages.at(-1)?.side==='out'?'You: ':'')+esc(view==='tocontact'?[r.trade,r.location].filter(Boolean).join(' · '):r.messages.at(-1)?.body||'No messages recorded')+'</small></div></button>').join('')||'<div class="empty">No matching leads</div>'
 }
+const briefFields=[['location','Location'],['timezone','Time zone'],['trade','Trade'],['pain','Pain point'],['help','Helping with first']]
+const briefCard=r=>r.brief?'<dl class="brief" aria-label="Prospect profile">'+briefFields.map(([k,label])=>'<div class="'+k+'"><dt>'+label+'</dt><dd>'+esc(r.brief[k])+'</dd></div>').join('')+'</dl>':''
 function render(){
  document.body.classList.toggle('guide-open',view==='guide')
  $('#callSheet').hidden=view!=='guide'
@@ -53,9 +56,10 @@ function render(){
  return head+'<div class="msg '+m.side+(pending?' pending':'')+'"><div class="bubble">'+(quoted?'<blockquote>'+esc(quoted.body)+'</blockquote>':'')+esc(m.body)+'</div><div class="meta">'+(m.side==='note'?'Research note · not a reply':outgoing?esc(label):'<button data-reply="'+m.id+'">↩ Reply</button>')+fallback+(pending?'<button data-cancel="'+m.id+'">Cancel</button>':'')+'</div></div>'
  }).join('')
  let url=r.messages.at(-1)?.url||r.profile
- panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc([r.platform,r.trade,r.location].filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'<button id="cycleHistory">Reports</button>'+(parent?'<button id="moveLead">'+(r.cold?'Move to Active Leads':'Move to Cold Leads')+'</button>':'')+'</div><div id="history">'+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">'+(toContact(r)?'Not contacted yet. '+(firstDM(r)?'<button class="copydm" data-firstdm="'+r.id+'">Copy first message</button> ':''):'No reply recorded yet. ')+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
+ const old=$('#history'),keep=r.brief&&old?.dataset.for===r.id?old.scrollTop:null
+ panel.innerHTML='<div class="person"><button class="back" aria-label="Back">‹</button>'+avatar(r)+'<div class="details"><b>'+esc(r.name)+'</b><small>'+esc((r.brief?[r.platform,r.brief.trade,r.brief.location]:[r.platform,r.trade,r.location]).filter(Boolean).join(' · '))+'</small></div>'+link(url,'Open '+r.platform)+'<button id="cycleHistory">Reports</button>'+(parent?'<button id="moveLead">'+(r.cold?'Move to '+home(r):'Move to Cold Leads')+'</button>':'')+'</div><div id="history" data-for="'+r.id+'">'+briefCard(r)+history+'</div>'+(parent?'<form class="compose"><div class="quote"><b>Replying to '+esc(r.name)+'</b>'+esc(parent.body)+'</div><div class="sendrow"><textarea placeholder="Write a reply…" aria-label="Write a reply" maxlength="5000"></textarea><button class="primary" disabled>Queue reply ↗</button></div><div class="note">Send and Check copy commands. Paste them into ChatGPT to run them. <span id="error"></span></div></form>':'<div class="linkbar">'+(toContact(r)?'Not contacted yet. '+(firstDM(r)?'<button class="copydm" data-firstdm="'+r.id+'">Copy first message</button> ':''):'No reply recorded yet. ')+link(r.messages[0]?.proof||r.profile,'View source')+'</div>')
  $('.back').onclick=()=>$('main').classList.remove('open')
- let h=$('#history');h.scrollTop=toContact(r)?0:h.scrollHeight
+ let h=$('#history');h.scrollTop=keep??(toContact(r)||(r.brief&&view==='prospects')?0:h.scrollHeight)
  if(!parent)return
  $('#moveLead').onclick=async()=>{
   if(busy)return
@@ -63,7 +67,7 @@ function render(){
   try{
    await post('/stage',{lead:r.id,cold:!r.cold,lastReply:ins.at(-1).id})
    const pending=r.messages.some(m=>['Queued','Waiting for Mac','Sending'].includes(m.status))
-   feedback((r.cold?'Moved to Active Leads.':'Moved to Cold Leads.')+(pending?' Existing queued replies are unchanged.':''))
+   feedback((r.cold?'Moved to '+home(r)+'.':'Moved to Cold Leads.')+(pending?' Existing queued replies are unchanged.':''))
    if(view!=='all')$('main').classList.remove('open')
   }catch(e){feedback(e.message)}
   finally{busy=false;await refresh(true)}
