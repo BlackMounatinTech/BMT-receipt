@@ -43,15 +43,12 @@ function setTicks(lid,a){
  tickMem[lid]=a
  try{a.length?localStorage.setItem(tickKey(lid),JSON.stringify({t:Date.now(),ids:a})):localStorage.removeItem(tickKey(lid))}catch{/* storage is off: ticks last until the page reloads */}
 }
-// Brings the checkboxes, counts and the line before the ask in step with the saved ticks, without rebuilding the script.
+// Brings the checkboxes and the count in step with the saved ticks, without rebuilding the call plan.
 function syncTicks(){
  const r=rows.find(x=>x.id===salesId);if(!r||!window.callScript)return
  const set=new Set(getTicks(salesId)),g=callScript.gate(r,[...set])
  for(const c of document.querySelectorAll('#script [data-tick]'))c.checked=set.has(c.dataset.tick)
- for(const k of ['pains','levers'])for(const el of document.querySelectorAll('#script [data-count="'+k+'"]'))el.textContent=g[k][0]+' of '+g[k][1]
- const gate=$('#script [data-gate]'),open=$('#script [data-gate-open]')
- if(gate){gate.textContent=g.text;gate.classList.toggle('done',!g.open.length)}
- if(open){open.hidden=!g.open.length;open.textContent=g.open.length?'Still open: '+g.open.join(' · '):''}
+ for(const el of document.querySelectorAll('#script [data-count]')){el.textContent=g.text;el.classList.toggle('done',!g.open.length)}
 }
 addEventListener('message',e=>{
  if(e.origin!==PHONE||e.source!==$('#practicePhone').contentWindow||!e.data||e.data.lead!==salesId)return
@@ -61,12 +58,11 @@ addEventListener('message',e=>{
  if(!was&&practising&&callSeconds<=3){setTicks(salesId,[]);syncTicks()}// a new practice call starts with a clean checklist
  markNow()
 })
-// Highlights the block of the script the call clock is in. It never scrolls by itself.
+// Shows the call clock and which part of the 15 minutes it is in.
 function markNow(){
- const st=window.callScript?.status(callSeconds)||{index:-1,clock:'0:00',pct:0,over:false,text:''},bar=$('#nowBar'),here=Math.min(st.index,4)
+ const st=window.callScript?.status(callSeconds)||{index:-1,clock:'0:00',pct:0,over:false,text:''},bar=$('#nowBar')
  bar.classList.toggle('idle',st.index<0);bar.classList.toggle('over',st.over)
- $('#nowClock').textContent=st.clock;$('#nowFill').style.width=st.pct+'%';$('#nowText').textContent=st.text;$('#nowGo').hidden=st.index<0
- for(const el of document.querySelectorAll('#script .cs-step')){const i=+el.dataset.step;el.classList.toggle('now',i===here);el.classList.toggle('past',here>=0&&i<here)}
+ $('#nowClock').textContent=st.clock;$('#nowFill').style.width=st.pct+'%';$('#nowText').textContent=st.text
 }
 // The iPhone is drawn at its real size and scaled to the room it has. Side by side the height decides and the column hugs the phone; stacked, the width decides.
 function fitPhone(){
@@ -205,7 +201,6 @@ async function refresh(force=false){
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
  if(['tocontact','active','all','cold','prospects','sales','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.hasAttribute('data-clear')&&salesId){setTicks(salesId,[]);syncTicks()}
- if(b.id==='nowGo')document.querySelector('#script .cs-step.now')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
  if(b.dataset.take||b.dataset.confirmed){
