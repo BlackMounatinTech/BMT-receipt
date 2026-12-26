@@ -21,9 +21,9 @@
   return {index:i,clock:mmss(s),pct:Math.min(100,Math.floor(s)/9),over:i===BLOCKS.length,text:i===BLOCKS.length?'Past 15 minutes. Ask before going on.':BLOCKS[i].title+' · '+span(BLOCKS[i])}
  }
 
- // Fixed lines. The price is the playbook's, section 05. The objections are the CRM call guide's.
+ // Fixed lines. The price is the playbook's, section 05, with Michael's 60 day plan of December 26, 2026 (30 days together, then 60, 90 in total). The objections are the CRM call guide's.
  const GENERIC_OFFER='Do you want continued coaching and support with this?'
- const PRICE='It’s $1,199 Canadian. We work together for 30 days. You get three private half-hour calls, a written launch plan, weekly text support and a written plan for the next 90 days.'
+ const PRICE='It’s $1,199 Canadian. We work together for 30 days. You get three private half-hour calls, a written launch plan and weekly text support. Then you get a written plan for the next 60 days, so your first 90 days are covered.'
  const ONE_CALL='Also on offer: one 60 minute call on quoting, follow-up, getting clients or advertising, $299 CAD.'
  const ENROL='If they want to go ahead, confirm fit, scope and price. Take payment only through a verified process.'
  const DECLINE='If they decline, finish with the helpful action you agreed on. Do not push.'

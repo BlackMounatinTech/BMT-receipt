@@ -28,7 +28,7 @@ assert.ok(x.offer.notes.some(t=>/\$299 CAD/.test(t)));assert.ok(x.offer.notes.so
 assert.deepEqual(x.objections.map(o=>o.key),['price','think','partner','busy','guide','works','someone']);assert.ok(x.objections.every(o=>o.ask.length===2))
 assert.equal(x.objections[0].ammo,PLAN.objections.price);assert.equal(x.objections[2].ammo,'')
 // Offer facts match the playbook.
-assert.match(cs.PRICE,/\$1,199 Canadian/);assert.match(cs.PRICE,/30 days/);assert.match(cs.PRICE,/three private half-hour calls/);assert.match(cs.PRICE,/written plan for the next 90 days/)
+assert.match(cs.PRICE,/\$1,199 Canadian/);assert.match(cs.PRICE,/30 days/);assert.match(cs.PRICE,/three private half-hour calls/);assert.match(cs.PRICE,/written plan for the next 60 days, so your first 90 days are covered/)
 
 // Whole page: the four parts, in Michael's order, with everything they hold.
 const html=cs.html(lead(),CALL,{zone:'America/Creston'}),flat=text(html)
