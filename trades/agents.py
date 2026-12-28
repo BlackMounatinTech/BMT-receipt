@@ -36,7 +36,7 @@ def state(c,worker=False):
     parents={r['lead']:r['id'] for r in c.execute("select lead,id from messages where side='in' order by rowid")}
     known={r[0] for r in c.execute('select id from leads')}
     items=[]
-    for r in c.execute("select * from agent_items where status='New' or (status!='Replaced' and decided>=?) order by rowid desc",
+    for r in c.execute("select * from agent_items where status in ('New','Note','Dismissed') or (status='Used' and decided>=?) order by rowid desc",
             ((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=2)).isoformat(),)):
         if r['lead'] and (r['lead'] not in known or excluded(c,r['lead'])):continue
         x=dict(r,facts=json.loads(r['facts']))
@@ -49,6 +49,11 @@ def state(c,worker=False):
 def agents_script():
     if not authorized():abort(401)
     return send_from_directory(root,'agents.js')
+
+@bp.get('/overview.js')
+def overview_script():
+    if not authorized():abort(401)
+    return send_from_directory(root,'overview.js')
 
 @bp.post('/agents')
 def agents():

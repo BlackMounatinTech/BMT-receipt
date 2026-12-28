@@ -19,7 +19,7 @@ class AgentsTest(Base):
   self.assertEqual(self.client.get('/trades/agents.js').status_code,401)
  def test_page_renders_with_the_tab(self):
   page=self.client.get('/trades/');self.assertEqual(page.status_code,200)
-  self.assertIn(b'id="agents"',page.data);self.assertIn(b'agents.js',page.data);self.assertEqual(self.client.get('/trades/agents.js').status_code,200)
+  self.assertIn(b'id="agents"',page.data);self.assertIn(b'agents.js',page.data);self.assertEqual(self.client.get('/trades/agents.js').status_code,200);self.assertEqual(self.client.get('/trades/overview.js').status_code,200);self.assertIn(b'id="openDesk"',page.data)
  def test_loop_starts_off_and_switches(self):
   s=self.ui(op='status').json;self.assertIs(s['loop']['enabled'],False);self.assertIs(s['loop']['live'],False)
   self.assertEqual([a['agent'] for a in s['agents']],['qualification','followup','outreach','systems'])

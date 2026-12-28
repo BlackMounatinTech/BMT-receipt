@@ -192,7 +192,7 @@ body.sales-open main,body.sales-open #levels{display:none!important}
 #guideBox #callSheet{border-top:1px solid #dce4df;padding-bottom:10px}#guideBox #callSheet>p{margin-top:16px!important}
 @media(max-width:1000px){ #salesCalls{display:block;overflow:auto;width:100%;margin:0;border:0;border-radius:0}#salesCalls>div{overflow:visible}#salesPhone{height:min(88vh,900px)}#nowBar{padding-left:16px;padding-right:16px}#salesProfile,#script,#guideBox{margin:0 16px}.cs-head{flex-direction:column}.cs-times{text-align:left}#salesPeople{flex-wrap:wrap}#salesPickWrap{margin-left:0;width:100%}#salesPick{flex:1;min-width:0}}
 .msg.note{max-width:100%;width:100%}.msg.note .bubble{color:#1b302a;font-size:14px;background:#fff6d8;border:2px solid #e3b341;border-radius:14px}.copydm{background:#12814d;color:#fff;border-radius:9px;padding:9px 14px;font-weight:650;margin:0 8px}
-</style><header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="tocontact">To Contact <span></span></button><button id="all">Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="clients">Clients <span></span></button><button id="calls">Calendar</button><button id="sales">Sales Calls</button><button id="agents">Agents <span></span></button><button id="analytics">Analytics</button><button id="openDesk">Reports</button><button id="cyclesOpen">Automation</button></nav><span class="me" title="Open link access">MM</span></header>
+</style><header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="tocontact">To Contact <span></span></button><button id="all">Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="clients">Clients <span></span></button><button id="calls">Calendar</button><button id="sales">Sales Calls</button><button id="agents">Agents <span></span></button><button id="analytics">Analytics</button><button id="reports">Reports</button><button id="cyclesOpen">Automation</button></nav><span class="me" title="Open link access">MM</span></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
 <ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
@@ -257,43 +257,65 @@ body.sales-open main,body.sales-open #levels{display:none!important}
 <style>
 header nav{gap:clamp(12px,1.2vw,30px)}
 body.agents-open main,body.agents-open #levels{display:none!important}
-#agentsDesk{flex:1;min-height:0;overflow:auto;width:96%;max-width:1200px;margin:18px auto;line-height:1.5}
-#agentsDesk[hidden]{display:none}
-#agentsDesk h2,#agentsDesk h3,#agentsDesk p{margin:0}
-#agentsDesk .loopBar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:white;border:1px solid #dce4df;border-radius:14px;padding:16px 18px}
-#agentsDesk .loopBar.on{background:#e2f1e9;border-color:#a9d2bd}
-#agentsDesk .loopBar>div{flex:1;min-width:220px}
-#agentsDesk .loopBar p,#agentsDesk .agentCard p,#agentsDesk small,#agentsDesk .agentTop span{color:#5a6d66}
-#agentsDesk button,#agentsDesk select{background:white;border:1px solid #ccdad4;border-radius:9px;padding:8px 12px;font:inherit;font-weight:600}
-#agentsDesk button.go{background:#14644e;border-color:#14644e;color:white}
-#agentsDesk button.stop{color:#a5342c}
-#agentsDesk button:disabled{opacity:.5;cursor:default}
-#agentsDesk .agentCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
-#agentsDesk .agentCard,#agentsDesk .agentItem{background:white;border:1px solid #dce4df;border-radius:14px;padding:15px 16px}
-#agentsDesk .agentCard{display:flex;flex-direction:column;gap:8px}
-#agentsDesk .agentCard p{flex:1}
-#agentsDesk .agentCard.running{border-color:#177558;box-shadow:0 0 0 1px #177558}
-#agentsDesk .agentCard.off{background:#f6f8f7}
-#agentsDesk .agentTop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-#agentsDesk .agentTop b{font-size:15px}
-#agentsDesk .agentCard .agentTop strong{margin-left:auto;font-size:20px;color:#125840}
-#agentsDesk .agentTop em{margin-left:auto;font-style:normal;color:#8a5a12;font-weight:600}
-#agentsDesk .bad,#agentsDesk .agentError{color:#a5342c}
-#agentsDesk .agentActs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#agentsDesk .agentFilter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-#agentsDesk .agentFilter .on{background:#dbf0e5;border-color:#a9d2bd;color:#125840}
-#agentsDesk .agentFilter span{color:#5a6d66;margin-left:auto}
-#agentsDesk .agentItem{display:block;height:auto;margin:0 0 12px}
-#agentsDesk .agentItem>*+*{margin-top:9px}
-#agentsDesk .agentItem h3{font-size:15px}
-#agentsDesk .agentItem.done{background:#f6f8f7;color:#5a6d66}
-#agentsDesk .agentItem blockquote{margin-inline:0;padding:12px 14px;background:#eef6f1;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
-#agentsDesk .chips{display:flex;flex-wrap:wrap;gap:6px}
-#agentsDesk .chips i{font-style:normal;font-size:12px;font-weight:600;background:#edf2ef;border-radius:8px;padding:3px 9px}
-@media(max-width:1000px){ #agentsDesk .agentCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){ #agentsDesk .agentCards{grid-template-columns:1fr}#agentsDesk .agentFilter span{margin-left:0}}
+#agentsDesk,#reportsPage{flex:1;min-height:0;overflow:auto;width:96%;max-width:1160px;margin:18px auto;line-height:1.45}
+#agentsDesk[hidden],#reportsPage[hidden]{display:none}
+#agentsDesk p,#agentsDesk h2,#reportsPage h2,#reportsPage p{margin:0}
+#agentsDesk small,#agentsDesk .soft,#reportsPage small{color:#5a6d66}
+#agentsDesk .loopBar{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
+#agentsDesk .loopBar button,#agentsDesk .agentPanel button{background:white;border:1px solid #ccdad4;border-radius:9px;padding:8px 14px;font-weight:600}
+#agentsDesk .loopBar button.go,#agentsDesk .agentPanel button.go{background:#14644e;border-color:#14644e;color:white}
+#agentsDesk button:disabled{opacity:.5}
+#agentsDesk .dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:#1f8a5f}
+#agentsDesk .dot.off{background:#a3b0aa}#agentsDesk .dot.bad{background:#b23a30}#agentsDesk .dot.work{background:#1f8a5f;animation:agentPulse 1.4s infinite}
+@keyframes agentPulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){ #agentsDesk .dot.work{animation:none}}
+#agentsDesk .org{--line:#b9cbc2;margin-top:18px}
+#agentsDesk .boss{position:relative;display:flex;align-items:center;gap:12px;width:max-content;max-width:100%;margin:0 auto 48px;padding:12px 20px 12px 14px;background:white;border:2px solid #14644e;border-radius:16px}
+#agentsDesk .boss svg{width:52px;flex:none}#agentsDesk .boss b{font-size:17px}#agentsDesk small{display:block;font-size:12.5px}
+#agentsDesk .boss:after{content:"";position:absolute;left:50%;top:calc(100% + 2px);height:23px;border-left:2px solid var(--line)}
+#agentsDesk .teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#agentsDesk .team{position:relative;padding:0 9px}
+#agentsDesk .team:before{content:"";position:absolute;top:-24px;left:0;right:0;border-top:2px solid var(--line)}
+#agentsDesk .team:first-child:before{left:50%}#agentsDesk .team:last-child:before{right:50%}
+#agentsDesk .team:after{content:"";position:absolute;top:-24px;left:calc(50% - 1px);height:24px;border-left:2px solid var(--line)}
+#agentsDesk .head{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;padding:14px 10px;background:white;border:1px solid #cddad3;border-radius:16px;text-align:center}
+#agentsDesk .head.picked{border-color:#14644e;box-shadow:0 0 0 1px #14644e}
+#agentsDesk .head svg{width:60px;margin-bottom:6px}#agentsDesk .head b{font-size:16px}
+#agentsDesk .mood{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;font-weight:600}
+#agentsDesk .badge{position:absolute;top:10px;right:12px;min-width:26px;padding:3px 7px;border-radius:14px;background:#14644e;color:white;font:700 13px/20px system-ui}
+#agentsDesk .team ul{list-style:none;margin:0 0 0 18px;padding:12px 0 0;border-left:2px solid var(--line)}
+#agentsDesk .team li{position:relative;margin:0 0 10px 18px;padding:9px 12px;background:#fbfcfb;border:1px solid #dce5e0;border-radius:11px}
+#agentsDesk .team li:before{content:"";position:absolute;left:-19px;top:50%;width:18px;border-top:2px solid var(--line)}
+#agentsDesk .team li:last-child{margin-bottom:0}
+#agentsDesk .team li:last-child:after{content:"";position:absolute;left:-21px;top:calc(50% + 2px);bottom:-2px;width:3px;background:#f3f5f2}
+#agentsDesk .agentPanel{margin:22px 9px 10px;padding:18px;background:white;border:1px solid #cddad3;border-radius:16px}
+#agentsDesk .panelTop,#agentsDesk .agentActs{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#agentsDesk .panelTop h2{flex:1;font-size:19px}
+#agentsDesk .agentItem{padding:16px 0;border-top:1px solid #e3eae6}#agentsDesk .panelTop+*{margin-top:14px}
+#agentsDesk .agentItem>*+*{margin-top:7px}
+#agentsDesk .agentItem blockquote{margin-inline:0;padding:12px 14px;border:0;background:#eef6f1;border-radius:10px;font-size:14px;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#agentsDesk .agentError{color:#a5342c}
+#reportsPage .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#reportsPage .tiles button{padding:18px;background:white;border:1px solid #dce4df;border-radius:16px;text-align:left}
+#reportsPage .tiles button.picked{border-color:#14644e;box-shadow:0 0 0 1px #14644e}
+#reportsPage .tiles strong{display:block;font-size:44px;line-height:1.1;letter-spacing:-1px}
+#reportsPage .tiles span{font-weight:600;color:#4d615a}
+#reportsPage .names{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#reportsPage .names button,#reportsPage #openDesk{background:white;border:1px solid #ccdad4;border-radius:9px;padding:8px 12px;font-weight:600}
+#reportsPage .plot{margin-top:14px;padding:20px;background:white;border:1px solid #dce4df;border-radius:16px}
+#reportsPage h2{font-size:17px;margin-bottom:14px}
+#reportsPage .barRow{display:grid;grid-template-columns:130px minmax(0,1fr) 48px 210px;align-items:center;gap:12px;padding:7px 0;font-weight:600}
+#reportsPage .track i{display:block;height:20px;background:#1f7a5c;border-radius:0 4px 4px 0}
+#reportsPage .barRow:hover i{background:#125840}
+#reportsPage .barRow b{font-size:17px;text-align:right}#reportsPage .barRow small{font-weight:500}
+#reportsPage .more{padding:14px 0;text-align:right}
+@media(max-width:760px){
+ #agentsDesk .teams{grid-template-columns:1fr;gap:14px}#agentsDesk .team:before,#agentsDesk .team:after,#agentsDesk .boss:after{display:none}#agentsDesk .boss{margin-bottom:16px}
+ #reportsPage .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#reportsPage .barRow{grid-template-columns:minmax(0,1fr) auto;gap:3px 10px}#reportsPage .track{grid-column:1/-1;order:3}#reportsPage .barRow small{grid-column:1/-1;order:4}
+}
 </style>
 <section id="agentsDesk" aria-label="Agents" hidden></section>
+<section id="reportsPage" aria-label="Reports" hidden><div id="reportsView"></div><div class="more"><button id="openDesk">Detailed records</button></div></section>
 <div id="feedback" role="status"></div><main><aside><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search leads" aria-label="Search leads"></label><div id="list"></div></aside><article></article></main><dialog id="callsPanel" aria-labelledby="callsTitle">
 <div class="calendarTop"><h2 id="callsTitle">Calendar</h2>
 <button id="todayCalls">Today</button><button id="prevMonth" aria-label="Previous month">‹</button><button id="nextMonth" aria-label="Next month">›</button>
@@ -361,7 +383,7 @@ header nav{overflow-x:auto;min-width:0}header nav button{flex-shrink:0}
 </style>
 <dialog id="desk">
 <button id="exitDesk" style="float:right">Close</button>
-<h2>Reports</h2>
+<h2>Detailed records</h2>
 <div class="tools"><select id="nightMode" aria-label="Night sources"><option value="feeds">Public trade feeds</option><option value="social">Instagram + X + YouTube · read only</option><option value="x">X · read only</option></select><button id="nightSwitch" role="switch" aria-checked="false" disabled>☾ Night</button><span id="nightState">Checking Mac…</span></div>
 <small>Astra Local · Public collection only during Night · Reviews never send messages</small>
 <div class="tools"><button id="allRuns">All sessions</button><select id="kindFilter"><option value="">All types</option><option>Qualification</option><option>Check</option><option>Follow-up</option></select>
@@ -373,4 +395,4 @@ Two timed sessions produced 7 Facebook and 2 Instagram first contacts in two hou
 <div class="tools"><input id="searchDesk" type="search" placeholder="Filter rows…"><select id="statusDesk"><option value="">All decisions</option><option>Pending</option><option>Verified</option><option>Recorded</option><option>Held</option><option>Rejected</option></select><span id="countDesk"></span></div>
 <div class="sheet"><table><thead id="heads"></thead><tbody id="cells"></tbody></table></div>
 </dialog>
-<script src="/trades/call_script.js?v=plan3"></script><script src="/trades/app.js?v=agents1"></script><script src="/trades/agents.js?v=1"></script><script src="/trades/reports.js?v=readonly1"></script></html>
+<script src="/trades/call_script.js?v=plan3"></script><script src="/trades/app.js?v=simple1"></script><script src="/trades/agents.js?v=2"></script><script src="/trades/overview.js?v=1"></script><script src="/trades/reports.js?v=readonly1"></script></html>
