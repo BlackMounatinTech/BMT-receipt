@@ -20,7 +20,7 @@ function activityTime(r){
 function list(){
 
  $('#prospects span').textContent=rows.filter(r=>r.prospect||booked(r)).length;$('#all span').textContent=rows.filter(ordinary).length;$('#tocontact span').textContent=rows.filter(toContact).length;$('#clients span').textContent=rows.filter(client).length;$('#active span').textContent=rows.filter(r=>ordinary(r)&&answered(r)&&!r.cold&&!r.brief&&!r.client).length;$('#cold span').textContent=rows.filter(r=>ordinary(r)&&r.cold).length
- for(const tab of ['tocontact','all','cold','active','prospects','clients','sales','analytics'])$('#'+tab).classList.toggle('on',view===tab)
+ for(const tab of ['tocontact','all','cold','active','prospects','clients','sales','agents','analytics'])$('#'+tab).classList.toggle('on',view===tab)
  let q=$('input').value.toLowerCase().trim(),shown=rows.filter(r=>(view==='prospects'?r.prospect||booked(r):view==='clients'?client(r):view==='tocontact'?toContact(r):ordinary(r)&&(view==='all'||(view==='cold'?r.cold:answered(r)&&!r.cold&&!r.brief&&!r.client)))&&[r.name,r.platform,r.trade,r.location,...Object.values(r.brief||{}),...r.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q))
  if(view==='tocontact')shown.sort((a,b)=>posted(a).localeCompare(posted(b)))
  if(['active','prospects','clients'].includes(view))shown.sort((a,b)=>activityTime(b)-activityTime(a))
@@ -112,8 +112,10 @@ const briefFields=[['location','Location'],['timezone','Time zone'],['trade','Tr
 const briefCard=r=>r.brief?'<dl class="brief" aria-label="Prospect profile">'+briefFields.map(([k,label])=>'<div class="'+k+'"><dt>'+label+'</dt><dd>'+esc(r.brief[k])+'</dd></div>').join('')+'</dl>':''
 function render(){
  document.body.classList.toggle('sales-open',view==='sales')
- $('#salesCalls').hidden=view!=='sales'
+ document.body.classList.toggle('agents-open',view==='agents')
+ $('#salesCalls').hidden=view!=='sales';$('#agentsDesk').hidden=view!=='agents'
  list();if(view==='sales'){renderSales();return}
+ if(view==='agents'){agentsDesk.show();return}
  let r=rows.find(x=>x.id===id),panel=$('article')
  $('main').classList.toggle('analytics',view==='analytics')
  if(view==='analytics'){
@@ -199,7 +201,7 @@ async function refresh(force=false){
  updateLevels()
 }
 document.onclick=async e=>{let b=e.target.closest('button');if(!b||busy)return
- if(['tocontact','active','all','cold','prospects','clients','sales','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
+ if(['tocontact','active','all','cold','prospects','clients','sales','agents','analytics'].includes(b.id)){view=b.id;id=target=$('input').value='';$('main').classList.remove('open');render()}
  if(b.hasAttribute('data-clear')&&salesId){setTicks(salesId,[]);syncTicks()}
  if(b.dataset.lead){id=b.dataset.lead;target='';$('main').classList.add('open');render()}
  if(b.dataset.reply){target=b.dataset.reply;render();$('textarea').focus()}
