@@ -29,6 +29,11 @@ assert.match(text(cs.sheet(lead({plan:{zone:'x',check:['a']}}),CALL,{})),/giving
 const evil='<img src=x onerror=alert(1)> "q"',P=clone(PLAN);P.check=[evil];P.tree=[{pain:evil,ask:evil,why:evil,back:evil,next:[{hear:evil,ask:evil,then:evil}]}];P.pains=[{title:evil,ask:evil,ammo:evil}];P.offer=evil;P.objections={price:evil}
 const out=cs.sheet(lead({plan:P,brief:{...BRIEF,pain:evil,help:evil}}),CALL,{mock:'"><img>'});assert.ok(!/<img/i.test(out))
 // Times.
-assert.deepEqual(cs.times(CALL,PLAN,{zone:'America/Creston'}),{mine:'Mon, Dec 28, 1:00 PM',theirs:'2:00 PM CST',stage:'Booked'})
+assert.deepEqual(cs.times(CALL,PLAN,{zone:'America/Creston'}),{mine:'Mon, Dec 28, 1:00 PM',theirs:'2:00 PM CST',stage:'Booked',suggested:false})
 assert.equal(cs.times(CALL,{...PLAN,zone:'Not/AZone'},{zone:'America/Creston'}).theirs,'');assert.equal(cs.times(null,PLAN,{}).mine,'')
+// A time we offered shows as suggested until three hours after it passes.
+const OFFER={...CALL,stage:'Interested'},near=Date.parse(CALL.scheduled)
+assert.equal(cs.times(OFFER,PLAN,{zone:'America/Creston',now:near}).mine,'Mon, Dec 28, 1:00 PM');assert.equal(cs.times(OFFER,PLAN,{zone:'America/Creston',now:near}).suggested,true)
+assert.equal(cs.times(OFFER,PLAN,{now:near+4*3600e3}).mine,'');assert.equal(cs.suggested({...OFFER,scheduled:''},near),0)
+assert.match(text(cs.sheet(lead(),OFFER,{...env,now:near})),/Suggested time: Mon, Dec 28, 1:00 PM/);assert.ok(!text(cs.sheet(lead(),CALL,env)).includes('Suggested time'))
 console.log('call script checks passed')

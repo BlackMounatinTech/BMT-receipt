@@ -35,4 +35,7 @@ class Calls(unittest.TestCase):
   self.assertEqual(self.save(lead='b',scheduled='2026-12-22T16:15:00Z').status_code,200)
   self.assertEqual(self.save(updated=saved['updated'],stage='Completed').status_code,200)
   self.assertEqual(self.client.get('/trades/calls').json[0]['stage'],'Completed')
+  offer=self.save(lead='b',stage='Interested',scheduled='2026-12-22T17:00:00Z',updated=next(r['updated'] for r in self.client.get('/trades/calls').json if r['lead']=='b')).json
+  offer=next(r for r in offer if r['lead']=='b');self.assertEqual(offer['scheduled'],'2026-12-22T17:00:00+00:00')
+  self.assertEqual(next(r for r in self.save(lead='b',stage='Declined',updated=offer['updated']).json if r['lead']=='b')['scheduled'],'')
   self.assertFalse(self.client.get('/trades/api').json[0]['messages'])

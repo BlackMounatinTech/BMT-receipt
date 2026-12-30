@@ -35,9 +35,10 @@ const mockUrl=r=>onPhone()?'/trades/phone#'+r.id:PHONE+'/phone.html?lead='+encod
 let callRecords=[],opened=new Set()
 const callOf=r=>callRecords.find(c=>c.lead===r.id),callTime=r=>callOf(r)?.stage==='Booked'?Date.parse(callOf(r).scheduled)||0:0
 const upcoming=r=>callTime(r)>Date.now()-108e5?callTime(r):0
-// Booked calls first, soonest at the top. Everyone else by latest message.
-const byCall=(a,b)=>(upcoming(a)||Infinity)-(upcoming(b)||Infinity)||activityTime(b)-activityTime(a)
-const callLabel=r=>r.prospect?'Asked about the paid guide':upcoming(r)?new Date(upcoming(r)).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'No time locked in'
+// Booked calls first, soonest at the top, then suggested times. Everyone else by latest message.
+const suggestedCall=r=>callScript.suggested(callOf(r),Date.now()),shortTime=t=>new Date(t).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+const byCall=(a,b)=>(upcoming(a)||Infinity)-(upcoming(b)||Infinity)||(suggestedCall(a)||Infinity)-(suggestedCall(b)||Infinity)||activityTime(b)-activityTime(a)
+const callLabel=r=>r.prospect?'Asked about the paid guide':upcoming(r)?shortTime(upcoming(r)):suggestedCall(r)?'Suggested time: '+shortTime(suggestedCall(r)):'No time locked in'
 // Remembers which parts of the sheet are open, so a background refresh does not close them.
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.keep;if(k&&e.target.isConnected)opened[e.target.open?'add':'delete'](id+k)},true)
 document.addEventListener('click',e=>{const a=e.target.closest('[data-mock]');if(a&&!onPhone()&&window.open(a.href,'bmtMockCall','popup,width=440,height=920'))e.preventDefault()})
@@ -207,7 +208,7 @@ refresh().catch(()=>{$('#list').textContent='Unable to load leads. Restart the l
  const item=()=>records.find(r=>r.lead===buyer.value)
  function adjust(){
   time.required=stage.value==='Booked'
-  time.disabled=['Offered','Interested','Declined'].includes(stage.value)
+  time.disabled=stage.value==='Declined'
   sliders()
  }
  function edit(){

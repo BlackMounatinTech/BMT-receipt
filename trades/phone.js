@@ -8,9 +8,11 @@
   for(const r of rows){
    const call=byLead.get(r.id),live=call&&call.stage==='Booked'&&Date.parse(call.scheduled)>now-3*3600e3
    if(live)booked.push({lead:r,call})
-   else if(!r.client&&!r.cold&&r.brief)rest.push({lead:r,call:call&&{...call,scheduled:''}})
+   else if(!r.client&&!r.cold&&r.brief)rest.push({lead:r,call:call&&(cs.suggested(call,now)?call:{...call,scheduled:''})})
   }
   booked.sort((a,b)=>Date.parse(a.call.scheduled)-Date.parse(b.call.scheduled))
+  const at=e=>cs.suggested(e.call,now)||Infinity
+  rest.sort((a,b)=>at(a)===at(b)?0:at(a)-at(b))
   return {booked,rest}
  }
  const objections=cs.answers,phone=cs.phone
@@ -36,12 +38,12 @@
   const top=label=>'<div class="top"><button data-go="back">‹ '+label+'</button>'+'</div>'
 
   function home(){
-   const g=people(data.rows,data.calls,Date.now()),row=e=>{const t=cs.times(e.call,e.lead.plan,{zone});return '<button class="person" data-id="'+esc(e.lead.id)+'"><b>'+esc(e.lead.name)+'</b>'+(t.mine?'<span class="when">'+esc(t.mine)+'</span>':'<span>No time locked in</span>')+'</button>'}
+   const g=people(data.rows,data.calls,Date.now()),row=e=>{const t=cs.times(e.call,e.lead.plan,{zone});return '<button class="person" data-id="'+esc(e.lead.id)+'"><b>'+esc(e.lead.name)+'</b>'+(t.mine?'<span class="when">'+(t.suggested?'Suggested time: ':'')+esc(t.mine)+'</span>':'<span>No time locked in</span>')+'</button>'}
    return '<h1>Calls</h1>'+(g.booked.length?'<div class="group">Booked</div>'+g.booked.map(row).join(''):'')+(g.rest.length?'<div class="group">Not booked yet</div>'+g.rest.map(row).join(''):'')+(g.booked.length+g.rest.length?'':'<p class="muted">Nobody here yet. People show up once they agree to a call.</p>')
   }
   function person(e){
    const t=cs.times(e.call,e.lead.plan,{zone}),n=phone(...note(e))
-   return top('Calls')+'<h1>'+esc(e.lead.name)+'</h1><p class="muted">'+(t.mine?esc(t.mine)+' your time'+(t.theirs?'<br>'+esc(t.theirs)+' their time':''):'No time locked in')+'</p>'
+   return top('Calls')+'<h1>'+esc(e.lead.name)+'</h1><p class="muted">'+(t.mine?(t.suggested?'Suggested time: ':'')+esc(t.mine)+' your time'+(t.theirs?'<br>'+esc(t.theirs)+' their time':''):'No time locked in')+'</p>'
     +(n?'<a class="go" href="tel:'+n.tel+'">Call '+n.show+'</a>':'<p class="muted">No phone number saved for them yet.</p>')
     +'<button class="go alt" data-mock>Mock call</button><button class="go alt" data-practice>Practice objections</button>'+cs.sheet(e.lead,null,{bare:true,open:s.open})
   }

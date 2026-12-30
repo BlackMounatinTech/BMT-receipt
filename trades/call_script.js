@@ -44,9 +44,11 @@
  }
 
  // Call time for Michael and for them. Returns '' parts it cannot work out.
+ // A time we offered that they have not agreed to yet. It drops off three hours after it passes.
+ const suggested=(call,now)=>call&&['Offered','Interested'].includes(call.stage)&&Date.parse(call.scheduled)>now-3*3600e3?Date.parse(call.scheduled):0
  function times(call,plan,env){
-  const out={mine:'',theirs:'',stage:call?call.stage:''}
-  const t=call&&call.stage==='Booked'?Date.parse(call.scheduled):NaN
+  const out={mine:'',theirs:'',stage:call?call.stage:'',suggested:!!suggested(call,env&&env.now||Date.now())}
+  const t=call&&(call.stage==='Booked'||out.suggested)?Date.parse(call.scheduled):NaN
   if(!Number.isFinite(t))return out
   const d=new Date(t),zone=env&&env.zone
   try{out.mine=d.toLocaleString('en-US',Object.assign({weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'},zone?{timeZone:zone}:{}))}catch(e){}
@@ -106,7 +108,7 @@
   const pains=p?p.pains.slice(0,3).map(c=>'<li><b>'+esc(c.title)+'</b>'+esc(c.ammo)+'</li>'):b.pain?['<li>'+esc(b.pain)+'</li>']:[]
   const script=p&&Array.isArray(p.script)?p.script:SCRIPT
   const box=(cls,title,intro,body)=>'<section class="'+cls+'"><h3>'+title+'</h3><p class="intro">'+intro+'</p>'+body+'</section>'
-  return '<div class="sheet">'+(env.bare?'':'<p class="when">'+(tm.mine?'<b>'+esc(tm.mine)+'</b>'+(tm.theirs&&!tm.mine.endsWith(tm.theirs.replace(/ [A-Z+\-\d:]+$/,''))?' · '+esc(tm.theirs)+' for them':''):'<b>'+(tm.stage==='Completed'||tm.stage==='No show'?esc(tm.stage):'No time locked in')+'</b>')+'</p>'
+  return '<div class="sheet">'+(env.bare?'':'<p class="when">'+(tm.mine?'<b>'+(tm.suggested?'Suggested time: ':'')+esc(tm.mine)+'</b>'+(tm.theirs&&!tm.mine.endsWith(tm.theirs.replace(/ [A-Z+\-\d:]+$/,''))?' · '+esc(tm.theirs)+' for them':''):'<b>'+(tm.stage==='Completed'||tm.stage==='No show'?esc(tm.stage):'No time locked in')+'</b>')+'</p>'
    +'<div class="callbtns"><a class="mock" href="'+esc(env.mock||'#')+'" data-mock target="_blank" rel="noopener noreferrer">Mock call</a>'+(n?'<a class="real" href="tel:'+n.tel+'">Call '+n.show+'</a>':'')+'</div>')
    +(pains.length?box('pains','Their pain points','This is what’s hurting their business. Bring these up on the call.','<ul>'+pains.join('')+'</ul>'):'')
    +box('tree','Question tree','Each big question is about one of their problems. The branches help you find the reason behind it. Follow the one that sounds closest to what they say, and write down their answer. If it’s not a problem for them, go to the next one.',tree.map((q,i)=>'<div class="root"><b>Big question '+(i+1)+(q.pain?' · '+esc(q.pain):'')+'</b>'+esc(q.ask)+'</div><p class="why">Why: '+esc(q.why)+'</p><ul class="branches">'+q.next.map(n=>'<li><span class="hear">If they say: “'+esc(n.hear)+'”</span><span class="ask">Ask: '+esc(n.ask)+'</span><span class="then">Then ask: '+esc(n.then)+'</span></li>').join('')+'</ul>'+(q.back?'<p class="back"><b>Save this for later</b>“'+esc(q.back)+'”</p>':'')).join(''))
@@ -115,5 +117,5 @@
    +box('script','The ideal call','This is how a great call could go. Their answers are made up from what they’ve told you, so the real ones will be different. Don’t read it word for word.',script.map((c,i)=>'<div class="turn"><h4>'+(i+1)+'. '+esc(c.title)+'</h4><p class="you"><i>You</i>'+esc(c.say)+'</p>'+(c.they?'<p class="them"><i>Them</i>'+esc(c.they)+'</p>':'')+(c.why?'<p class="why">Why: '+esc(c.why)+'</p>':'')+'</div>').join(''))
    +'</div>'
  }
- return {esc,LIMIT,OBJECTIONS,mmss,times,parts,phone,answers,sheet,SCRIPT,PRICE,ONE_CALL,GENERIC_OFFER}
+ return {esc,LIMIT,OBJECTIONS,mmss,suggested,times,parts,phone,answers,sheet,SCRIPT,PRICE,ONE_CALL,GENERIC_OFFER}
 })

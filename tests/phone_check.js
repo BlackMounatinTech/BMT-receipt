@@ -7,4 +7,6 @@ const now=Date.parse('2026-12-30T20:00:00Z'),L=(id,x)=>({id,name:id,...x}),C=(le
 const g=p.people([L('late',{brief:{}}),L('soon',{}),L('old',{}),L('client',{client:true,plan}),L('cold',{cold:true,brief:{}}),L('idea',{plan,brief:{}}),L('planonly',{plan}),L('plain',{})],[C('late','Booked','2026-12-31T02:00:00Z'),C('soon','Booked','2026-12-31T01:00:00Z'),C('old','Booked','2026-12-20T01:00:00Z')],now)
 assert.deepEqual(g.booked.map(e=>e.lead.id),['soon','late']);assert.deepEqual(g.rest.map(e=>e.lead.id),['idea'])
 const o=p.objections(L('b',{}));assert.equal(o.length,7);assert.ok(o.every(x=>x.ammo));assert.ok(!/[\u2013\u2014!]/.test(JSON.stringify(o)))
+const h=p.people([L('none',{brief:{}}),L('offer',{brief:{}}),L('gone',{brief:{}})],[C('none','Offered'),C('offer','Interested','2026-12-31T01:00:00Z'),C('gone','Offered','2026-12-29T01:00:00Z')],now)
+assert.deepEqual(h.rest.map(e=>e.lead.id),['offer','none','gone']);assert.deepEqual(h.rest.map(e=>e.call.scheduled),['2026-12-31T01:00:00Z','',''])
 console.log('phone checks passed')

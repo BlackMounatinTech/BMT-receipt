@@ -315,7 +315,7 @@ def calls():
                 except (ValueError,OverflowError):
                     return jsonify('Choose a valid date and time.'),400
             if stage=='Booked' and not stamp:return jsonify('Set the confirmed date and time.'),400
-            if stage in ('Offered','Interested','Declined'):stamp=''
+            if stage=='Declined':stamp=''
             c.execute('begin immediate')
             if excluded(c,lid) or not c.execute("""select id from leads where id=? and not exists
                 (select 1 from settings where k='category:'||leads.id and v!='lead')
