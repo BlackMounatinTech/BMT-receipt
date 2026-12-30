@@ -42,9 +42,9 @@ class PlanTest(Base):
   for plan in bad:self.assertEqual(self.worker(op='plan',id='abc',plan=plan).status_code,400,str(plan)[:160])
   self.assertEqual(self.worker(op='plan',id='nope',plan=PLAN).status_code,400);self.assertEqual(self.lead()['plan'],PLAN)
  def test_a_script_is_kept_and_checked(self):
-  self.worker(op='import',rows=[self.row()]);step=dict(title='Say hi',say='Hey');good=dict(PLAN,script=[step]*3)
+  self.worker(op='import',rows=[self.row()]);step=dict(title='Say hi',say='Hey',they='Hi',why='Be nice');good=dict(PLAN,script=[step]*3,asks=[dict(ask='Why',why='Because')])
   self.assertEqual(self.worker(op='plan',id='abc',plan=good).status_code,200);self.assertEqual(self.lead()['plan']['script'],[step]*3)
-  for bad in ([step],[step]*11,[dict(step,x='y')]*3,'hi'):self.assertEqual(self.worker(op='plan',id='abc',plan=dict(PLAN,script=bad)).status_code,400)
+  for bad in ([step],[step]*17,[dict(step,x='y')]*3,'hi'):self.assertEqual(self.worker(op='plan',id='abc',plan=dict(PLAN,script=bad)).status_code,400)
  def test_a_plan_from_the_first_format_is_refused(self):
   old=dict(zone='America/Chicago',opener='Hi',confirm='x',check=['a'],example='e',steps=['s'],watch=[],ready=[],owed=[],recap=['r'],build='around x.')
   self.worker(op='import',rows=[self.row()]);self.assertEqual(self.worker(op='plan',id='abc',plan=old).status_code,400);self.assertNotIn('plan',self.lead())

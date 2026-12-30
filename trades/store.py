@@ -43,7 +43,8 @@ def set_client(c,lid,client):
 PLAN_TEXT=('confirm','example','offer','build')
 PLAN_LISTS={'about':(1,8),'watch':(0,6),'ready':(0,3),'owed':(0,3),'rapport':(3,10),'check':(1,5),'steps':(1,8),'recap':(1,5)}
 PLAN_EXTRA={'chat':(1,8)}   # may be left out: what the two of them have said so far
-SCRIPT={'title':60,'say':900}   # may be left out: the call script, a step at a time
+SCRIPT={'title':60,'say':900,'they':400,'why':400}   # may be left out: the ideal call, both sides, a step at a time
+ASK={'ask':400,'why':400}   # may be left out: the best questions and why to ask them
 PLAN_CARDS=('pains','levers')   # each item: {title, ask, ammo}
 CARD={'title':120,'ask':400,'ammo':700}
 VIDEO={'title':200,'channel':100,'url':200,'why':500}
@@ -63,7 +64,7 @@ def clean_plan(plan):
    if not isinstance(i,dict) or set(i)!=set(sizes):raise bad
    return {k:text(i[k],n) for k,n in sizes.items()}
   return one
- if not isinstance(plan,dict) or set(plan)-set(PLAN_EXTRA)-{'script'}!=set(PLAN):raise bad
+ if not isinstance(plan,dict) or set(plan)-set(PLAN_EXTRA)-{'script','asks'}!=set(PLAN):raise bad
  if not isinstance(plan['zone'],str) or not re.fullmatch(r'[A-Za-z]+(?:/[A-Za-z_+-]+){1,2}',plan['zone']):raise bad
  out={'zone':plan['zone']}
  for k in PLAN_TEXT:out[k]=text(plan[k])
@@ -71,7 +72,8 @@ def clean_plan(plan):
  for k,(low,high) in PLAN_EXTRA.items():
   if k in plan:out[k]=many(plan[k],low,high,text)
  for k in PLAN_CARDS:out[k]=many(plan[k],1,8,fields(CARD))
- if 'script' in plan:out['script']=many(plan['script'],3,10,fields(SCRIPT))
+ if 'script' in plan:out['script']=many(plan['script'],3,16,fields(SCRIPT))
+ if 'asks' in plan:out['asks']=many(plan['asks'],1,6,fields(ASK))
  out['videos']=many(plan['videos'],0,6,fields(VIDEO))
  if not all(YOUTUBE.fullmatch(v['url']) for v in out['videos']):raise bad
  o=plan['objections']
