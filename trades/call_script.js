@@ -59,25 +59,45 @@
   for(const t of texts){const m=String(t||'').match(/(?:^|[^\d])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .-]?([2-9]\d{2})[ .-]?(\d{4})(?!\d)/);if(m)return {tel:'+1'+m[1]+m[2]+m[3],show:m[1]+'-'+m[2]+'-'+m[3]}}
   return null
  }
- // Michael's rule of December 30, 2026: how to close when they say they will pay later.
- const LATER={key:'later',say:'“I’ll pay in a day or two.”',ammo:'“No worries. Is it the money, or is there something you’re still not sure about?”\nBring up the problem they told you. “What happens if that’s still the same next week?”\nBefore you hang up, agree on the day and time they pay, and book their first call right after.'}
- const answers=lead=>[...parts(lead).objections.map(o=>({key:o.key,say:o.say,ammo:o.ammo||o.ask.join('\n')})),LATER]
- const SHORT_PRICE='$1,199 Canadian, paid up front. 30 days, three private calls, a launch plan and weekly texts. Then a plan for the next 60 days.'
+ // Michael's answers, from his notes of December 26, 2026, and his rule of December 30 for people who want to pay later.
+ const ANSWERS=[
+  {key:'price',say:'“That’s a lot of money.”',steps:['“On a scale of 1 to 10, how much do you want this?”','“Why didn’t you say lower?” Let them finish. Their answer is why they should buy.','“Is it that you don’t have it right now, or you’re not sure you’ll make it back?”','Not sure: “What do you make on one job? So how many would pay for this?”','Don’t have it: “When does it come in?” Book the start for that day.']},
+  {key:'later',say:'“I’ll pay in a day or two.”',steps:['“No worries. Is it the money, or is there something you’re still not sure about?”','Bring up their problem. “What happens if that’s still the same next week?”','Before you hang up, agree on the day and time they pay, and book the first call right after.']},
+  {key:'think',say:'“I need to think about it.”',steps:['“For sure. What part do you want to think about, the money, the time, or if it’ll work for you?”','Talk through that one thing, then ask again.']},
+  {key:'partner',say:'“I need to talk to my partner.”',steps:['“Makes sense. What do you think they’ll say?”','“If they said yes, would you want to do it?”','Yes: “Let’s get all three of us on a call. Does tomorrow work?”']},
+  {key:'guide',say:'“Let me try it on my own first.”',steps:['“For sure, do that part tonight either way.”','“Which part do you think you’d get stuck on?” Offer to help with that part.']},
+  {key:'busy',say:'“I’m too busy right now.”',steps:['“I hear you. Is it going to slow down soon, or get busier?”','“So would it be easier to set this up before that?”']},
+  {key:'works',say:'“How do I know it’ll work for me?”',steps:['“What part are you worried won’t work?”','“I helped my buddy with his excavation company. I showed him how to quote, run ads and set up his socials. It’s the same stuff we’d do with you.”','Don’t promise results. If they ask, they’d be one of the first paid clients.']}
+ ]
+ const answers=()=>ANSWERS.map(a=>({key:a.key,say:a.say,ammo:a.steps.join('\n')}))
+ // Used until somebody has a script of their own.
+ const SCRIPT=[
+  {title:'Say hi',say:'Hey, it’s Michael. How’s your day going?'},
+  {title:'Get into it',say:'So tell me what’s going on with the business. What’s giving you the most trouble right now?'},
+  {title:'Make it real',say:'What happens if that’s still the same a month from now?'},
+  {title:'Solve one thing',say:'Let’s take one real job and work through it together. What happened on the last one?'},
+  {title:'Check',say:'Does that help? What’s still on your mind after that?'},
+  {title:'Offer',say:'Do you want a hand getting this all locked in?'},
+  {title:'If they say yes',say:'Sweet. We do your first call within 7 days, and I build your plan. You get three calls over 30 days, and you can text me when you’re stuck. Then I write your plan for the next 60.'},
+  {title:'Price',say:'It’s $1,199 Canadian. You want to get started?'}
+ ]
+ const HINT={'Make it real':'Let them talk. Don’t cut them off.','Offer':'Only if the call went well.','Price':'Now stop talking and wait. If they say yes, send the link and stay on the phone until it’s paid.'}
 
- // The whole sheet for one person: call buttons, their problem, what to ask, the offer and what to say if they push back.
+ // The whole sheet for one person: call buttons, the script, their pain points, the best questions and what to say if they push back.
  function sheet(lead,call,env){
   env=env||{}
-  const p=planOf(lead),x=parts(lead),tm=times(call,p,env),b=lead.brief||{},n=phone(call&&call.note,b.timezone),open=new Set(env.open||[])
+  const p=planOf(lead),tm=times(call,p,env),b=lead.brief||{},n=phone(call&&call.note,b.timezone),open=new Set(env.open||[])
   const ask=p?[p.check[0],...p.pains.slice(0,2).map(c=>c.ask),p.levers[0].ask]:GENERIC_ASK
-  const box=(title,body)=>'<section><h3>'+title+'</h3>'+body+'</section>'
+  const pains=p?p.pains.slice(0,3).map(c=>'<li><b>'+esc(c.title)+'</b>'+esc(c.ammo)+'</li>'):b.pain?['<li>'+esc(b.pain)+'</li>']:[]
+  const script=p&&Array.isArray(p.script)?p.script:SCRIPT
+  const box=(cls,title,body)=>'<section class="'+cls+'"><h3>'+title+'</h3>'+body+'</section>'
   return '<div class="sheet">'+(env.bare?'':'<p class="when">'+(tm.mine?'<b>'+esc(tm.mine)+'</b>'+(tm.theirs&&!tm.mine.endsWith(tm.theirs.replace(/ [A-Z+\-\d:]+$/,''))?' · '+esc(tm.theirs)+' for them':''):'<b>'+(tm.stage==='Completed'||tm.stage==='No show'?esc(tm.stage):'No time locked in')+'</b>')+'</p>'
    +'<div class="callbtns"><a class="mock" href="'+esc(env.mock||'#')+'" data-mock target="_blank" rel="noopener noreferrer">Mock call</a>'+(n?'<a class="real" href="tel:'+n.tel+'">Call '+n.show+'</a>':'')+'</div>')
-   +(b.pain?box('Their problem','<p>'+esc(b.pain)+'</p>'):'')
-   +box('Ask','<ol>'+ask.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>')
-   +(b.help?box('Help them with','<p>'+esc(b.help)+'</p>'):'')
-   +box('Offer','<p>'+esc(x.offer.ask)+'</p><p>'+esc(SHORT_PRICE)+'</p>')
-   +box('If they say',answers(lead).map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p>'+esc(o.ammo)+'</p></details>').join('')+'<p class="last">Still a no? Mention the one 60 minute call, $399 CAD, then leave it.</p>')
-   +'</div>'
+   +'<div class="cols">'+box('script','Script','<ol>'+script.map(c=>'<li><b>'+esc(c.title)+'</b><p>'+esc(c.say)+'</p>'+(HINT[c.title]?'<small>'+esc(HINT[c.title])+'</small>':'')+'</li>').join('')+'</ol>')
+   +'<div>'+(pains.length?box('pains','Pain points to hit','<ul>'+pains.join('')+'</ul>'):'')
+   +box('asks','Best questions','<ul>'+ask.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>')
+   +box('objs','Objections',answers().map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p>'+esc(o.ammo)+'</p></details>').join('')+'<p class="last">Still a no? Mention the one 60 minute call, $399 CAD, then leave it.</p>')
+   +'</div></div></div>'
  }
- return {esc,LIMIT,OBJECTIONS,mmss,times,parts,phone,answers,sheet,PRICE,SHORT_PRICE,ONE_CALL,GENERIC_OFFER}
+ return {esc,LIMIT,OBJECTIONS,mmss,times,parts,phone,answers,sheet,SCRIPT,PRICE,ONE_CALL,GENERIC_OFFER}
 })
