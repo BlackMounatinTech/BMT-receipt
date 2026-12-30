@@ -4,7 +4,7 @@ const plan=JSON.parse(fs.readFileSync(path.join(__dirname,'plan_fixture.json'),'
 for(const t of ['Call 604-555-0142.','(604) 555-0142','6045550142 (also WhatsApp)','+1 604 555 0142'])assert.equal(p.phone(t).tel,'+16045550142',t)
 assert.equal(p.phone('thread 105116324220497',undefined,'Dec 30, 2026 at 7'),null);assert.equal(p.phone('none','604.555.0142').show,'604-555-0142')
 const now=Date.parse('2026-12-30T20:00:00Z'),L=(id,x)=>({id,name:id,...x}),C=(lead,stage,scheduled='')=>({lead,stage,scheduled,note:''})
-const g=p.people([L('late',{brief:{}}),L('soon',{}),L('old',{}),L('client',{client:true,plan}),L('cold',{cold:true,brief:{}}),L('idea',{plan}),L('plain',{})],[C('late','Booked','2026-12-31T02:00:00Z'),C('soon','Booked','2026-12-31T01:00:00Z'),C('old','Booked','2026-12-20T01:00:00Z')],now)
+const g=p.people([L('late',{brief:{}}),L('soon',{}),L('old',{}),L('client',{client:true,plan}),L('cold',{cold:true,brief:{}}),L('idea',{plan,brief:{}}),L('planonly',{plan}),L('plain',{})],[C('late','Booked','2026-12-31T02:00:00Z'),C('soon','Booked','2026-12-31T01:00:00Z'),C('old','Booked','2026-12-20T01:00:00Z')],now)
 assert.deepEqual(g.booked.map(e=>e.lead.id),['soon','late']);assert.deepEqual(g.rest.map(e=>e.lead.id),['idea'])
 for(const lead of [L('a',{plan}),L('b',{})]){
  const c=p.cards(lead),o=p.objections(lead);assert.equal(c.length,5);assert.equal(o.length,8)

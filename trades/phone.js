@@ -10,13 +10,13 @@
   for(const t of texts){const m=String(t||'').match(/(?:^|[^\d])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .-]?([2-9]\d{2})[ .-]?(\d{4})(?!\d)/);if(m)return {tel:'+1'+m[1]+m[2]+m[3],show:m[1]+'-'+m[2]+'-'+m[3]}}
   return null
  }
- // Booked calls first by time, then anyone else with a saved profile or plan. Finished and missed calls stay out.
+ // Booked calls first by time, then the other Active Prospects. Finished and missed calls stay out.
  function people(rows,calls,now){
   const byLead=new Map(calls.map(c=>[c.lead,c])),booked=[],rest=[]
   for(const r of rows){
    const call=byLead.get(r.id),live=call&&call.stage==='Booked'&&Date.parse(call.scheduled)>now-3*3600e3
    if(live)booked.push({lead:r,call})
-   else if(!r.client&&!r.cold&&(r.brief||r.plan))rest.push({lead:r,call:call&&{...call,scheduled:''}})
+   else if(!r.client&&!r.cold&&r.brief)rest.push({lead:r,call:call&&{...call,scheduled:''}})
   }
   booked.sort((a,b)=>Date.parse(a.call.scheduled)-Date.parse(b.call.scheduled))
   return {booked,rest}
@@ -52,7 +52,7 @@
 
   function home(){
    const g=people(data.rows,data.calls,Date.now()),row=e=>{const t=cs.times(e.call,e.lead.plan,{zone});return '<button class="person" data-id="'+esc(e.lead.id)+'"><b>'+esc(e.lead.name)+'</b>'+(t.mine?'<span class="when">'+esc(t.mine)+'</span>':'<span>No time locked in</span>')+'</button>'}
-   return '<h1>Calls</h1>'+(g.booked.length?'<div class="group">Booked</div>'+g.booked.map(row).join(''):'')+(g.rest.length?'<div class="group">Not booked yet</div>'+g.rest.map(row).join(''):'')+(g.booked.length+g.rest.length?'':'<p class="muted">Nobody here yet. People show up once they have a call or a profile.</p>')
+   return '<h1>Calls</h1>'+(g.booked.length?'<div class="group">Booked</div>'+g.booked.map(row).join(''):'')+(g.rest.length?'<div class="group">Not booked yet</div>'+g.rest.map(row).join(''):'')+(g.booked.length+g.rest.length?'':'<p class="muted">Nobody here yet. People show up once they agree to a call.</p>')
   }
   function person(e){
    const t=cs.times(e.call,e.lead.plan,{zone}),n=phone(...note(e)),b=e.lead.brief||{},p=e.lead.plan
