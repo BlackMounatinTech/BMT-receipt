@@ -42,10 +42,10 @@ class PlanTest(Base):
   for plan in bad:self.assertEqual(self.worker(op='plan',id='abc',plan=plan).status_code,400,str(plan)[:160])
   self.assertEqual(self.worker(op='plan',id='nope',plan=PLAN).status_code,400);self.assertEqual(self.lead()['plan'],PLAN)
  def test_a_script_is_kept_and_checked(self):
-  self.worker(op='import',rows=[self.row()]);step=dict(title='Say hi',say='Hey',they='Hi',why='Be nice');good=dict(PLAN,script=[step]*3,tree=[dict(ask='A',why='B',next=[dict(hear='C',ask='D',then='E')])]*2)
+  self.worker(op='import',rows=[self.row()]);step=dict(title='Say hi',say='Hey',they='Hi',why='Be nice');good=dict(PLAN,script=[step]*3,tree=[dict(pain='P',back='K',ask='A',why='B',next=[dict(hear='C',ask='D',then='E')])]*2)
   self.assertEqual(self.worker(op='plan',id='abc',plan=good).status_code,200);self.assertEqual(self.lead()['plan']['script'],[step]*3)
   for bad in ([step],[step]*17,[dict(step,x='y')]*3,'hi'):self.assertEqual(self.worker(op='plan',id='abc',plan=dict(PLAN,script=bad)).status_code,400)
-  for bad in ([],[dict(ask='A',why='B',next=[])]*2,[dict(ask='A',why='B')]*2,[dict(ask='A',why='B',next=[dict(hear='C')])]*2,'x'):self.assertEqual(self.worker(op='plan',id='abc',plan=dict(PLAN,tree=bad)).status_code,400)
+  for bad in ([],[dict(ask='A',why='B',next=[dict(hear='C',ask='D',then='E')])]*2,[dict(pain='P',back='K',ask='A',why='B',next=[])]*2,[dict(pain='P',back='K',ask='A',why='B')]*2,[dict(pain='P',back='K',ask='A',why='B',next=[dict(hear='C')])]*2,'x'):self.assertEqual(self.worker(op='plan',id='abc',plan=dict(PLAN,tree=bad)).status_code,400)
  def test_a_plan_from_the_first_format_is_refused(self):
   old=dict(zone='America/Chicago',opener='Hi',confirm='x',check=['a'],example='e',steps=['s'],watch=[],ready=[],owed=[],recap=['r'],build='around x.')
   self.worker(op='import',rows=[self.row()]);self.assertEqual(self.worker(op='plan',id='abc',plan=old).status_code,400);self.assertNotIn('plan',self.lead())

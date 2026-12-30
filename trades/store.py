@@ -44,7 +44,7 @@ PLAN_TEXT=('confirm','example','offer','build')
 PLAN_LISTS={'about':(1,8),'watch':(0,6),'ready':(0,3),'owed':(0,3),'rapport':(3,10),'check':(1,5),'steps':(1,8),'recap':(1,5)}
 PLAN_EXTRA={'chat':(1,8)}   # may be left out: what the two of them have said so far
 SCRIPT={'title':60,'say':900,'they':400,'why':400}   # may be left out: the ideal call, both sides, a step at a time
-KEY={'ask':400,'why':400};BRANCH={'hear':120,'ask':400,'then':400}   # may be left out: the question tree, big questions and where each answer leads
+KEY={'pain':120,'ask':400,'why':400,'back':400};BRANCH={'hear':120,'ask':400,'then':400}   # may be left out: the question tree: a pain point, the big question on it, the reasons they might give, and the line that brings it back up later
 PLAN_CARDS=('pains','levers')   # each item: {title, ask, ammo}
 CARD={'title':120,'ask':400,'ammo':700}
 VIDEO={'title':200,'channel':100,'url':200,'why':500}
@@ -75,7 +75,7 @@ def clean_plan(plan):
  if 'script' in plan:out['script']=many(plan['script'],3,16,fields(SCRIPT))
  if 'tree' in plan:
   def key(i):
-   if not isinstance(i,dict) or set(i)!={'ask','why','next'}:raise bad
+   if not isinstance(i,dict) or set(i)!={*KEY,'next'}:raise bad
    return dict(fields(KEY)({k:i[k] for k in KEY}),next=many(i['next'],1,4,fields(BRANCH)))
   out['tree']=many(plan['tree'],2,6,key)
  out['videos']=many(plan['videos'],0,6,fields(VIDEO))

@@ -85,17 +85,17 @@
 
  // Big questions, and where each answer leads. Used until somebody has a tree of their own.
  const TREE=[
-  {ask:'How are you getting customers right now?',why:'This tells you where the work comes from. Everything else grows from this answer.',next:[
-   {hear:'Friends and family',ask:'What happens when they run out of people to tell?',then:'Have you asked any of them for a review yet?'},
-   {hear:'Online',ask:'How many jobs came from there last month?',then:'What do people see when they look you up?'},
-   {hear:'I’m not getting any',ask:'What have you tried so far?',then:'Who was your last happy customer?'}]},
-  {ask:'What’s giving you the most trouble right now?',why:'Let them pick the problem. Then you know what to help with.',next:[
-   {hear:'Not enough work',ask:'How many more jobs do you want a month?',then:'What does one job pay you?'},
-   {hear:'Not enough time',ask:'What’s eating most of your week?',then:'If you could hand off one thing, what would it be?'},
-   {hear:'Pricing',ask:'How did you come up with your last price?',then:'How much was left for you after costs?'}]},
-  {ask:'What happens if nothing changes in the next few months?',why:'This one goes last. It helps them see why fixing it now matters.',next:[
-   {hear:'It would be bad',ask:'What would that mean for you at home?',then:'So is this something you want to fix now?'},
-   {hear:'I’d be okay',ask:'So what would make it worth fixing?',then:'Is there something else that’s a bigger problem?'}]}
+  {pain:'Their biggest problem',ask:'What’s giving you the most trouble right now?',why:'Let them pick the problem. Then find out the reason behind it.',back:'You told me your biggest problem is ____. What’s going to change that if you wait?',next:[
+   {hear:'Not enough work',ask:'Why do you think there isn’t enough coming in?',then:'What’s stopped you from fixing that?'},
+   {hear:'Not enough time',ask:'What’s eating most of it?',then:'What would you want off your plate first?'},
+   {hear:'I don’t know what to charge',ask:'What makes it hard to pick a price?',then:'How do you find out if a price was too low?'}]},
+  {pain:'What’s in the way',ask:'What’s stopped you from fixing that so far?',why:'This tells you if they need to learn how, or if they just don’t get the time.',back:'You told me it’s not fixed yet because ____. What would be different if you keep doing it alone?',next:[
+   {hear:'I don’t know how',ask:'Where do you get stuck?',then:'If somebody showed you what to do first, would you do it?'},
+   {hear:'I don’t have time',ask:'When do you get to work on it?',then:'If you keep going like that, when will it be done?'},
+   {hear:'I tried and it didn’t work',ask:'What did you try?',then:'Do you know why it didn’t work?'}]},
+  {pain:'What it means if nothing changes',ask:'If this is still the same three months from now, what does that mean for you?',why:'Ask this one last. They tell you why it matters, and then you ask if they want a hand.',back:'You told me if nothing changes, ____. Do you still want to fix that?',next:[
+   {hear:'That would be tough',ask:'What would it stop you from doing?',then:'Do you want to fix it on your own, or do you want a hand with it?'},
+   {hear:'I’d figure it out',ask:'What’s kept you from figuring it out so far?',then:'Would it go faster if somebody showed you how?'}]}
  ]
 
  // The whole sheet for one person: call buttons, pain points, the question tree, the pitch and objections explained simply, then the ideal call.
@@ -109,9 +109,9 @@
   return '<div class="sheet">'+(env.bare?'':'<p class="when">'+(tm.mine?'<b>'+esc(tm.mine)+'</b>'+(tm.theirs&&!tm.mine.endsWith(tm.theirs.replace(/ [A-Z+\-\d:]+$/,''))?' · '+esc(tm.theirs)+' for them':''):'<b>'+(tm.stage==='Completed'||tm.stage==='No show'?esc(tm.stage):'No time locked in')+'</b>')+'</p>'
    +'<div class="callbtns"><a class="mock" href="'+esc(env.mock||'#')+'" data-mock target="_blank" rel="noopener noreferrer">Mock call</a>'+(n?'<a class="real" href="tel:'+n.tel+'">Call '+n.show+'</a>':'')+'</div>')
    +(pains.length?box('pains','Their pain points','This is what’s hurting their business. Bring these up on the call.','<ul>'+pains.join('')+'</ul>'):'')
-   +box('tree','Question tree','Start with a big question. Listen to what they say, then follow the branch that sounds closest.',tree.map((q,i)=>'<div class="root"><b>Big question '+(i+1)+'</b>'+esc(q.ask)+'</div><p class="why">Why: '+esc(q.why)+'</p><ul class="branches">'+q.next.map(n=>'<li><span class="hear">If they say: “'+esc(n.hear)+'”</span><span class="ask">Ask: '+esc(n.ask)+'</span><span class="then">Then ask: '+esc(n.then)+'</span></li>').join('')+'</ul>').join(''))
+   +box('tree','Question tree','Each big question is about one of their problems. The branches help you find the reason behind it. Follow the one that sounds closest to what they say, and write down their answer. If it’s not a problem for them, go to the next one.',tree.map((q,i)=>'<div class="root"><b>Big question '+(i+1)+(q.pain?' · '+esc(q.pain):'')+'</b>'+esc(q.ask)+'</div><p class="why">Why: '+esc(q.why)+'</p><ul class="branches">'+q.next.map(n=>'<li><span class="hear">If they say: “'+esc(n.hear)+'”</span><span class="ask">Ask: '+esc(n.ask)+'</span><span class="then">Then ask: '+esc(n.then)+'</span></li>').join('')+'</ul>'+(q.back?'<p class="back"><b>Save this for later</b>“'+esc(q.back)+'”</p>':'')).join(''))
    +box('pitch','Your pitch','Only pitch after you’ve helped them with one thing. Do it in these three steps.',[['Offer help','Ask first. Wait for them to say yes.'],['Explain the plan','Tell them what they get.'],['Say the price','Then stop talking and wait. Don’t be the first one to talk.']].map(([t,tip],i)=>'<div class="step"><b>'+(i+1)+'. '+tip+'</b><p>“'+esc((script.find(c=>c.title===t)||SCRIPT.find(c=>c.title===t)).say)+'”</p></div>').join(''))
-   +box('objs','Objections','This is what they might say when they’re not sure about buying. Tap one to see what it means and what to do.',answers().map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p><b>What it means:</b> '+esc(o.means)+'</p><p><b>What to do:</b></p><ol>'+o.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol></details>').join('')+'<p class="last">If it’s still a no, tell them about the one 60 minute call for $399 Canadian. Say it once, then leave it.</p>')
+   +box('objs','Objections','This is what they might say when they’re not sure about buying. Tap one to see what it means and what to do.',(tree.some(q=>q.back)?'<div class="remind"><b>First, bring back what they told you</b><p>Fill in the blank with their own words. Pick the one that mattered most to them, then wait for their answer.</p><ul>'+tree.filter(q=>q.back).map(q=>'<li>“'+esc(q.back)+'”</li>').join('')+'</ul></div>':'')+answers().map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p><b>What it means:</b> '+esc(o.means)+'</p><p><b>What to do:</b></p><ol>'+o.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol></details>').join('')+'<p class="last">If it’s still a no, tell them about the one 60 minute call for $399 Canadian. Say it once, then leave it.</p>')
    +box('script','The ideal call','This is how a great call could go. Their answers are made up from what they’ve told you, so the real ones will be different. Don’t read it word for word.',script.map((c,i)=>'<div class="turn"><h4>'+(i+1)+'. '+esc(c.title)+'</h4><p class="you"><i>You</i>'+esc(c.say)+'</p>'+(c.they?'<p class="them"><i>Them</i>'+esc(c.they)+'</p>':'')+(c.why?'<p class="why">Why: '+esc(c.why)+'</p>':'')+'</div>').join(''))
    +'</div>'
  }
