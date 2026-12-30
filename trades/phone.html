@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="format-detection" content="telephone=no"><meta name="apple-mobile-web-app-title" content="BMT Calls"><title>BMT Calls</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="format-detection" content="telephone=no"><meta name="apple-mobile-web-app-title" content="BMT Calls"><meta name="csrf" content="{{ csrf }}"><title>BMT Calls</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:#f3f5f2;color:#1b302a;font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
@@ -18,6 +18,8 @@ h1{font-size:26px;letter-spacing:-.6px;margin:8px 0 14px}h2{font-size:21px;lette
 .bar button{flex:1;min-height:52px;border-radius:13px;font-weight:650;background:#14634d;color:#fff}.bar .push{background:#fff3e3;color:#7a4208;border:1px solid #ecd0a8}.bar .small{flex:0 0 76px;background:#eef3f0;color:#355b50}
 .obj{display:block;width:100%;text-align:left;background:#fff;border:1px solid #dce4df;border-radius:14px;padding:15px 16px;margin-bottom:9px;font-weight:600;min-height:52px}.obj[aria-expanded=true]{border-color:#177558;border-radius:14px 14px 0 0;margin-bottom:0}
 .ans{background:#e9f3ed;border:1px solid #177558;border-top:0;border-radius:0 0 14px 14px;padding:15px 16px;margin-bottom:9px;font-size:19px;line-height:1.45;white-space:pre-line}
-.bubble{background:#eaf0ed;border-radius:18px 18px 18px 4px;padding:18px;font-size:21px;line-height:1.35;margin:8px 0 14px}.muted{color:#5d7068;font-size:15px}
+.bubble{background:#eaf0ed;border-radius:18px 18px 18px 4px;padding:18px;font-size:21px;line-height:1.35;margin:8px 0 14px}.sheet section{padding:14px 0;border-top:1px solid #dce4df}.sheet h3{margin:0 0 4px;font-size:15px;color:#14634d}.sheet p{margin:0 0 6px}.sheet ol{margin:0;padding-left:22px}.sheet li{margin:7px 0}.sheet summary{font-weight:600;padding:10px 0}.sheet details p{white-space:pre-line;color:#35544a}
+.caller{text-align:center;background:#12382d;color:#fff;border-radius:18px;padding:22px 16px;margin:8px 0 6px}.caller b{display:block;font-size:22px}.caller span{display:block;margin-top:4px;color:#b9d8cb}.caller p{margin:14px 0 0;font-size:18px;line-height:1.4}
+.bar .hang{background:#c0392b}.bar button:disabled{background:#dbe5e0;color:#4d6a5f}.bad{color:#ae3a21}.muted{color:#5d7068;font-size:15px}
 </style>
-<div id="app"><p class="muted" role="status">Loading your calls</p></div><script src="/trades/call_script.js"></script><script src="/trades/phone.js"></script></html>
+<div id="app"><p class="muted" role="status">Loading your calls</p></div><script src="/trades/call_script.js"></script><script src="/trades/mock_call.js"></script><script src="/trades/phone.js"></script></html>

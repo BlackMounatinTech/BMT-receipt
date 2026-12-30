@@ -1,4 +1,4 @@
-from flask import Blueprint,request,session,jsonify,abort,redirect,render_template,send_from_directory
+from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
 from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief,set_plan,set_client
@@ -17,14 +17,13 @@ def private(r):
     r.headers['Cache-Control']='private,no-store'
     r.headers['X-Frame-Options']='DENY'
     r.headers['Referrer-Policy']='no-referrer'
-    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     return r
 
 @bp.get('/')
 def index():
     session.setdefault('csrf',secrets.token_hex(24))
     session['trades_exp']=time.time()+86400*7
-    if request.args.get('next')=='phone':return redirect('/trades/phone')
     return render_template('trades_inbox.html',csrf=session['csrf'])
 
 @bp.get('/app.js')
@@ -40,13 +39,20 @@ def call_script():
 # Michael's phone page for practicing and doing calls. It reads the CRM and never changes it.
 @bp.get('/phone')
 def phone():
-    if not authorized():return redirect('/trades/?next=phone')
-    return send_from_directory(root,'phone.html')
+    # Opens the same way the CRM page does. A redirect here would loop when the link is tapped on another site.
+    session['trades_exp']=time.time()+86400*7
+    session.setdefault('csrf',secrets.token_hex(24))
+    return render_template('phone.html',csrf=session['csrf'])
 
 @bp.get('/phone.js')
 def phone_script():
     if not authorized():abort(401)
     return send_from_directory(root,'phone.js')
+
+@bp.get('/mock_call.js')
+def mock_script():
+    if not authorized():abort(401)
+    return send_from_directory(root,'mock_call.js')
 
 @bp.post('/logout')
 def logout():
@@ -326,3 +332,4 @@ from . import cycles
 from . import astra
 from . import night
 from . import agents
+from . import mock
