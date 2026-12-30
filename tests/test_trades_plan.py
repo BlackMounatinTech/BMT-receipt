@@ -49,7 +49,7 @@ class PlanTest(Base):
   r=self.client.get('/trades/practice/abc');self.assertEqual(r.status_code,200);self.assertNotIn('plan',r.json);body=r.get_data(as_text=True)
   for text in (PLAN['confirm'],PLAN['build'],PLAN['offer'],PLAN['pains'][0]['ammo'],PLAN['levers'][0]['ammo'],PLAN['objections']['price'],PLAN['videos'][0]['url'],PLAN['about'][0]):self.assertNotIn(text,body)
   js=self.client.get('/trades/call_script.js');self.assertEqual(js.status_code,200);self.assertIn(b'callScript',js.data);self.assertIn('no-store',js.headers['Cache-Control'])
-  page=self.client.get('/trades/');self.assertIn(b'/trades/call_script.js',page.data);self.assertIn(b'id="salesPick"',page.data);self.assertNotIn(b'data-objections',page.data)
+  page=self.client.get('/trades/');self.assertIn(b'/trades/call_script.js',page.data);self.assertNotIn(b'data-objections',page.data)
   with self.client.session_transaction() as s:s.clear()
   self.assertEqual(self.client.get('/trades/call_script.js').status_code,401)
 del Base

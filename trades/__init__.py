@@ -17,7 +17,7 @@ def private(r):
     r.headers['Cache-Control']='private,no-store'
     r.headers['X-Frame-Options']='DENY'
     r.headers['Referrer-Policy']='no-referrer'
-    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-src http://127.0.0.1:4318; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    r.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     return r
 
 @bp.get('/')

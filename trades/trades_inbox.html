@@ -19,14 +19,6 @@ main{display:grid;grid-template-columns:minmax(300px,31%) 1fr;max-width:1440px;w
 main.analytics{display:block}main.analytics aside{display:none}main.analytics article{display:block;width:100%;height:100%;overflow:auto}.analytics-card{max-width:800px;padding:clamp(24px,5vw,60px);line-height:1.6}.analytics-card h1{margin:0 0 12px}.analytics-card ul{padding-left:22px}.analytics-card .report-link{display:inline-block;background:#14634d;color:white;border-radius:10px;padding:12px 20px;font-weight:650;margin:12px 0}.analytics-card .muted{color:#657971}.affiliate-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 26px}.affiliate-tabs button{padding:10px 15px;border:1px solid #bfd0c8;border-radius:8px;background:white;color:#24483d;font:inherit;cursor:pointer}.affiliate-tabs button[aria-selected="true"]{background:#14634d;color:white;border-color:#14634d}.affiliate-tabs button:focus-visible{outline:3px solid #dba645;outline-offset:3px}[hidden]{display:none!important}#affiliateCategories{padding:12px 16px;border-bottom:1px solid #dde4df}#affiliateCategories .affiliate-tabs{margin:0;gap:6px}#affiliateCategories button{padding:8px;font-size:12px}
 #callHelp{white-space:nowrap;font-weight:650;color:#12583b;padding:0 11px;min-height:40px;border:1px solid #badbc8;border-radius:10px}
 @media(max-width:460px){header .brand{font-size:0;gap:0}#callHelp{padding:0 8px;font-size:13px}}
-#callSheet{inset:12px 12px auto auto;margin:0;width:min(438px,100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;color:#183b31;background:white;border:1px solid #ccded4;border-radius:16px;padding:0 20px 18px;box-shadow:0 12px 48px #12352735;font-size:15px;line-height:1.45}
-#callSheet h2{position:sticky;top:0;margin:0;background:white;display:flex;align-items:center;justify-content:space-between;font-size:19px;padding:12px 0;border-bottom:1px solid #dce4df}
-#callSheet button{width:36px;height:36px;background:#eff5f1;border-radius:50%;font-size:22px}
-#callSheet p,#callSheet li{margin:6px 0}
-#callSheet ol{padding-left:23px;font-weight:550}
-#callSheet li::marker{color:#16704d}
-#callSheet details{padding:12px;background:#eff6f1;border-radius:10px;margin-top:14px;font-size:14px}
-#callSheet summary{cursor:pointer;font-weight:650}
 #callsPanel{width:min(820px,94vw);max-height:90vh;border:none;border-radius:16px;margin:auto;padding:24px;color:#16382c;overflow:auto}
 #callsPanel::backdrop{background:#102c26a0}
 #callsPanel :is(p,h2,details){margin:10px 0}
@@ -147,112 +139,19 @@ header .actions{flex:none}
 }
 </style>
 <style>
-body.sales-open main,body.sales-open #levels{display:none!important}
-#salesCalls #callSheet{width:auto;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0;line-height:1.55}
-#salesCalls #callSheet h2{position:static;border:0;border-top:1px solid #dce4df;padding:18px 0 0}
-#salesCalls #callSheet li{margin:9px 0}
-#salesCalls{flex:1;min-height:0;display:grid;grid-template-columns:var(--phoneCol,clamp(360px,33vw,470px)) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);width:96%;max-width:1500px;margin:18px auto;background:white;border:1px solid #dce4df;border-radius:17px;overflow:hidden}
-#salesCalls>div{min-width:0;min-height:0}
-#salesPeople{grid-column:1/-1;display:flex;align-items:center;gap:26px;padding:13px 22px;border-bottom:1px solid #e0e7e3;overflow:auto}#salesPeople h2{font-size:20px;margin:0;white-space:nowrap}#salesPeople p{margin:2px 0 0;color:#5a6f66;font-size:13px;line-height:1.35}
-#salesPickWrap{display:flex;align-items:center;gap:12px;margin-left:auto;white-space:nowrap}#salesPickWrap span{font-size:13px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#4d6a5f}
-#salesPick{font:inherit;font-size:16px;font-weight:650;color:#12382d;min-width:min(340px,60vw);max-width:100%;padding:10px 14px;border:1px solid #98c6ae;border-radius:11px;background-color:#f3f9f5;cursor:pointer}#salesPick:focus-visible{outline:3px solid #9ccbb2;outline-offset:1px}
-#salesPeople .empty{margin:0}
-#salesPhone{display:flex;flex-direction:column;background:linear-gradient(#eef4f0,#e2ebe6);border-right:1px solid #e0e7e3}
-#phoneStage{position:relative;flex:1;min-height:0;overflow:hidden}
-#phoneScale{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:421px;height:880px}
-#iphone{position:absolute;left:0;top:0;width:421px;height:880px;transform-origin:0 0;border-radius:68px;background:linear-gradient(150deg,#555a63,#1b1d21 38%,#34373e 72%,#17181b);box-shadow:0 0 0 2px #0a0b0d,inset 0 0 0 2px #747a84,inset 0 0 0 5px #121316,0 28px 60px rgba(17,43,35,.34)}
-#iphone .screen{position:absolute;left:14px;top:14px;width:393px;height:852px;border-radius:54px;overflow:hidden;background:#000;box-shadow:0 0 0 3px #000}
-#iphone .side{position:absolute;width:5px;border-radius:3px;background:linear-gradient(90deg,#16171a,#4d515a)}
-#iphone .b1{left:-4px;top:150px;height:34px}#iphone .b2{left:-4px;top:214px;height:62px}#iphone .b3{left:-4px;top:292px;height:62px}#iphone .b4{right:-4px;top:246px;height:98px;transform:scaleX(-1)}
-#practicePhone{display:block;width:393px;height:852px;border:0}
-#salesPhone p{margin:0;padding:8px 16px;min-height:70px;color:#5a6f66;font-size:13px;line-height:1.45;border-top:1px solid #e0e7e3;background:white}
-#salesNotes{overflow:auto;position:relative;scroll-padding-top:90px}
-#nowBar{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:auto minmax(80px,1fr);align-items:center;gap:4px 16px;padding:11px 26px 10px;background:rgba(255,255,255,.96);border-bottom:1px solid #e0e7e3;backdrop-filter:blur(8px)}
-#nowClock{min-width:54px;font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;color:#125840}
-.nowTrack{position:relative;height:8px;border-radius:5px;background:#e3ebe6}#nowFill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:5px;background:#16704d;transition:width .9s linear}
-.nowTrack s{position:absolute;top:-3px;bottom:-3px;width:2px;background:white}.nowTrack s:nth-of-type(1){left:20%}.nowTrack s:nth-of-type(2){left:33.33%}.nowTrack s:nth-of-type(3){left:66.67%}.nowTrack s:nth-of-type(4){left:73.33%}
-#nowText{grid-column:1/-1;font-size:13.5px;color:#35544a}
-#nowBar.idle #nowClock{color:#9aa9a2}#nowBar.idle #nowText{color:#6b7e76}#nowBar.over #nowFill{background:#c88a00}#nowBar.over #nowClock,#nowBar.over #nowText{color:#9a6700}
-#salesProfile,#script,#guideBox{margin:0 26px;max-width:860px}#salesProfile{padding-top:16px}#salesProfile .brief{grid-template-columns:1fr 1fr;margin:0 0 14px}#salesProfile .trade{grid-column:1/-1}
-.profile{border:1px solid #dce4df;border-radius:12px;padding:0 16px}.profile>summary{display:flex;gap:12px;align-items:baseline;padding:11px 0;cursor:pointer;min-width:0}.profile>summary b{flex:none;white-space:nowrap}.profile>summary span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#5a6f66;font-size:13.5px}.profile[open]>summary{border-bottom:1px solid #e3eae6;margin-bottom:12px}
-.cs-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:22px 0 12px}.cs-head h2{margin:0;font-size:23px}.cs-head p{margin:4px 0 0;color:#5a6f66}
-.cs-times{text-align:right;line-height:1.45;color:#35544a;white-space:nowrap}.cs-times span{display:block;font-size:13px;color:#5a6f66}
-.cs-part{padding:20px 0 6px}.cs-part+.cs-part{border-top:1px solid #e3eae6;margin-top:16px}.cs-part>h3{display:flex;align-items:center;gap:10px;margin:0 0 11px;font-size:19px}.cs-part ul{margin:0;padding-left:20px;line-height:1.5}.cs-part li{margin:5px 0}
-.cs-pre{padding:13px 18px;background:#fff8e3;border:1px solid #ecd68f;border-radius:14px}.cs-pre h4,.cs-qs h4{margin:15px 0 3px;font-size:13px;color:#7b6420}.cs-qs h4{color:#4d6a5f}.cs-qs>div:first-child h4{margin-top:0}.cs-qs{font-size:16px}
-.cs-videos{margin-top:12px;padding-top:9px;border-top:1px solid #ecd68f}.cs-videos>summary{cursor:pointer;font-weight:650;color:#6a4d00;font-size:14.5px}.cs-videos ul{list-style:none;margin:9px 0 2px;padding:0}.cs-videos li{margin:0 0 11px;padding:0}.cs-videos a{font-weight:650;color:#125840}.cs-videos small{display:block;color:#7b6420;margin-top:1px}.cs-videos p{margin:2px 0 0;font-size:14px;line-height:1.45;color:#4a5f57}
-.cs-count{padding:1px 10px;border-radius:99px;background:#e6f2eb;color:#125840;font-size:12.5px;font-weight:650;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
-.cs-count.done{background:#16704d;color:white}
-.cs-clear{margin-left:auto;padding:3px 11px;border:1px solid #dce4df;border-radius:8px;background:white;color:#5a6f66;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
-.cs-part .cs-checks{list-style:none;padding:0;display:grid;gap:8px}.cs-checks li{margin:0}
-.cs-check{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;padding:12px 14px;border:1px solid #dce4df;border-radius:11px;background:white;cursor:pointer;transition:background .2s,border-color .2s}.cs-check:hover{border-color:#b6d6c4}.cs-check:has(input:checked){background:#eaf6ef;border-color:#9ccbb2}.cs-check:has(input:focus-visible){outline:3px solid #9ccbb2;outline-offset:1px}
-.cs-check.plain{display:block;cursor:default}.cs-check input{width:20px;height:20px;margin:2px 0 0;accent-color:#16704d;cursor:pointer}.cs-ct{display:grid;gap:3px;min-width:0;line-height:1.45}.cs-ct>b{font-size:16px}.cs-ct>span{color:#4a5f57;font-size:14.5px}.cs-check:has(input:checked) .cs-ct>b{color:#125840}
-.cs-offer{margin-top:12px;padding:12px 16px;border-radius:11px;background:#eff5f1;line-height:1.5}.cs-offer p{margin:3px 0 8px;font-size:16px}.cs-price summary{cursor:pointer;font-weight:650;color:#125840}.cs-price p{margin:8px 0}.cs-price li{font-size:14.5px;color:#4a5f57}
-.cs-objs{margin:0}.cs-objs>div{padding:10px 0}.cs-objs>div+div{border-top:1px solid #e3eae6}.cs-objs dt{font-weight:650;font-size:16px}.cs-objs dd{margin:3px 0 0;color:#4a5f57;line-height:1.5}.cs-none{margin:0;color:#5a6f66}
-#guideBox{margin-bottom:30px;border:1px solid #dce4df;border-radius:12px;padding:0 18px}#guideBox>summary{padding:14px 0;cursor:pointer;font-weight:700;font-size:16px}#guideBox #callTitle{display:none}
-#guideBox #callSheet{border-top:1px solid #dce4df;padding-bottom:10px}#guideBox #callSheet>p{margin-top:16px!important}
-@media(max-width:1000px){ #salesCalls{display:block;overflow:auto;width:100%;margin:0;border:0;border-radius:0}#salesCalls>div{overflow:visible}#salesPhone{height:min(88vh,900px)}#nowBar{padding-left:16px;padding-right:16px}#salesProfile,#script,#guideBox{margin:0 16px}.cs-head{flex-direction:column}.cs-times{text-align:left}#salesPeople{flex-wrap:wrap}#salesPickWrap{margin-left:0;width:100%}#salesPick{flex:1;min-width:0}}
+/* Active Prospects: the call sheet inside each profile */
+body.prospects-open #levels{display:none!important}
+.sheet{max-width:640px;margin:0 auto;font-size:17px;line-height:1.5}.sheet .when{margin:0 0 12px;color:#4d6a5f}.sheet .when b{color:#12382d;font-size:20px}
+.callbtns{display:flex;gap:10px;margin-bottom:8px}.callbtns a{flex:1;text-align:center;padding:14px 10px;border-radius:12px;font-weight:650;white-space:nowrap}.callbtns .mock{background:#14634d;color:white}.callbtns .real{background:white;color:#14634d;border:1px solid #98c6ae}
+.sheet section{padding:16px 0;border-top:1px solid #e3eae6}.sheet section:first-of-type{border-top:0}.sheet h3{margin:0 0 6px;font-size:15px;color:#14634d}.sheet p{margin:0 0 6px}.sheet ol{margin:0;padding-left:22px}.sheet li{margin:6px 0}
+.sheet summary,#chat>summary{cursor:pointer;font-weight:600;padding:9px 0}.sheet details p{padding:0 0 8px 18px;white-space:pre-line;color:#35544a}.sheet .last{color:#5a6f66;font-size:15px;margin-top:8px}
+#chat{max-width:640px;margin:0 auto;border-top:1px solid #e3eae6}#chat>summary{padding:16px 0;color:#14634d}#history:has(#chat:not([open]))~.compose{display:none}
 .msg.note{max-width:100%;width:100%}.msg.note .bubble{color:#1b302a;font-size:14px;background:#fff6d8;border:2px solid #e3b341;border-radius:14px}.copydm{background:#12814d;color:#fff;border-radius:9px;padding:9px 14px;font-weight:650;margin:0 8px}
-</style><header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="tocontact">To Contact <span></span></button><button id="all">Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="clients">Clients <span></span></button><button id="calls">Calendar</button><button id="sales">Sales Calls</button><button id="agents">Agents <span></span></button><button id="analytics">Analytics</button><button id="reports">Reports</button><button id="cyclesOpen">Automation</button></nav><span class="me" title="Open link access">MM</span></header>
+</style><header><div class="brand"><svg class="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M2 25 13 6l11 19H2Zm14-14 4-6 11 20h-5M8 16l5 3 4-5"/></svg>BMT <small>Trades CRM</small></div><nav><button id="tocontact">To Contact <span></span></button><button id="all">Leads <span></span></button><button id="cold">Cold Leads <span></span></button><button id="active">Active Leads <span></span></button><button id="prospects">Active Prospects <span></span></button><button id="clients">Clients <span></span></button><button id="calls">Calendar</button><button id="agents">Agents <span></span></button><button id="analytics">Analytics</button><button id="reports">Reports</button><button id="cyclesOpen">Automation</button></nav><span class="me" title="Open link access">MM</span></header>
 <section id="levels" aria-label="Sales progress" hidden>
 <button id="rank" title="Open Calls to update a buyer’s stage"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0zM9 7H4q0 9 7 9M23 7h5q0 9-7 9M16 19v8M10 27h12"/><path d="m13 11 2 2 4-5"/></svg><span><small></small><strong></strong></span></button>
 <ol id="steps" aria-label="Sales levels"></ol><span id="nextLevel"></span></section>
-<section id="salesCalls" aria-label="Sales calls" hidden>
-<div id="salesPeople"><div><h2>Sales Calls</h2><p>Practise on the real person’s details before you get on the phone.</p></div><label id="salesPickWrap" for="salesPick"><span>On the call with</span><select id="salesPick" aria-label="Active prospect you are calling"></select></label></div>
-<div id="salesPhone"><div id="phoneStage"><div id="phoneScale"><div id="iphone"><i class="side b1"></i><i class="side b2"></i><i class="side b3"></i><i class="side b4"></i><div class="screen"><iframe id="practicePhone" title="Practice phone call" allow="microphone http://127.0.0.1:4318; autoplay http://127.0.0.1:4318; local-network-access http://127.0.0.1:4318; loopback-network http://127.0.0.1:4318" referrerpolicy="no-referrer"></iframe></div></div></div></div><p>Works on your Mac only. If the phone is blank, allow Chrome’s local network question and reload, or <a id="phoneWindow" target="_blank" rel="noopener noreferrer">open it in its own tab ↗</a>.</p></div>
-<div id="salesNotes"><div id="nowBar" class="idle" role="timer"><b id="nowClock">0:00</b><div class="nowTrack"><i id="nowFill"></i><s></s><s></s><s></s><s></s></div><span id="nowText">Start the practice call and the clock follows along.</span></div>
-<div id="salesProfile"></div><div id="script"></div>
-<details id="guideBox"><summary>First call questions</summary>
-<section id="callSheet" aria-labelledby="callTitle">
-<h2 id="callTitle">First call questions</h2>
-<p style="font-size:18px;font-weight:650;margin:18px 0">What part of running your business is giving you the most trouble right now?</p>
-<details name="callTopic"><summary>Finding customers</summary><ol>
-<li>How are you getting customers right now?</li>
-<li>Where did your last few jobs come from?</li>
-<li>What’s working best? What have you tried that hasn’t worked?</li>
-<li>How many enquiries did you get last month? How many turned into jobs?</li>
-<li>How many more jobs would you like to book each month?</li>
-</ol></details>
-<details name="callTopic"><summary>Quoting jobs</summary><ol>
-<li>Can you walk me through your last quote? How did you break it down?</li>
-<li>How did you estimate the hours and decide what to charge per hour?</li>
-<li>How did you work out materials, equipment, travel and disposal?</li>
-<li>How did you cover overhead and build in profit?</li>
-<li>How did the actual hours and costs compare with your estimate?</li>
-<li>Which part are you least confident about?</li>
-</ol></details>
-<details name="callTopic"><summary>Turning enquiries into jobs</summary><ol>
-<li>What happened with the last customer who asked for a quote?</li>
-<li>What do you ask before you give them a price?</li>
-<li>How do you present the quote and follow up?</li>
-<li>Where do people usually drop off?</li>
-<li>What have customers told you about why they went with someone else?</li>
-</ol></details>
-<details name="callTopic"><summary>Job costs and profit</summary><ol>
-<li>What did you charge for the last job?</li>
-<li>What did you spend on labour, materials and equipment?</li>
-<li>How many hours did you put in yourself?</li>
-<li>After paying yourself and covering overhead, what was left?</li>
-<li>Which costs surprised you?</li>
-</ol></details>
-<details name="callTopic"><summary>Going out on your own</summary><ol>
-<li>What kind of work do you want to take on first?</li>
-<li>What have you already got in place?</li>
-<li>What’s stopping you from taking your first paid job?</li>
-<li>How much would you need to take home each month to go full time?</li>
-<li>How many jobs would that take?</li>
-</ol></details>
-<details name="callTopic"><summary>Something else</summary><ol>
-<li>Can you walk me through the last time that happened?</li>
-<li>How often does it happen?</li>
-<li>What have you tried so far?</li>
-<li>What changed when you tried that?</li>
-<li>What’s it costing you in time, money or lost work?</li>
-<li>What would a good result look like for you?</li>
-</ol></details>
-</section>
-</details>
-</div>
-</section>
+
 
 <style>
 header nav{gap:clamp(12px,1.2vw,30px)}

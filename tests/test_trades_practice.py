@@ -9,8 +9,8 @@ class PracticeTest(Base):
   self.client.post('/trades/calls',json=dict(lead='abc',stage='Booked',scheduled='2026-12-28T20:00:00Z',note='private',updated=''))
   d=self.client.get('/trades/practice/abc').json
   self.assertEqual((d['name'],d['brief'],d['call']['stage']),('Test contractor',BRIEF,'Booked'));self.assertEqual(d['messages'][0]['body'],'Verified outreach');self.assertNotIn('note',d['call'])
-  page=self.client.get('/trades/');self.assertEqual(page.status_code,200);self.assertIn(b'id="salesCalls"',page.data)
-  self.assertIn('frame-src http://127.0.0.1:4318',page.headers['Content-Security-Policy'])
+  page=self.client.get('/trades/');self.assertEqual(page.status_code,200);self.assertNotIn(b'Sales Calls',page.data)
+  self.assertNotIn('frame-src',page.headers['Content-Security-Policy'])
   with self.client.session_transaction() as s:s.clear()
   self.assertEqual(self.client.get('/trades/practice/abc').status_code,401)
 del Base

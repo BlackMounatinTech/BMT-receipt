@@ -2,14 +2,7 @@
 // It only reads the CRM. Nothing here is saved to the calendar, so a rehearsal can never look like a real call.
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./call_script.js'));else{root.phoneCalls=factory(root.callScript);root.phoneCalls.start()}})(typeof self!=='undefined'?self:this,function(cs){
  const esc=cs.esc,list=a=>Array.isArray(a)?a:[]
- // Michael's rule of December 30, 2026: how to close when they say they will pay later.
- const LATER={key:'later',say:'“I’ll pay in a day or two.”',ammo:'“No worries. Is it the money, or is there something you’re still not sure about?”\nBring up the problem they told you. “What happens if that’s still the same next week?”\nBefore you hang up, agree on the day and time they pay, and book their first call right after.'}
  const YES='Send the link while you’re still on the phone. Stay on until it’s paid, then book their first call.'
- // A North American number from the call note or the profile. Anything else is ignored rather than guessed.
- function phone(...texts){
-  for(const t of texts){const m=String(t||'').match(/(?:^|[^\d])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .-]?([2-9]\d{2})[ .-]?(\d{4})(?!\d)/);if(m)return {tel:'+1'+m[1]+m[2]+m[3],show:m[1]+'-'+m[2]+'-'+m[3]}}
-  return null
- }
  // Booked calls first by time, then the other Active Prospects. Finished and missed calls stay out.
  function people(rows,calls,now){
   const byLead=new Map(calls.map(c=>[c.lead,c])),booked=[],rest=[]
@@ -33,13 +26,15 @@
    {title:'Price',items:[{t:x.offer.price,s:'Say it, then stop talking'},{t:YES,s:'If they say yes'}]}
   ]
  }
- const objections=lead=>[LATER,...cs.parts(lead).objections.map(o=>({key:o.key,say:o.say,ammo:o.ammo||o.ask.join('\n')}))]
+ const objections=cs.answers,phone=cs.phone
  const spoken=t=>t.replace(/[“”]/g,'')
 
  function start(){
   const app=document.getElementById('app'),KEY='bmt-phone-call'
   let data=null,s={}
   try{s=JSON.parse(sessionStorage.getItem(KEY))||{}}catch(e){}
+  // A link from the CRM can open straight on one person.
+  if(/^#[a-zA-Z0-9]{1,64}$/.test(location.hash)){s={id:location.hash.slice(1)};history.replaceState(null,'',location.pathname)}
   const keep=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone
   const speak=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(spoken(t));u.lang='en-US';speechSynthesis.speak(u)}catch(e){}}
