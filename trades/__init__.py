@@ -1,4 +1,4 @@
-from flask import Blueprint,request,session,jsonify,abort,render_template,send_from_directory
+from flask import Blueprint,request,session,jsonify,abort,redirect,render_template,send_from_directory
 from pathlib import Path
 import hashlib,hmac,secrets,time,re
 from .store import db,snapshot,queue,now,excluded,set_category,promote,set_brief,set_plan,set_client
@@ -24,6 +24,7 @@ def private(r):
 def index():
     session.setdefault('csrf',secrets.token_hex(24))
     session['trades_exp']=time.time()+86400*7
+    if request.args.get('next')=='phone':return redirect('/trades/phone')
     return render_template('trades_inbox.html',csrf=session['csrf'])
 
 @bp.get('/app.js')
@@ -35,6 +36,17 @@ def script():
 def call_script():
     if not authorized():abort(401)
     return send_from_directory(root,'call_script.js')
+
+# Michael's phone page for practicing and doing calls. It reads the CRM and never changes it.
+@bp.get('/phone')
+def phone():
+    if not authorized():return redirect('/trades/?next=phone')
+    return send_from_directory(root,'phone.html')
+
+@bp.get('/phone.js')
+def phone_script():
+    if not authorized():abort(401)
+    return send_from_directory(root,'phone.js')
 
 @bp.post('/logout')
 def logout():
