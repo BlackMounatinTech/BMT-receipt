@@ -17,7 +17,7 @@ assert.match(cs.PRICE,/\$1,199 Canadian/);assert.match(cs.PRICE,/60 days, so you
 // The sheet: call buttons, problem, a few questions, offer, answers.
 const html=cs.sheet(lead(),CALL,env),flat=text(html)
 assert.match(flat,/Mon, Dec 28, 1:00 PM · 2:00 PM CST for them/);assert.ok(html.includes('href="tel:+16045550142"'));assert.ok(html.includes('href="'+env.mock+'" data-mock'))
-const order=['Their pain points',PLAN.pains[0].title,PLAN.pains[0].ammo,'Objections','What it means','scale of 1 to 10','$399 Canadian','Questions to ask',PLAN.check[0],'The ideal call',cs.SCRIPT[0].say,cs.SCRIPT[0].they,'$1,199 Canadian'].map(t=>flat.indexOf(t))
+const order=['Their pain points',PLAN.pains[0].title,PLAN.pains[0].ammo,'Questions to ask',PLAN.check[0],'Objections','What it means','scale of 1 to 10','$399 Canadian','The ideal call',cs.SCRIPT[0].say,cs.SCRIPT[0].they,'$1,199 Canadian'].map(t=>flat.indexOf(t))
 assert.ok(order.every((n,i)=>n>=0&&(i===0||n>order[i-1])),'order '+order)
 assert.equal((html.match(/<details/g)||[]).length,7);assert.ok(!html.includes(' open>'))
 assert.equal((cs.sheet(lead(),CALL,{open:['price','later']}).match(/ open>/g)||[]).length,2)

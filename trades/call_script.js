@@ -83,7 +83,7 @@
   {title:'Get it done',say:'Sweet. I’m sending you the link right now. Stay on with me while you do it.',they:'Okay, it went through.',why:'Then book their first call before you hang up.'}
  ]
 
- // The whole sheet for one person: call buttons, pain points, objections and questions explained simply, then the ideal call.
+ // The whole sheet for one person: call buttons, pain points, questions and objections explained simply, then the ideal call.
  function sheet(lead,call,env){
   env=env||{}
   const p=planOf(lead),tm=times(call,p,env),b=lead.brief||{},n=phone(call&&call.note,b.timezone),open=new Set(env.open||[])
@@ -94,8 +94,8 @@
   return '<div class="sheet">'+(env.bare?'':'<p class="when">'+(tm.mine?'<b>'+esc(tm.mine)+'</b>'+(tm.theirs&&!tm.mine.endsWith(tm.theirs.replace(/ [A-Z+\-\d:]+$/,''))?' · '+esc(tm.theirs)+' for them':''):'<b>'+(tm.stage==='Completed'||tm.stage==='No show'?esc(tm.stage):'No time locked in')+'</b>')+'</p>'
    +'<div class="callbtns"><a class="mock" href="'+esc(env.mock||'#')+'" data-mock target="_blank" rel="noopener noreferrer">Mock call</a>'+(n?'<a class="real" href="tel:'+n.tel+'">Call '+n.show+'</a>':'')+'</div>')
    +(pains.length?box('pains','Their pain points','This is what’s hurting their business. Bring these up on the call.','<ul>'+pains.join('')+'</ul>'):'')
-   +box('objs','Objections','This is what they might say when they’re not sure about buying. Tap one to see what it means and what to do.',answers().map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p><b>What it means:</b> '+esc(o.means)+'</p><p><b>What to do:</b></p><ol>'+o.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol></details>').join('')+'<p class="last">If it’s still a no, tell them about the one 60 minute call for $399 Canadian. Say it once, then leave it.</p>')
    +box('asks','Questions to ask','Ask one at a time. Then be quiet and listen.','<ul>'+asks.map(q=>'<li><b>'+esc(q.ask)+'</b>'+(q.why?'<span>Why: '+esc(q.why)+'</span>':'')+'</li>').join('')+'</ul>')
+   +box('objs','Objections','This is what they might say when they’re not sure about buying. Tap one to see what it means and what to do.',answers().map(o=>'<details data-keep="'+o.key+'"'+(open.has(o.key)?' open':'')+'><summary>'+esc(o.say)+'</summary><p><b>What it means:</b> '+esc(o.means)+'</p><p><b>What to do:</b></p><ol>'+o.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol></details>').join('')+'<p class="last">If it’s still a no, tell them about the one 60 minute call for $399 Canadian. Say it once, then leave it.</p>')
    +box('script','The ideal call','This is how a great call could go. Their answers are made up from what they’ve told you, so the real ones will be different. Don’t read it word for word.',script.map((c,i)=>'<div class="turn"><h4>'+(i+1)+'. '+esc(c.title)+'</h4><p class="you"><i>You</i>'+esc(c.say)+'</p>'+(c.they?'<p class="them"><i>Them</i>'+esc(c.they)+'</p>':'')+(c.why?'<p class="why">Why: '+esc(c.why)+'</p>':'')+'</div>').join(''))
    +'</div>'
  }
